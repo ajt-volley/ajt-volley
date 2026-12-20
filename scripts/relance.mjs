@@ -1,0 +1,173 @@
+// Relance WhatsApp des joueurs qui n'ont pas répondu — lancé par .github/workflows/relances.yml
+// Lit config.js et la base Supabase (clé publique, lecture seule), compose le message
+// et l'envoie sur ton WhatsApp via CallMeBot (secrets CALLMEBOT_PHONE et CALLMEBOT_APIKEY).
+// Sans ces secrets, le message s'affiche seulement dans le résumé du workflow.
+import fs from "node:fs";
+import vm from "node:vm";
+
+const ROOT = new URL("..", import.meta.url);
+const SITE = process.env.SITE_URL || "https://ajt-volley.github.io/ajt-volley/";
+const HABITUE_JOURS = 60;          // un joueur sans aucune réponse depuis 60 jours n'est plus cité
+const MAX_NOMS = 25;
+
+// ---------- réglages (config.js) ----------
+const ctx = { window: {} };
+vm.runInNewContext(fs.readFileSync(new URL("config.js", ROOT), "utf8"), ctx);
+const CFG = ctx.window.VOLLEY_CONFIG || {};
+const CLUB = CFG.club || "Volley AJT";
+const CREN = {};
+Object.entries(CFG.creneaux || { 1: [17.5, 19.5], 4: [17.5, 19.5] })
+  .forEach(([k, v]) => { if (Array.isArray(v) && v[1] > v[0]) CREN[+k] = [+v[0], +v[1]]; });
+const PONTS = CFG.ponts !== false;
+let VACANCES = Array.isArray(CFG.vacances) ? CFG.vacances.slice() : [];
+
+// ---------- dates (mêmes règles que app.js) ----------
+const pad = n => String(n).padStart(2, "0");
+const iso = d => d.getUTCFullYear() + "-" + pad(d.getUTCMonth() + 1) + "-" + pad(d.getUTCDate());
+const parse = s => { const p = s.split("-").map(Number); return new Date(Date.UTC(p[0], p[1] - 1, p[2])); };
+const addD = (s, n) => { const d = parse(s); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
+const dow = s => parse(s).getUTCDay();
+const hhs = h => Math.floor(h) + "h" + pad(Math.round((h % 1) * 60));
+function paques(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25),
+    g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4,
+    l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451), n = h + l - 7 * m + 114;
+  return iso(new Date(Date.UTC(y, Math.floor(n / 31) - 1, n % 31 + 1)));
+}
+function ferie(s) {
+  const y = +s.slice(0, 4), p = paques(y);
+  return [y + "-01-01", addD(p, 1), y + "-05-01", y + "-05-08", addD(p, 39), addD(p, 50),
+    y + "-07-14", y + "-08-15", y + "-11-01", y + "-11-11", y + "-12-25"].includes(s);
+}
+const pont = s => PONTS && ((dow(s) === 1 && ferie(addD(s, 1))) || (dow(s) === 5 && ferie(addD(s, -1))));
+const enVacances = s => VACANCES.some(p => p.debut <= s && s < p.fin);
+
+// Séance du jour s : null si pas de séance, sinon [début, fin] en heures décimales
+function seance(s, mod) {
+  if (mod) {
+    if (mod.annulee) return null;
+    if (mod.debut != null && mod.fin != null) return [+mod.debut, +mod.fin];
+    return CREN[dow(s)] || null;
+  }
+  const r = CREN[dow(s)];
+  if (!r || ferie(s) || pont(s) || enVacances(s)) return null;
+  return r;
+}
+
+// ---------- heure de Paris ----------
+function paris(date) {
+  const f = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit",
+    day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const o = Object.fromEntries(f.formatToParts(date).map(p => [p.type, p.value]));
+  return { jour: `${o.year}-${o.month}-${o.day}`, h: +o.hour + +o.minute / 60, hm: `${o.hour}:${o.minute}` };
+}
+
+// Créneaux de relance (heure de Paris). Le workflow tourne aux deux heures UTC possibles
+// (hiver / été) ; seule celle qui tombe à la bonne heure de Paris envoie.
+const CRENEAUX_RELANCE = {
+  "18:30": { decalage: 1, ton: "veille" },   // la veille au soir
+  "12:15": { decalage: 0, ton: "midi" },     // le jour J à la pause déjeuner
+  "16:15": { decalage: 0, ton: "dernier" }   // dernier appel, ~1 h avant
+};
+
+function choisirCreneau() {
+  const forcer = process.env.FORCER;            // lancement manuel : "veille", "midi", "dernier" ou "auto"
+  const cron = process.env.CRON || "";
+  if (forcer && forcer !== "") {
+    const p = paris(new Date());
+    if (forcer !== "auto") {
+      const c = Object.values(CRENEAUX_RELANCE).find(x => x.ton === forcer);
+      return c && { ...c, jourParis: p.jour, maintenant: p.h, test: true };
+    }
+    return { decalage: p.h >= 17 ? 1 : 0, ton: p.h >= 17 ? "veille" : p.h >= 14 ? "dernier" : "midi", jourParis: p.jour, maintenant: p.h, test: true };
+  }
+  const m = cron.trim().split(/\s+/);
+  if (m.length < 2) return null;
+  const now = new Date();
+  const prevu = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), +m[1], +m[0]));
+  if (prevu > now) prevu.setUTCDate(prevu.getUTCDate() - 1); // run très en retard après minuit UTC
+  const p = paris(prevu), c = CRENEAUX_RELANCE[p.hm];
+  return c && { ...c, jourParis: p.jour, maintenant: p.h };
+}
+
+// ---------- Supabase (lecture seule, clé publique) ----------
+async function lire(table, query) {
+  const r = await fetch(`${CFG.supabaseUrl}/rest/v1/${table}?${query}`, { headers: { apikey: CFG.supabaseKey } });
+  if (!r.ok) throw new Error(`Supabase ${table} : HTTP ${r.status} ${await r.text()}`);
+  return r.json();
+}
+
+// ---------- message ----------
+const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+const pl = (n, mot) => n + " " + mot + (n > 1 ? "s" : "");
+
+export function composer({ ton, jour, r, oui, non, sans }) {
+  const d = parse(jour), date = `${JOURS[d.getUTCDay()]} ${d.getUTCDate()} ${MOIS[d.getUTCMonth()]}`;
+  const quand = ton === "veille" ? `Demain (${date})` : `Ce soir (${date})`;
+  const titre = ton === "dernier" ? `⏰ Dernier appel ! ${quand} ${hhs(r[0])}–${hhs(r[1])}`
+    : `🏐 ${CLUB} · ${quand} ${hhs(r[0])}–${hhs(r[1])}`;
+  const noms = sans.slice(0, MAX_NOMS).join(", ") + (sans.length > MAX_NOMS ? ` +${sans.length - MAX_NOMS}` : "");
+  return [
+    titre,
+    `✅ ${oui} oui · ❌ ${non} non · ⏳ ${pl(sans.length, "réponse")} manquante${sans.length > 1 ? "s" : ""}`,
+    `⏳ ${noms}`,
+    ton === "dernier" ? "Un clic, même pour dire non 🙏 👉 " + SITE : "Réponds en 2 secondes 👉 " + SITE
+  ].join("\n");
+}
+
+async function envoyer(texte) {
+  const phone = process.env.CALLMEBOT_PHONE, key = process.env.CALLMEBOT_APIKEY;
+  if (!phone || !key) { console.log("Secrets CallMeBot absents : message non envoyé (voir le résumé)."); return false; }
+  const u = `https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(phone)}&text=${encodeURIComponent(texte)}&apikey=${encodeURIComponent(key)}`;
+  for (let i = 1; i <= 3; i++) {
+    let r, t;
+    try { r = await fetch(u); t = (await r.text()).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(); }
+    catch (e) { console.log(`CallMeBot essai ${i} : ${e.message}`); }
+    if (r && r.ok && !/invalid|not (valid|allowed|registered|activated)/i.test(t)) { console.log("Envoyé via CallMeBot."); return true; }
+    if (r && r.status < 500) throw new Error(`CallMeBot refuse : HTTP ${r.status} ${t.slice(0, 200)}`); // pas de nouvel essai : évite les doublons
+    if (r) console.log(`CallMeBot essai ${i} : HTTP ${r.status}`);
+    await new Promise(ok => setTimeout(ok, 10000 * i));
+  }
+  throw new Error("CallMeBot n'a pas accepté le message (voir les lignes ci-dessus).");
+}
+
+function resume(lignes) {
+  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lignes.join("\n") + "\n");
+  console.log(lignes.join("\n"));
+}
+
+async function main() {
+  const c = choisirCreneau();
+  if (!c) { console.log("Pas un créneau de relance à l'heure de Paris (doublon hiver/été) : rien à faire."); return; }
+  if (!CFG.supabaseUrl || !CFG.supabaseKey) throw new Error("config.js : supabaseUrl / supabaseKey vides.");
+  const jour = addD(c.jourParis, c.decalage);
+
+  const [mods, vac] = await Promise.all([lire("seances", `jour=eq.${jour}&select=*`), lire("vacances", "select=nom,debut,fin")]);
+  if (Array.isArray(vac) && vac.length) VACANCES = vac;
+  const r = seance(jour, mods[0]);
+  if (!r) { resume([`Pas de séance le ${jour} : aucune relance.`]); return; }
+  if (c.decalage === 0 && !c.test && r[0] - c.maintenant < 0.5) { resume([`Séance du ${jour} trop proche : pas de relance.`]); return; }
+
+  const depuis = addD(jour, -HABITUE_JOURS);
+  const [joueurs, rep, recents] = await Promise.all([
+    lire("joueurs", "select=cle,nom,cree"),
+    lire("reponses", `jour=eq.${jour}&select=cle,statut`),
+    lire("reponses", `jour=gte.${depuis}&jour=lt.${jour}&select=cle`)
+  ]);
+  const repondu = new Map(rep.map(x => [x.cle, x.statut]));
+  const actifs = new Set(recents.map(x => x.cle));
+  const sans = joueurs
+    .filter(j => !repondu.has(j.cle) && (actifs.has(j.cle) || String(j.cree).slice(0, 10) >= depuis))
+    .map(j => j.nom).sort((a, b) => a.localeCompare(b, "fr"));
+  const oui = rep.filter(x => x.statut === "y").length, non = rep.filter(x => x.statut === "n").length;
+
+  if (!sans.length) { resume([`Séance du ${jour} : tout le monde a répondu (${oui} oui, ${non} non). Pas de relance.`]); return; }
+  const texte = composer({ ton: c.ton, jour, r, oui, non, sans });
+  const ok = await envoyer(texte);
+  resume([ok ? "### Relance envoyée sur WhatsApp" : "### Relance (non envoyée : secrets CallMeBot absents)", "", "```", texte, "```"]);
+}
+
+if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop())) {
+  main().catch(e => { console.error("::error::" + e.message); process.exit(1); });
+}

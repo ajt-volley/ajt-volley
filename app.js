@@ -57,7 +57,7 @@ function calendrier(s){
 
 // ---------- état ----------
 const now0=new Date();
-let view={y:now0.getFullYear(),m:now0.getMonth()},rows=[],mods={},ready=false,sb=null,open=new Set();
+let jAll=null,view={y:now0.getFullYear(),m:now0.getMonth()},rows=[],mods={},ready=false,sb=null,open=new Set();
 let admin=store.get("vb_admin")||"";
 let comptes=[];try{comptes=JSON.parse(store.get("vb_comptes")||"[]").filter(c=>c&&c.cle&&c.nom).map(c=>({cle:String(c.cle),nom:String(c.nom)}))}catch(e){}
 let actif=store.get("vb_actif")||"";
@@ -101,7 +101,7 @@ const api=demo?{
  async adminReset(code,jour){return rpc("admin_retablir",{p_code:code,p_jour:jour})},
  async vacances(){const {data,error}=await sb.from("vacances").select("nom,debut,fin").order("debut");if(error)throw error;return data},
  async adminVacances(code,liste){return rpc("admin_vacances",{p_code:code,p_liste:liste})},
- async joueurs(){const {data,error}=await sb.from("joueurs").select("cle,nom").order("nom").limit(1000);if(error)throw error;return data},
+ async joueurs(){const {data,error}=await sb.from("joueurs").select("cle,nom,cree").order("nom").limit(1000);if(error)throw error;return data},
  async adminSupprJoueur(code,cle,rep){return rpc("admin_supprimer_joueur",{p_code:code,p_cle:cle,p_reponses:rep})},
  async adminReponse(code,cle,jour,statut){return rpc("admin_reponse",{p_code:code,p_cle:cle,p_jour:jour,p_statut:statut||null})}
 };
@@ -216,7 +216,8 @@ async function load(){
   if(res[1]){mods={};res[1].forEach(x=>{if(!x||!x.jour)return;const n=v=>v==null||v===""||isNaN(+v)?null:+v;
    mods[String(x.jour)]={annulee:!!x.annulee,debut:n(x.debut),fin:n(x.fin),note:x.note?String(x.note):""}})}
   const seen=new Set();rows=res[0].map(x=>({cle:String(x.cle),nom:String(x.nom),jour:String(x.jour),statut:x.statut==="n"?"n":"y"})).filter(r=>{const k=r.cle+"|"+r.jour;if(seen.has(k))return false;seen.add(k);return true});
-  ready=true;baseMsg();render();if(rDay)renderResp()}
+  ready=true;baseMsg();render();if(rDay)renderResp();
+  api.joueurs().then(J=>{jAll=J},()=>{})}
  catch(e){if(my===seq){msg("Impossible de charger les réponses. Vérifie ta connexion.","err");}}
 }
 
@@ -307,9 +308,13 @@ $("go").onclick=()=>{
 // ---------- partage WhatsApp ----------
 async function share(s){
  const x=mois().find(y=>y.s===s);if(!x)return;
- const yes=(byDay()[s]||[]).filter(r=>r.statut==="y").map(r=>r.nom);
+ const R=byDay()[s]||[],yes=R.filter(r=>r.statut==="y").map(r=>r.nom),no=R.filter(r=>r.statut==="n").length;
  const url=location.href.split("#")[0].split("?")[0];
- const txt="🏐 "+CLUB+" · "+fmtLong(s).replace(/^./,c=>c.toUpperCase())+(x.r?" · "+hhs(x.r[0])+"–"+hhs(x.r[1]):"")+"\n✅ "+yes.length+" présent"+(yes.length>1?"s":"")+(yes.length?" : "+yes.join(", "):"")+"\nRéponds ici 👉 "+url;
+ // joueurs sans réponse : inscrits ayant répondu ce mois-ci ou inscrits depuis moins de 60 jours
+ let sans=[];
+ if(jAll)try{const vu=new Set(rows.map(r=>r.cle)),lim=iso(new Date(Date.now()-60*864e5)),dit=new Set(R.map(r=>r.cle));
+  sans=jAll.filter(j=>!dit.has(j.cle)&&(vu.has(j.cle)||String(j.cree||"").slice(0,10)>=lim)).map(j=>String(j.nom)).sort((a,b)=>a.localeCompare(b,"fr"))}catch(e){}
+ const txt="🏐 "+CLUB+" · "+fmtLong(s).replace(/^./,c=>c.toUpperCase())+(x.r?" · "+hhs(x.r[0])+"–"+hhs(x.r[1]):"")+"\n✅ "+yes.length+" présent"+(yes.length>1?"s":"")+(yes.length?" : "+yes.join(", "):"")+(no?" · ❌ "+no+" absent"+(no>1?"s":""):"")+(sans.length?"\n⏳ "+sans.length+" sans réponse : "+sans.join(", "):"")+"\nRéponds ici 👉 "+url;
  if(navigator.share){try{await navigator.share({text:txt});return}catch(e){if(e&&e.name==="AbortError")return}}
  window.open("https://wa.me/?text="+encodeURIComponent(txt),"_blank","noopener");
 }

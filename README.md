@@ -104,6 +104,32 @@ Réglage unique :
 2. GitHub → dépôt → **Settings → Secrets and variables → Actions → New repository secret** : Name `SUPABASE_DB_URL`, Secret = l'URI complète → **Add secret**.
 3. Test : **Actions → Mise à jour Supabase → Run workflow → Run workflow**. Vérification : coche verte en ~30 s.
 
+## Relances WhatsApp automatiques (GitHub Actions + CallMeBot, gratuit)
+
+Le workflow `.github/workflows/relances.yml` (script `scripts/relance.mjs`) compte les joueurs qui n'ont pas répondu et t'envoie sur **ton** WhatsApp un message prêt à transférer au groupe :
+
+```
+⏰ Dernier appel ! Ce soir (jeudi 7 janvier) 17h30–19h30
+✅ 9 oui · ❌ 2 non · ⏳ 4 réponses manquantes
+⏳ Marie, Paul, Théo, Zoé
+Un clic, même pour dire non 🙏 👉 https://ajt-volley.github.io/ajt-volley/
+```
+
+- Heures (Paris, hiver comme été) : **la veille 18h30**, **le jour J 12h15** et **16h15** (dernier appel). GitHub peut décaler de 5 à 30 min.
+- Rien n'est envoyé s'il n'y a pas de séance (vacances, férié, pont, annulation admin) ou si tout le monde a répondu. Une séance ajoutée par l'admin est relancée aussi.
+- Ne sont cités que les joueurs ayant répondu au moins une fois en 60 jours (ou inscrits depuis moins de 60 jours).
+- Transfert au groupe : appui long sur le message → **Transférer** → le groupe → **Envoyer**.
+- Le bouton **Partager** du site ajoute aussi le nombre et les noms des sans-réponse (relance manuelle à tout moment).
+
+Réglage unique (~3 min) :
+1. Sur https://www.callmebot.com/blog/free-api-whatsapp-messages/ : enregistre dans tes contacts le numéro indiqué, puis envoie-lui sur WhatsApp `I allow callmebot to send me messages`. Tu reçois en retour `apikey: 123456`.
+2. GitHub → dépôt → **Settings → Secrets and variables → Actions → New repository secret** :
+   Name `CALLMEBOT_PHONE`, Secret = ton numéro au format international (`+33612345678`) → **Add secret** ;
+   puis Name `CALLMEBOT_APIKEY`, Secret = la clé reçue → **Add secret**.
+3. Test : **Actions → Relances WhatsApp → Run workflow** → choisir `auto` → **Run workflow**. Vérification : coche verte, et le message arrive sur ton WhatsApp s'il y a une séance à venir avec des sans-réponse (sinon le résumé du run indique pourquoi rien n'est parti).
+
+Sans les secrets, le workflow tourne quand même et affiche le message dans le résumé du run (Actions → run → Summary).
+
 ## Problèmes fréquents
 
 | Message / symptôme | Cause | Correction |
@@ -120,6 +146,9 @@ Réglage unique :
 | `password authentication failed` (Action) | Mot de passe faux dans l'URI | Refaire l'URI ; au besoin Reset database password puis mettre à jour le secret |
 | `Network is unreachable` / `could not translate host name` (Action) | URI « Direct connection » (IPv6) au lieu de « Session pooler » | Reprendre l'URI **Session pooler** |
 | « Fonction absente de la base : exécute la mise à jour SQL » | `supabase.sql` pas relancé après la mise à jour | Actions → Mise à jour Supabase → Run workflow (ou SQL Editor → coller `supabase.sql` → Run) |
+| Action « Relances WhatsApp » rouge : `CallMeBot refuse : … APIKey is invalid` | Clé ou numéro faux | Refaire l'étape 1 des relances, mettre à jour les 2 secrets |
+| Relance non reçue, run vert « Pas de séance » / « tout le monde a répondu » | Comportement normal | Rien à faire |
+| Plus aucune relance après plusieurs semaines | GitHub a désactivé la tâche planifiée | Actions → Relances WhatsApp → **Enable workflow** |
 | « Ce nom est déjà inscrit » | Même prénom déjà pris | « C'est moi » si c'est vous, sinon ajouter l'initiale |
 
 ## Limites connues

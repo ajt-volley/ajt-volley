@@ -1,0 +1,53 @@
+# Relances WhatsApp des joueurs qui n'ont pas répondu (scripts/relance.mjs).
+# Heures de Paris : la veille 18h30, le jour J 12h15 et 16h15 (dernier appel).
+# Chaque heure est programmée deux fois (heure d'hiver / d'été) : seule la bonne envoie.
+# Secrets (facultatifs, sinon le message s'affiche seulement dans le résumé) :
+#   CALLMEBOT_PHONE  (ex. +33612345678)   CALLMEBOT_APIKEY  (reçue de CallMeBot)
+name: Relances WhatsApp
+
+on:
+  schedule:
+    - cron: "30 16 * * *"   # 18h30 été
+    - cron: "30 17 * * *"   # 18h30 hiver
+    - cron: "15 10 * * *"   # 12h15 été
+    - cron: "15 11 * * *"   # 12h15 hiver
+    - cron: "15 14 * * *"   # 16h15 été
+    - cron: "15 15 * * *"   # 16h15 hiver
+  workflow_dispatch:
+    inputs:
+      relance:
+        description: "Envoyer maintenant (test) : auto = prochaine séance"
+        type: choice
+        options: [auto, veille, midi, dernier]
+        default: auto
+
+concurrency:
+  group: relances
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write   # garde les tâches planifiées actives (GitHub les coupe après 60 jours sans activité)
+
+jobs:
+  relance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Relancer les non-répondants
+        env:
+          CRON: ${{ github.event.schedule }}
+          FORCER: ${{ github.event.inputs.relance }}
+          SITE_URL: https://ajt-volley.github.io/ajt-volley/
+          CALLMEBOT_PHONE: ${{ secrets.CALLMEBOT_PHONE }}
+          CALLMEBOT_APIKEY: ${{ secrets.CALLMEBOT_APIKEY }}
+        run: node scripts/relance.mjs
+      - name: Garder les relances actives
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/relances.yml/enable" || true
