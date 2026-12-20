@@ -269,9 +269,9 @@ function addCompte(cle,nom){comptes=comptes.filter(c=>c.cle!==cle);comptes.push(
 function logout(cle){comptes=comptes.filter(c=>c.cle!==cle);if(actif===cle)actif=comptes[0]?comptes[0].cle:"";saveComptes();render();baseMsg()}
 function renderAcc(){if($("prof"))renderProf();$("addrow").hidden=!comptes.length||adding;
  $("accbox").hidden=!comptes.length;
- $("acclist").innerHTML=comptes.map(c=>`<div class="ac"><button class="pick" data-pick="${esc(c.cle)}" aria-current="${c.cle===actif}">${esc(c.nom)}${c.cle===actif?" · actif":""}</button><button class="out" data-out="${esc(c.cle)}">Déconnecter</button></div>`).join("");
- $("dlgt").textContent=comptes.length?"Changer de joueur":"Qui joue ?";
- $("flbl").textContent=comptes.length?"Prénom du joueur à ajouter":"Ton prénom";
+ $("acclist").innerHTML=comptes.map(c=>`<div class="ac"><button class="pick" data-pick="${esc(c.cle)}" aria-current="${c.cle===actif}"><span class="ck" aria-hidden="true">${c.cle===actif?"✓":""}</span>${esc(c.nom)}${c.cle===actif?' <small>· en cours</small>':""}</button><button class="out" data-out="${esc(c.cle)}" aria-label="Retirer ${esc(c.nom)} de cet appareil" title="Retirer de cet appareil (ses réponses sont gardées)">×</button></div>`).join("");
+ $("dlgt").textContent=comptes.length?"Changer de personne":"Qui joue ?";
+ $("flbl").textContent=comptes.length?"Prénom de l'autre personne":"Ton prénom";
 }
 let adding=false;
 function showPris(on,nom){$("pris").hidden=!on;$("fnom").hidden=on||(!!comptes.length&&!adding);
@@ -279,7 +279,7 @@ function showPris(on,nom){$("pris").hidden=!on;$("fnom").hidden=on||(!!comptes.l
 let pending=null;
 function openDlg(){adding=false;renderAcc();renderProf();showPris(false);pending=null;$("nnom").value="";$("nhint").className="hint";$("nhint").textContent="";$("dlgerr").textContent="";openD(dlg);
  if(!comptes.length)setTimeout(()=>$("nnom").focus(),60)}
-function done(cle,nom){addCompte(cle,nom);closeD(dlg);render();baseMsg();toast("Bonjour "+nom+" !");if(after){const a=after;after=null;apply(a[0],a[1],a[2])}}
+function done(cle,nom){const autre=comptes.some(c=>c.cle!==cle);addCompte(cle,nom);closeD(dlg);render();baseMsg();toast(autre?"C'est au tour de "+nom+" ! Pour changer de personne, touche le prénom en haut.":"Bonjour "+nom+" !");if(after){const a=after;after=null;apply(a[0],a[1],a[2])}}
 dlg.addEventListener("close",()=>{if(!cur())after=null});
 $("acclist").addEventListener("click",e=>{
  const p=e.target.closest("[data-pick]"),o=e.target.closest("[data-out]");
@@ -294,7 +294,7 @@ $("pmois").innerHTML='<option value="">Mois</option>'+MOISL.map((m,i)=>`<option 
 let profCle="";
 function renderProf(){
  const c=cur();$("prof").hidden=!c;if(!c)return;profCle=c.cle;
- const P=D.get("vb_prof_"+c.cle,{});
+ const P=D.get("vb_prof_"+c.cle,{});$("profnom").textContent=c.nom;
  $("pjour").value=P.anniv?P.anniv.slice(3):"";$("pmois").value=P.anniv?P.anniv.slice(0,2):"";$("pmail").value=P.email||"";
  $("perr2").textContent="";$("perr2").className="hint";$("psave").disabled=true}
 const profDirty=()=>{$("psave").disabled=false;$("perr2").textContent=""};
@@ -316,8 +316,7 @@ async function saveProf(silent){
 $("pform").addEventListener("submit",e=>{e.preventDefault();saveProf(false)});
 // fermeture avec une modification non enregistrée : on enregistre quand même
 dlg.addEventListener("close",()=>{if(!$("psave").disabled&&!$("prof").hidden)saveProf(true)});
-$("ainfo").onclick=()=>{const h=$("ahint"),o=h.hidden;h.hidden=!o;$("ainfo").setAttribute("aria-expanded",String(o))};
-$("addj").onclick=()=>{adding=true;$("addrow").hidden=true;showPris(false);$("nnom").focus()};
+$("addrow").onclick=()=>{adding=true;$("addrow").hidden=true;showPris(false);$("nnom").focus()};
 let busy=false;
 $("fnom").addEventListener("submit",async e=>{
  e.preventDefault();const nom=normNom($("nnom").value),cle=cleOf(nom);$("dlgerr").textContent="";

@@ -190,4 +190,10 @@ dialog::backdrop{background:#050a16b3}
 #pprofbox{display:grid;gap:6px;font-size:13px}
 #pprofbox table{width:100%;border-collapse:collapse}#pprofbox td{padding:3px 4px;border-bottom:1px solid var(--line)}
 
-#addrow{display:grid;gap:6px}#addrow[hidden]{display:none}.addj{display:flex;align-items:center;gap:8px}.addj .btn{flex:1}
+.ac .pick{display:flex;align-items:center;gap:8px}
+.ac .pick .ck{width:18px;color:var(--pri);font-weight:800}
+.ac .pick small{color:var(--mute);font-weight:500}
+.ac .out{color:var(--mute);font-size:20px;line-height:1;min-width:44px}
+.addp{display:grid;gap:2px;text-align:left;min-height:52px;border:1px dashed var(--line);border-radius:10px;background:none;padding:8px 12px;color:var(--ink);cursor:pointer}
+.addp small{color:var(--mute);font-size:13px}
+.addp[hidden]{display:none}
