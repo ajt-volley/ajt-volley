@@ -150,7 +150,7 @@ function mois(){
 // mois de la prochaine séance prévue par le calendrier (avant chargement des modifications)
 function moisProchain(){
  const d=new Date();d.setHours(0,0,0,0);
- for(let i=0;i<200;i++){const s=iso(d),c=calendrier(s);if(c.on&&at(d,c.r[1])>new Date())return {y:d.getFullYear(),m:d.getMonth()};d.setDate(d.getDate()+1)}
+ for(let i=0;i<200;i++){const s=iso(d),c=calendrier(s);if(c.on&&at(d,c.r[1])>new Date())return {y:d.getFullYear(),m:d.getMonth(),s};d.setDate(d.getDate()+1)}
  return {y:now0.getFullYear(),m:now0.getMonth()}}
 
 // ---------- affichage ----------
@@ -173,7 +173,7 @@ function render(){
  renderMe();
  $("mt").textContent=MOISL[view.m].replace(/^./,c=>c.toUpperCase())+" "+view.y;
  const L=mois(),now=new Date(),me=cur(),myCle=me?me.cle:"",by=byDay();
- const nextS=L.find(x=>x.on&&x.end>now);
+ const mp=moisProchain(),apres=view.y*12+view.m>mp.y*12+mp.m,nextS=apres?null:L.find(x=>x.on&&x.end>now);
  const items=[];let i=0;
  while(i<L.length){
   const x=L[i];
@@ -209,13 +209,14 @@ function render(){
  const foc=document.activeElement&&document.activeElement.closest&&document.activeElement.closest("#list")?[document.activeElement.dataset.k||document.activeElement.dataset.open,document.activeElement.dataset.v||""]:null;
  $("list").innerHTML=html||`<li class="empty">Aucune séance prévue ce mois-ci.</li>`;
  if(foc){const el=$("list").querySelector(foc[1]?`[data-k="${foc[0]}"][data-v="${foc[1]}"]`:`[data-open="${foc[0]}"]`);if(el)el.focus()}
- renderSum(L,by,nextS,myCle,now);
+ renderSum(L,by,nextS,myCle,now,apres&&mp.s);
 }
 
-function renderSum(L,by,nextS,myCle,now){
+function renderSum(L,by,nextS,myCle,now,avant){
  const s=$("sum"),parts=[];
  if(nextS){const n=(by[nextS.s]||[]).filter(r=>r.statut==="y").length;
   parts.push(`<span>Prochaine : <b>${esc(fmtCourt(nextS.s))}</b> · <b>${ready?n:"…"}</b> ✓</span><span class="sp"></span><button class="mini wa" id="share" data-s="${nextS.s}">Partager</button>`)}
+ else if(avant)parts.push(`<span>Prochaine séance : <b>${esc(fmtCourt(avant))}</b></span><span class="sp"></span>`);
  else parts.push(`<span>Plus de séance à venir ce mois-ci.</span><span class="sp"></span>`);
  s.innerHTML=parts.join("");
  const todo=ready&&myCle?L.filter(x=>x.on&&x.end>now&&!absJ(myCle,x.s)&&!(by[x.s]||[]).some(r=>r.cle===myCle)):[];

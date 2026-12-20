@@ -17,7 +17,7 @@ But : éviter de relire tout le dépôt. Lire ce fichier d'abord, puis seulement
 | `ballon.svg`, `icon-*.png`, `og.png`, `manifest.webmanifest` | Icônes, partage, PWA. |
 
 ## app.js — repères (chercher par nom)
-- Calendrier : `feries`, `pont`, `vacOf`, `calendrier(s)` (état prévu sans modif admin), `mois()` (séances du mois affiché avec `mods`), `moisProchain`.
+- Calendrier : `feries`, `pont`, `vacOf`, `calendrier(s)` (état prévu sans modif admin), `mois()` (séances du mois affiché avec `mods`), `moisProchain` ({y,m,s} de la vraie prochaine séance : `.row.next` et « Prochaine » seulement si le mois affiché ne la dépasse pas).
 - État global : `view`, `rows` (réponses du mois), `mods` (modifs admin par jour), `admin` (code en localStorage `vb_admin`), `comptes`/`actif` (joueurs du téléphone).
 - Serveur : objet `api` (deux implémentations : démo localStorage si `config.js` vide, code admin `0000` ; sinon Supabase via `rpc()`).
 - Affichage : `render()` (liste), `renderSum()` (bandeau prochaine séance, « Tout oui/non »), séances passées repliées (`showPast`, `#pastbtn`, remis à false par `go`), `toNext()` (fait défiler jusqu'à la prochaine séance au 1er chargement), `toast(t,'err')` (erreurs visibles même en bas de page), `load()` (charge le mois), `go(y,m)` (change de mois, renvoie la promesse de `load`).
