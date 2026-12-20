@@ -52,10 +52,21 @@ create table if not exists public.admin (
   bloque_jusqua timestamptz
 );
 
+-- ---------- Profil facultatif d'un joueur : e-mail et anniversaire (jour-mois, sans l'année) ----------
+-- Illisible depuis la page : écriture via joueur_profil, anniversaires (prénom + jour-mois) via anniversaires(),
+-- e-mails seulement pour l'administrateur via admin_profils.
+create table if not exists public.profils (
+  cle    text primary key check (char_length(cle) between 1 and 40),
+  email  text check (email is null or (char_length(email) <= 120 and email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$')),
+  anniv  text check (anniv is null or anniv ~ '^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'),
+  maj    timestamptz not null default now()
+);
+
 alter table public.joueurs  enable row level security;
 alter table public.reponses enable row level security;
 alter table public.seances  enable row level security;
 alter table public.vacances enable row level security;
+alter table public.profils  enable row level security;   -- aucune règle : accès uniquement par les fonctions
 alter table public.admin    enable row level security;   -- aucune règle : personne ne le lit depuis la page
 
 -- ---------- Droits ----------
@@ -81,7 +92,7 @@ create policy "lecture" on public.seances for select to anon, authenticated usin
 drop policy if exists "lecture" on public.vacances;
 create policy "lecture" on public.vacances for select to anon, authenticated using (true);
 
-revoke all on public.joueurs, public.reponses, public.seances, public.vacances, public.admin from anon, authenticated;
+revoke all on public.joueurs, public.reponses, public.seances, public.vacances, public.admin, public.profils from anon, authenticated;
 grant select, insert on public.joueurs to anon, authenticated;
 grant select, insert, update, delete on public.reponses to anon, authenticated;
 grant select on public.seances, public.vacances to anon, authenticated;   -- écriture via les fonctions admin
@@ -162,6 +173,7 @@ declare v text := admin_check(p_code);
 begin
   if v <> 'OK' then return json_build_object('erreur', v); end if;
   delete from joueurs where cle = p_cle;
+  delete from profils where cle = p_cle;
   if coalesce(p_reponses, false) then delete from reponses where cle = p_cle; end if;
   return json_build_object('ok', true);
 end $$;
@@ -187,6 +199,40 @@ exception when check_violation then
   return json_build_object('erreur', 'INVALIDE');
 end $$;
 
+-- ---------- Profil joueur (e-mail, anniversaire) ----------
+-- Enregistre ou remplace (vides = effacer) le profil d'un joueur inscrit.
+create or replace function public.joueur_profil(p_cle text, p_email text, p_anniv text) returns json
+language plpgsql security definer set search_path = public as $$
+declare e text := nullif(lower(btrim(coalesce(p_email, ''))), ''); a text := nullif(btrim(coalesce(p_anniv, '')), '');
+begin
+  if not exists (select 1 from joueurs where cle = p_cle) then return json_build_object('erreur', 'INCONNU'); end if;
+  if e is null and a is null then
+    delete from profils where cle = p_cle;
+  else
+    insert into profils(cle, email, anniv, maj) values (p_cle, e, a, now())
+    on conflict (cle) do update set email = excluded.email, anniv = excluded.anniv, maj = now();
+  end if;
+  return json_build_object('ok', true);
+exception when check_violation then
+  return json_build_object('erreur', 'INVALIDE');
+end $$;
+
+-- Prénoms et jour-mois d'anniversaire (pour les souhaiter aux séances). Jamais l'e-mail.
+create or replace function public.anniversaires() returns table(nom text, anniv text)
+language sql stable security definer set search_path = public as $$
+  select j.nom, p.anniv from profils p join joueurs j on j.cle = p.cle where p.anniv is not null order by p.anniv;
+$$;
+
+-- Liste complète (e-mails compris) pour l'administrateur.
+create or replace function public.admin_profils(p_code text) returns json
+language plpgsql security definer set search_path = public, extensions as $$
+declare v text := admin_check(p_code);
+begin
+  if v <> 'OK' then return json_build_object('erreur', v); end if;
+  return json_build_object('ok', true, 'liste', coalesce((select json_agg(json_build_object('nom', j.nom, 'email', p.email, 'anniv', p.anniv) order by j.nom)
+    from profils p join joueurs j on j.cle = p.cle), '[]'::json));
+end $$;
+
 -- Définit ou change le code administrateur : à lancer uniquement depuis le SQL Editor
 create or replace function public.definir_code_admin(p_code text) returns text
 language plpgsql security definer set search_path = public, extensions as $$
@@ -200,12 +246,14 @@ end $$;
 revoke all on function public.admin_check(text), public.admin_connexion(text),
   public.admin_seance(text, text, boolean, numeric, numeric, text), public.admin_retablir(text, text),
   public.admin_vacances(text, jsonb), public.admin_supprimer_joueur(text, text, boolean),
-  public.admin_reponse(text, text, text, text),
+  public.admin_reponse(text, text, text, text), public.admin_profils(text),
+  public.joueur_profil(text, text, text), public.anniversaires(),
   public.definir_code_admin(text) from public, anon, authenticated;
 grant execute on function public.admin_connexion(text),
   public.admin_seance(text, text, boolean, numeric, numeric, text), public.admin_retablir(text, text),
   public.admin_vacances(text, jsonb), public.admin_supprimer_joueur(text, text, boolean),
-  public.admin_reponse(text, text, text, text)
+  public.admin_reponse(text, text, text, text), public.admin_profils(text),
+  public.joueur_profil(text, text, text), public.anniversaires()
   to anon, authenticated;
 
 -- ---------- Mises à jour en direct sur les écrans ouverts ----------

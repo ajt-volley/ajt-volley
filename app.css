@@ -173,3 +173,11 @@ dialog::backdrop{background:#050a16b3}
  .mid{min-height:46px}.l1{font-size:15px}.l2{font-size:13.5px;white-space:normal}.seg button{min-width:64px;min-height:40px;font-size:15px}
  .mbar h2{font-size:24px}h1{font-size:20px}.list{border-radius:16px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* ---- profil joueur (anniversaire, e-mail) ---- */
+.prof summary{cursor:pointer;font-size:14px;font-weight:600}
+.prof form{display:grid;gap:8px;margin-top:8px}
+.l2 .bd{color:var(--ink);font-weight:700}
+#pprofbox{display:grid;gap:6px;font-size:13px}
+#pprofbox table{width:100%;border-collapse:collapse}#pprofbox td{padding:3px 4px;border-bottom:1px solid var(--line)}
+.pdm{display:grid;grid-template-columns:1fr 2fr;gap:8px}
