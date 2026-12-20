@@ -70,7 +70,7 @@ function annivDe(s){
 
 // ---------- état ----------
 const now0=new Date();
-let jAll=null,annivs=[],view={y:now0.getFullYear(),m:now0.getMonth()},rows=[],mods={},ready=false,sb=null,open=new Set();
+let jAll=null,annivs=[],absR=[],view={y:now0.getFullYear(),m:now0.getMonth()},rows=[],mods={},ready=false,sb=null,open=new Set();
 let admin=store.get("vb_admin")||"";
 let comptes=[];try{comptes=JSON.parse(store.get("vb_comptes")||"[]").filter(c=>c&&c.cle&&c.nom).map(c=>({cle:String(c.cle),nom:String(c.nom)}))}catch(e){}
 let actif=store.get("vb_actif")||"";
@@ -95,7 +95,8 @@ const api=demo?{
  async vacances(){return D.get("vb_demo_vac",[])},
  async adminVacances(code,liste){if(!A(code))return {erreur:"CODE"};D.put("vb_demo_vac",liste);return {ok:true}},
  async joueurs(){return Object.entries(D.get("vb_demo_noms",{})).map(([cle,nom])=>({cle,nom}))},
- async profil(cle,email,anniv){const P=D.get("vb_demo_prof",{});if(!email&&!anniv)delete P[cle];else P[cle]={email,anniv};D.put("vb_demo_prof",P);return {ok:true}},
+ async profil(cle,email,anniv,absent){const P=D.get("vb_demo_prof",{});if(!email&&!anniv&&absent==null)delete P[cle];else P[cle]={email,anniv,absent};D.put("vb_demo_prof",P);return {ok:true}},
+ async absences(){const N=D.get("vb_demo_noms",{});return Object.entries(D.get("vb_demo_prof",{})).filter(([c,p])=>p.absent!=null&&N[c]).map(([c,p])=>({cle:c,nom:N[c],jour:p.absent}))},
  async anniversaires(){const N=D.get("vb_demo_noms",{});return Object.entries(D.get("vb_demo_prof",{})).filter(([c,p])=>p.anniv&&N[c]).map(([c,p])=>({nom:N[c],anniv:p.anniv}))},
  async adminProfils(code){if(!A(code))return {erreur:"CODE"};const N=D.get("vb_demo_noms",{});return {ok:true,liste:Object.entries(D.get("vb_demo_prof",{})).filter(([c])=>N[c]).map(([c,p])=>({nom:N[c],email:p.email,anniv:p.anniv}))}},
  async adminSupprJoueur(code,cle,rep){if(!A(code))return {erreur:"CODE"};const N=D.get("vb_demo_noms",{});delete N[cle];D.put("vb_demo_noms",N);if(rep)D.put("vb_demo_rep",D.get("vb_demo_rep",[]).filter(r=>r.cle!==cle));return {ok:true}},
@@ -120,7 +121,8 @@ const api=demo?{
  async joueurs(){const {data,error}=await sb.from("joueurs").select("cle,nom,cree").order("nom").limit(1000);if(error)throw error;return data},
  async adminSupprJoueur(code,cle,rep){return rpc("admin_supprimer_joueur",{p_code:code,p_cle:cle,p_reponses:rep})},
  async adminReponse(code,cle,jour,statut){return rpc("admin_reponse",{p_code:code,p_cle:cle,p_jour:jour,p_statut:statut||null})},
- async profil(cle,email,anniv){return rpc("joueur_profil",{p_cle:cle,p_email:email||null,p_anniv:anniv||null})},
+ async profil(cle,email,anniv,absent){return rpc("joueur_profil",{p_cle:cle,p_email:email||null,p_anniv:anniv||null,p_absent:absent==null?null:absent})},
+ async absences(){return rpc("absences",{})},
  async anniversaires(){return rpc("anniversaires",{})},
  async adminProfils(code){return rpc("admin_profils",{p_code:code})}
 };
@@ -161,6 +163,9 @@ function renderMe(){
  $("addbtn").hidden=!admin;
  $("admbtn").textContent=admin?"Administration":"Accès administrateur";
 }
+// absents récurrents (profil « jamais le lundi/jeudi ») sans réponse explicite ce jour-là
+const absJ=(cle,s)=>absR.some(a=>a.cle===cle&&a.jour===parse(s).getDay());
+const absDe=(s,list)=>absR.filter(a=>a.jour===parse(s).getDay()&&!list.some(r=>r.cle===a.cle)).sort((p,q)=>p.nom.localeCompare(q.nom,"fr"));
 const byDay=()=>{const by={};rows.forEach(r=>(by[r.jour]=by[r.jour]||[]).push(r));Object.values(by).forEach(L=>L.sort((p,q)=>p.nom.localeCompare(q.nom,"fr")));return by};
 
 function render(){
@@ -182,8 +187,8 @@ function render(){
   const dt=`<div class="dt"><span>${J3[x.d.getDay()]}</span><b>${x.d.getDate()}</b></div>`;
   const ed=`<button class="ed admin-only" data-edit="${x.s}" aria-label="Modifier la séance du ${esc(fmtLong(x.s))}">✎</button>`;
   if(!x.on)return `<li class="row off">${dt}<div class="offt">${x.kind==="ann"?"❌ ":""}${esc(x.why)}</div><span></span>${ed}</li>`;
-  const list=by[x.s]||[],yes=list.filter(r=>r.statut==="y"),no=list.filter(r=>r.statut==="n");
-  const v=myCle?((list.find(r=>r.cle===myCle)||{}).statut||""):"";
+  const list=by[x.s]||[],yes=list.filter(r=>r.statut==="y"),no=list.filter(r=>r.statut==="n").concat(absDe(x.s,list).map(a=>({cle:a.cle,nom:a.nom,rec:true})));
+  const v=myCle?((list.find(r=>r.cle===myCle)||{}).statut||(absJ(myCle,x.s)?"n":"")):"";
   const past=x.end<now,lock=!ready||past,isOpen=open.has(x.s);
   const names=yes.map(r=>r.nom).join(", "),bd=annivDe(x.s);
   return `<li class="row${v?" s-"+v:""}${past?" past":""}${x===nextS?" next":""}" data-s="${x.s}">${dt}
@@ -195,7 +200,7 @@ function render(){
     <button class="y" data-k="${x.s}" data-v="y" aria-pressed="${v==="y"}"${lock?" disabled":""}>Oui</button>
     <button class="n" data-k="${x.s}" data-v="n" aria-pressed="${v==="n"}"${lock?" disabled":""}>Non</button>
    </div>${ed}
-   ${isOpen?`<div class="who">${yes.map(r=>`<span class="chip${r.cle===myCle?" me":""}">${esc(r.nom)}</span>`).join("")}${no.map(r=>`<span class="chip no">${esc(r.nom)}</span>`).join("")}${list.length?"":'<span class="info">Aucune réponse pour l\'instant.</span>'}${x.r?`<span class="info">${esc(hhs(x.r[0])+" – "+hhs(x.r[1])+" · "+LIEU.nom)}</span>`:""}<button class="radm admin-only" data-resp="${x.s}">✎ Modifier les réponses</button></div>`:""}
+   ${isOpen?`<div class="who">${yes.map(r=>`<span class="chip${r.cle===myCle?" me":""}">${esc(r.nom)}</span>`).join("")}${no.map(r=>`<span class="chip no"${r.rec?` title="Jamais le ${JOURS[x.d.getDay()]}"`:""}>${esc(r.nom)}</span>`).join("")}${list.length?"":'<span class="info">Aucune réponse pour l\'instant.</span>'}${x.r?`<span class="info">${esc(hhs(x.r[0])+" – "+hhs(x.r[1])+" · "+LIEU.nom)}</span>`:""}<button class="radm admin-only" data-resp="${x.s}">✎ Modifier les réponses</button></div>`:""}
   </li>`}).join("");
  const foc=document.activeElement&&document.activeElement.closest&&document.activeElement.closest("#list")?[document.activeElement.dataset.k||document.activeElement.dataset.open,document.activeElement.dataset.v||""]:null;
  $("list").innerHTML=html||`<li class="empty">Aucune séance prévue ce mois-ci.</li>`;
@@ -209,7 +214,7 @@ function renderSum(L,by,nextS,myCle,now){
   parts.push(`<span>Prochaine : <b>${esc(fmtCourt(nextS.s))}</b> · <b>${ready?n:"…"}</b> ✓</span><span class="sp"></span><button class="mini wa" id="share" data-s="${nextS.s}">Partager</button>`)}
  else parts.push(`<span>Plus de séance à venir ce mois-ci.</span><span class="sp"></span>`);
  s.innerHTML=parts.join("");
- const todo=ready&&myCle?L.filter(x=>x.on&&x.end>now&&!(by[x.s]||[]).some(r=>r.cle===myCle)):[];
+ const todo=ready&&myCle?L.filter(x=>x.on&&x.end>now&&!absJ(myCle,x.s)&&!(by[x.s]||[]).some(r=>r.cle===myCle)):[];
  const t2=$("todo");if(t2)t2.remove();
  if(todo.length>1)s.insertAdjacentHTML("afterend",`<div class="sum" id="todo"><span><b>${todo.length}</b> sans réponse de ta part</span><span class="sp"></span><button class="mini y" data-allv="y">Tout oui</button><button class="mini n" data-allv="n">Tout non</button></div>`);
 }
@@ -237,7 +242,8 @@ async function load(){
   const seen=new Set();rows=res[0].map(x=>({cle:String(x.cle),nom:String(x.nom),jour:String(x.jour),statut:x.statut==="n"?"n":"y"})).filter(r=>{const k=r.cle+"|"+r.jour;if(seen.has(k))return false;seen.add(k);return true});
   ready=true;baseMsg();render();if(rDay)renderResp();
   api.joueurs().then(J=>{jAll=J},()=>{});
-  api.anniversaires().then(A=>{annivs=Array.isArray(A)?A:[];render()},()=>{})}
+  api.anniversaires().then(A=>{annivs=Array.isArray(A)?A:[];render()},()=>{});
+  api.absences().then(A=>{absR=Array.isArray(A)?A.map(a=>({cle:String(a.cle),nom:String(a.nom),jour:+a.jour})):[];render();if(rDay)renderResp()},()=>{})}
  catch(e){if(my===seq){msg("Impossible de charger les réponses. Vérifie ta connexion.","err");}}
 }
 
@@ -291,26 +297,27 @@ $("me").onclick=openDlg;
 // ---------- profil facultatif (anniversaire, e-mail) ----------
 $("pjour").innerHTML='<option value="">Jour</option>'+Array.from({length:31},(_,i)=>`<option value="${pad(i+1)}">${i+1}</option>`).join("");
 $("pmois").innerHTML='<option value="">Mois</option>'+MOISL.map((m,i)=>`<option value="${pad(i+1)}">${m}</option>`).join("");
+$("pabs").innerHTML=(()=>{const d=Object.keys(CREN).map(Number);return `<option value="">${d.length>1?"Je viens le "+d.map(k=>JOURS[k]).join(" et le "):"Pas d'absence régulière"}</option>`+d.map(k=>`<option value="${k}">Jamais le ${JOURS[k]}</option>`).join("")})();
 let profCle="";
 function renderProf(){
  const c=cur();$("prof").hidden=!c;if(!c)return;profCle=c.cle;
  const P=D.get("vb_prof_"+c.cle,{});$("profnom").textContent=c.nom;
- $("pjour").value=P.anniv?P.anniv.slice(3):"";$("pmois").value=P.anniv?P.anniv.slice(0,2):"";$("pmail").value=P.email||"";
+ $("pjour").value=P.anniv?P.anniv.slice(3):"";$("pmois").value=P.anniv?P.anniv.slice(0,2):"";$("pmail").value=P.email||"";$("pabs").value=P.absent==null?"":String(P.absent);
  $("perr2").textContent="";$("perr2").className="hint";$("psave").disabled=true}
 const profDirty=()=>{$("psave").disabled=false;$("perr2").textContent=""};
 $("pform").addEventListener("input",profDirty);$("pform").addEventListener("change",profDirty);
 $("pinfo").onclick=()=>{const h=$("phint"),o=h.hidden;h.hidden=!o;$("pinfo").setAttribute("aria-expanded",String(o))};
 async function saveProf(silent){
  const cle=profCle,c=comptes.find(x=>x.cle===cle);if(!c)return;
- const j=$("pjour").value,m=$("pmois").value,mail=$("pmail").value.trim(),
+ const j=$("pjour").value,m=$("pmois").value,mail=$("pmail").value.trim(),absent=$("pabs").value===""?null:+$("pabs").value,
   ok=t=>{if(silent)toast(t);else{$("perr2").className="hint ok";$("perr2").textContent=t}},
-  ko=t=>{if(silent)toast("Anniversaire / e-mail non enregistré : "+t);else{$("perr2").className="hint ko";$("perr2").textContent=t}};
+  ko=t=>{if(silent)toast("Infos non enregistrées : "+t);else{$("perr2").className="hint ko";$("perr2").textContent=t}};
  if(!!j!==!!m)return ko("choisis le jour et le mois.");
  if(j&&+j>new Date(2024,+m,0).getDate())return ko("cette date n'existe pas.");
  if(mail&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail))return ko("e-mail invalide.");
  const anniv=j?m+"-"+j:"";$("psave").disabled=true;
- try{const r=await api.profil(cle,mail,anniv);
-  if(r&&r.ok){D.put("vb_prof_"+cle,{email:mail,anniv});ok(anniv||mail?"Enregistré, merci !":"Infos effacées.");annivs=annivs.filter(a=>a.nom!==c.nom);if(anniv)annivs.push({nom:c.nom,anniv});render()}
+ try{const r=await api.profil(cle,mail,anniv,absent);
+  if(r&&r.ok){D.put("vb_prof_"+cle,{email:mail,anniv,absent});ok(anniv||mail||absent!=null?"Enregistré, merci !":"Infos effacées.");annivs=annivs.filter(a=>a.nom!==c.nom);if(anniv)annivs.push({nom:c.nom,anniv});absR=absR.filter(a=>a.cle!==cle);if(absent!=null)absR.push({cle,nom:c.nom,jour:absent});render()}
   else{$("psave").disabled=false;ko(r&&r.erreur==="INCONNU"?"prénom plus inscrit.":"données invalides.")}}
  catch(err){$("psave").disabled=false;ko(err&&(err.code==="PGRST202"||err.code==="42883")?AERR.MAJ:RESEAU)}}
 $("pform").addEventListener("submit",e=>{e.preventDefault();saveProf(false)});
@@ -359,11 +366,11 @@ $("go").onclick=()=>{
 // ---------- partage WhatsApp ----------
 async function share(s){
  const x=mois().find(y=>y.s===s);if(!x)return;
- const R=byDay()[s]||[],yes=R.filter(r=>r.statut==="y").map(r=>r.nom),no=R.filter(r=>r.statut==="n").length;
+ const R=byDay()[s]||[],ab=absDe(s,R),yes=R.filter(r=>r.statut==="y").map(r=>r.nom),no=R.filter(r=>r.statut==="n").length+ab.length;
  const url=location.href.split("#")[0].split("?")[0];
  // joueurs sans réponse : inscrits ayant répondu ce mois-ci ou inscrits depuis moins de 60 jours
  let sans=[];
- if(jAll)try{const vu=new Set(rows.map(r=>r.cle)),lim=iso(new Date(Date.now()-60*864e5)),dit=new Set(R.map(r=>r.cle));
+ if(jAll)try{const vu=new Set(rows.map(r=>r.cle)),lim=iso(new Date(Date.now()-60*864e5)),dit=new Set(R.map(r=>r.cle).concat(ab.map(a=>a.cle)));
   sans=jAll.filter(j=>!dit.has(j.cle)&&(vu.has(j.cle)||String(j.cree||"").slice(0,10)>=lim)).map(j=>String(j.nom)).sort((a,b)=>a.localeCompare(b,"fr"))}catch(e){}
  const txt="🏐 "+CLUB+" · "+fmtLong(s).replace(/^./,c=>c.toUpperCase())+(x.r?" · "+hhs(x.r[0])+"–"+hhs(x.r[1]):"")+"\n✅ "+yes.length+" présent"+(yes.length>1?"s":"")+(yes.length?" : "+yes.join(", "):"")+(no?" · ❌ "+no+" absent"+(no>1?"s":""):"")+(sans.length?"\n⏳ "+sans.length+" sans réponse : "+sans.join(", "):"")+(annivDe(s).length?"\n🎂 On fête l'anniversaire de "+annivDe(s).join(", ")+" !":"")+"\nRéponds ici 👉 "+url;
  if(navigator.share){try{await navigator.share({text:txt});return}catch(e){if(e&&e.name==="AbortError")return}}
@@ -521,7 +528,7 @@ $("plist").addEventListener("click",async e=>{
 
 // réponses des joueurs (dans la fenêtre de la séance)
 let rDay=null,rPlayers=null,rBusy=new Set(),rFilt="all",rKeep=new Set();
-function rStatut(cle){const r=rows.find(x=>x.cle===cle&&x.jour===rDay);return r?r.statut:""}
+function rStatut(cle){const r=rows.find(x=>x.cle===cle&&x.jour===rDay);return r?r.statut:absJ(cle,rDay)?"n":""}
 function rAll(){
  const L=(rPlayers||[]).slice(),known=new Set(L.map(p=>p.cle));
  rows.filter(r=>r.jour===rDay&&!known.has(r.cle)).forEach(r=>{known.add(r.cle);L.push({cle:r.cle,nom:r.nom,ancien:true})});

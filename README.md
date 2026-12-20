@@ -104,10 +104,11 @@ Réglage unique :
 2. GitHub → dépôt → **Settings → Secrets and variables → Actions → New repository secret** : Name `SUPABASE_DB_URL`, Secret = l'URI complète → **Add secret**.
 3. Test : **Actions → Mise à jour Supabase → Run workflow → Run workflow**. Vérification : coche verte en ~30 s.
 
-## Anniversaire et e-mail (facultatif)
+## Anniversaire, e-mail et absence régulière (facultatif)
 
-Chaque joueur peut, s'il le souhaite : bouton de son prénom (en haut à droite) → **🎂 Anniversaire et e-mail** → jour + mois, e-mail → **Enregistrer** (enregistré aussi automatiquement en fermant la fenêtre). Tout vider efface ses infos. Le petit « i » affiche l'explication.
+Chaque joueur peut, s'il le souhaite : bouton de son prénom (en haut à droite) → **Infos** → jour + mois, e-mail, « Jamais le lundi / jeudi » → **Enregistrer** (enregistré aussi automatiquement en fermant la fenêtre). Tout vider efface ses infos. Le petit « i » affiche l'explication.
 - L'anniversaire (jour et mois, sans l'année) s'affiche 🎂 sur la séance la plus proche, dans le bouton Partager et dans les rappels WhatsApp.
+- « Jamais le lundi » (ou jeudi) : le joueur est compté absent ces jours-là sans avoir à répondre, n'apparaît pas dans les « sans réponse » et n'est pas relancé. Il peut quand même répondre Oui une fois s'il vient exceptionnellement.
 - Les e-mails ne sont lisibles que par l'administrateur : **Administration → Joueurs → 🎂 Anniversaires et e-mails** (bouton « Copier les e-mails »).
 - « Libérer » un joueur efface aussi son anniversaire et son e-mail.
 

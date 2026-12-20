@@ -12,7 +12,7 @@ But : éviter de relire tout le dépôt. Lire ce fichier d'abord, puis seulement
 | `config.js` | Réglages du club (URL + clé publique Supabase, créneaux, lieu, vacances). **Ne jamais écraser** : modifier une ligne précise. |
 | `supabase.sql` | Schéma + fonctions RPC, idempotent (relançable entier). |
 | `.github/workflows/supabase.yml` | Relance `supabase.sql` sur la base à chaque push sur `main` touchant ce fichier (secret `SUPABASE_DB_URL`). |
-| `.github/workflows/relances.yml` + `scripts/relance.mjs` | Relances WhatsApp des sans-réponse (soir de la séance précédente 20h30, veille 18h30, J 12h15, J 16h15 Paris ; crons doublés été/hiver, le script garde le bon via `github.event.schedule`). Calendrier recopié d'`app.js` (à garder aligné). Envoi CallMeBot sur le WhatsApp de l'admin (secrets `CALLMEBOT_PHONE`, `CALLMEBOT_APIKEY`), sinon résumé du run. Habitués = réponse dans les 60 j. Textes dans `scripts/textes-relances.json`. Anniversaires via RPC `anniversaires` (fonction `annivDe`, alignée sur `app.js`). Pas de relance si ≥ `ASSEZ` (8) oui. |
+| `.github/workflows/relances.yml` + `scripts/relance.mjs` | Relances WhatsApp des sans-réponse (soir de la séance précédente 20h30, veille 18h30, J 12h15, J 16h15 Paris ; crons doublés été/hiver, le script garde le bon via `github.event.schedule`). Calendrier recopié d'`app.js` (à garder aligné). Envoi CallMeBot sur le WhatsApp de l'admin (secrets `CALLMEBOT_PHONE`, `CALLMEBOT_APIKEY`), sinon résumé du run. Habitués = réponse dans les 60 j. Textes dans `scripts/textes-relances.json`. Anniversaires via RPC `anniversaires` (fonction `annivDe`, alignée sur `app.js`). Pas de relance si ≥ `ASSEZ` (8) oui. Absents récurrents (RPC `absences`) jamais relancés, comptés « non ». |
 | `README.md` | Guide utilisateur/admin en français, à tenir à jour. |
 | `ballon.svg`, `icon-*.png`, `og.png`, `manifest.webmanifest` | Icônes, partage, PWA. |
 
@@ -22,7 +22,7 @@ But : éviter de relire tout le dépôt. Lire ce fichier d'abord, puis seulement
 - Serveur : objet `api` (deux implémentations : démo localStorage si `config.js` vide, code admin `0000` ; sinon Supabase via `rpc()`).
 - Affichage : `render()` (liste), `renderSum()` (bandeau prochaine séance, « Tout oui/non »), `load()` (charge le mois), `go(y,m)` (change de mois, renvoie la promesse de `load`).
 - Joueur : `apply(jours,v,toggle)` (Oui/Non), `openDlg` (prénom ; si des joueurs existent, liste « Qui répond sur cet appareil ? » (✓ = en cours, × = retirer), bouton `#addrow` « + Une autre personne » qui déplie le formulaire, état `adding`), `share` (partage WhatsApp : présents, absents, sans-réponse via `jAll` chargé dans `load()`), `mapsLinks` (itinéraire).
-- Profil facultatif : `renderProf`, `saveProf` (bouton actif seulement si modifié ; enregistrement auto à la fermeture de `#dlg`), aide repliable `#pinfo`/`#phint`, formulaire `#pform` dans `#dlg` (anniversaire MM-JJ + e-mail, copie locale `vb_prof_<cle>`), `annivs` + `annivDe(s)`/`seanceOn` (🎂 sur la séance la plus proche, ±3 j).
+- Profil facultatif : `renderProf`, `saveProf` (bouton actif seulement si modifié ; enregistrement auto à la fermeture de `#dlg`), aide repliable `#pinfo`/`#phint`, formulaire `#pform` dans `#dlg` (anniversaire MM-JJ + e-mail + absence récurrente `#pabs`, copie locale `vb_prof_<cle>`), `annivs` + `annivDe(s)`/`seanceOn` (🎂 sur la séance la plus proche, ±3 j). Absence récurrente : `absR` (RPC `absences`), `absJ(cle,s)`, `absDe(s,list)` → compté « non » sans ligne en base (liste, `renderSum`, `share`, `rStatut`), une vraie réponse l'emporte.
 - Admin : `quitAdmin`, `AERR` (messages d'erreur RPC).
   - Fenêtre unique de séance `#edlg` : `openEdit(s)` (s=null → ajout), `eShow(s)`, `eStep(±1)` (‹ › même entre mois), `eSave`, formulaire repliable `#eform` (`eForm`), réponses `renderResp`/`rAll`/`loadPlayers`, filtres `rFilt`.
   - `#pdlg` joueurs inscrits (`renderPlayers`, `#pprof` anniversaires/e-mails), `#vdlg` vacances (`renderVac`, `loadVac`), `#xdlg` menu Administration.
@@ -30,7 +30,7 @@ But : éviter de relire tout le dépôt. Lire ce fichier d'abord, puis seulement
 ## Flux
 - Joueur : « Mon prénom » → Oui/Non par séance (re-toucher = effacer) → table `reponses`.
 - Admin : bas de page → code → ✎ sur une séance (ou « ✎ Modifier les réponses » dans le détail) → même fenêtre `#edlg`.
-- RPC admin (`supabase.sql`) : `admin_connexion`, `admin_seance`, `admin_retablir`, `admin_vacances`, `admin_supprimer_joueur`, `admin_reponse`, `admin_profils` ; publiques : `joueur_profil` (écrit le profil), `anniversaires` (prénom + MM-JJ, jamais l'e-mail). Table `profils` sans aucune lecture directe ; blocage 15 min après 5 codes faux.
+- RPC admin (`supabase.sql`) : `admin_connexion`, `admin_seance`, `admin_retablir`, `admin_vacances`, `admin_supprimer_joueur`, `admin_reponse`, `admin_profils` ; publiques : `joueur_profil` (écrit le profil), `anniversaires` (prénom + MM-JJ, jamais l'e-mail), `absences` (cle, prénom, jour 0-6 ; colonne `profils.absent`). Table `profils` sans aucune lecture directe ; blocage 15 min après 5 codes faux.
 
 ## Déploiement
 - Push direct sur `main` (GitHub Pages publie le site). Vérifier : `gh api "repos/ajt-volley/ajt-volley/actions/runs?per_page=3"`.

@@ -73,10 +73,11 @@
  <div class="acc" id="accbox" hidden><h4>Qui répond sur cet appareil ?</h4><div id="acclist"></div></div>
  <button class="addp" type="button" id="addrow" hidden><b>+ Une autre personne</b><small>Enfant, conjoint… chacun garde ses propres réponses</small></button>
  <div class="prof" id="prof" hidden>
-  <div class="profh"><span>🎂 Anniversaire et e-mail de&nbsp;<b id="profnom"></b> <small>(facultatif)</small></span><button type="button" class="info" id="pinfo" aria-expanded="false" aria-controls="phint" aria-label="À quoi ça sert ?" title="L'anniversaire (jour et mois, sans l'année) est souhaité à la séance la plus proche. L'e-mail n'est visible que par l'administrateur. Tout vider efface tes infos.">i</button></div>
-  <p class="hint" id="phint" hidden>L'anniversaire (jour et mois, sans l'année) est souhaité à la séance la plus proche. L'e-mail n'est visible que par l'administrateur. Tout vider efface tes infos.</p>
+  <div class="profh"><span>Infos de&nbsp;<b id="profnom"></b> <small>(facultatif)</small></span><button type="button" class="info" id="pinfo" aria-expanded="false" aria-controls="phint" aria-label="À quoi ça sert ?" title="L'anniversaire (jour et mois, sans l'année) est souhaité à la séance la plus proche. « Jamais le … » : tu es compté absent ce jour-là sans avoir à répondre (et pas relancé). L'e-mail n'est visible que par l'administrateur. Tout vider efface tes infos.">i</button></div>
+  <p class="hint" id="phint" hidden>L'anniversaire (jour et mois, sans l'année) est souhaité à la séance la plus proche. « Jamais le … » : tu es compté absent ce jour-là sans avoir à répondre (et pas relancé). L'e-mail n'est visible que par l'administrateur. Tout vider efface tes infos.</p>
   <form id="pform" novalidate>
    <div class="pdm"><select id="pjour" aria-label="Jour d'anniversaire"></select><select id="pmois" aria-label="Mois d'anniversaire"></select></div>
+   <select id="pabs" aria-label="Absence régulière"></select>
    <div class="pml"><input id="pmail" type="email" autocomplete="email" inputmode="email" maxlength="120" placeholder="E-mail" aria-label="E-mail"><button class="btn" type="submit" id="psave" disabled>Enregistrer</button></div>
    <p class="hint" id="perr2" role="status"></p>
   </form>

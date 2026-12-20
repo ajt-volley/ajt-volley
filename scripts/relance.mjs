@@ -190,17 +190,20 @@ async function main() {
   if (c.decalage === 0 && !c.test && r[0] - c.maintenant < 0.5) { resume([`Séance du ${jour} trop proche : pas de relance.`]); return; }
 
   const depuis = addD(jour, -HABITUE_JOURS);
-  const [joueurs, rep, recents] = await Promise.all([
+  const [joueurs, rep, recents, absences] = await Promise.all([
     lire("joueurs", "select=cle,nom,cree"),
     lire("reponses", `jour=eq.${jour}&select=cle,statut`),
-    lire("reponses", `jour=gte.${depuis}&jour=lt.${jour}&select=cle`)
+    lire("reponses", `jour=gte.${depuis}&jour=lt.${jour}&select=cle`),
+    rpc("absences").catch(() => [])
   ]);
   const repondu = new Map(rep.map(x => [x.cle, x.statut]));
   const actifs = new Set(recents.map(x => x.cle));
+  // « jamais le lundi/jeudi » (profil) : compté absent, jamais relancé ce jour-là
+  const absents = new Set((Array.isArray(absences) ? absences : []).filter(a => +a.jour === dow(jour) && !repondu.has(a.cle)).map(a => a.cle));
   const sans = joueurs
-    .filter(j => !repondu.has(j.cle) && (actifs.has(j.cle) || String(j.cree).slice(0, 10) >= depuis))
+    .filter(j => !repondu.has(j.cle) && !absents.has(j.cle) && (actifs.has(j.cle) || String(j.cree).slice(0, 10) >= depuis))
     .map(j => j.nom).sort((a, b) => a.localeCompare(b, "fr"));
-  const oui = rep.filter(x => x.statut === "y").length, non = rep.filter(x => x.statut === "n").length;
+  const oui = rep.filter(x => x.statut === "y").length, non = rep.filter(x => x.statut === "n").length + absents.size;
 
   const anniv = annivDe(jour, Array.isArray(annivs) ? annivs : [], j => !!seance(j, mods[j]));
   let texte;

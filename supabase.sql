@@ -201,21 +201,28 @@ end $$;
 
 -- ---------- Profil joueur (e-mail, anniversaire) ----------
 -- Enregistre ou remplace (vides = effacer) le profil d'un joueur inscrit.
-create or replace function public.joueur_profil(p_cle text, p_email text, p_anniv text) returns json
+drop function if exists public.joueur_profil(text, text, text);
+create or replace function public.joueur_profil(p_cle text, p_email text, p_anniv text, p_absent smallint default null) returns json
 language plpgsql security definer set search_path = public as $$
 declare e text := nullif(lower(btrim(coalesce(p_email, ''))), ''); a text := nullif(btrim(coalesce(p_anniv, '')), '');
 begin
   if not exists (select 1 from joueurs where cle = p_cle) then return json_build_object('erreur', 'INCONNU'); end if;
-  if e is null and a is null then
+  if e is null and a is null and p_absent is null then
     delete from profils where cle = p_cle;
   else
-    insert into profils(cle, email, anniv, maj) values (p_cle, e, a, now())
-    on conflict (cle) do update set email = excluded.email, anniv = excluded.anniv, maj = now();
+    insert into profils(cle, email, anniv, absent, maj) values (p_cle, e, a, p_absent, now())
+    on conflict (cle) do update set email = excluded.email, anniv = excluded.anniv, absent = excluded.absent, maj = now();
   end if;
   return json_build_object('ok', true);
 exception when check_violation then
   return json_build_object('erreur', 'INVALIDE');
 end $$;
+
+-- Joueurs jamais présents un jour donné de la semaine (pas de relance ni de « sans réponse » ce jour-là).
+create or replace function public.absences() returns table(cle text, nom text, jour smallint)
+language sql stable security definer set search_path = public as $$
+  select j.cle, j.nom, p.absent from profils p join joueurs j on j.cle = p.cle where p.absent is not null;
+$$;
 
 -- Prénoms et jour-mois d'anniversaire (pour les souhaiter aux séances). Jamais l'e-mail.
 create or replace function public.anniversaires() returns table(nom text, anniv text)
@@ -247,13 +254,13 @@ revoke all on function public.admin_check(text), public.admin_connexion(text),
   public.admin_seance(text, text, boolean, numeric, numeric, text), public.admin_retablir(text, text),
   public.admin_vacances(text, jsonb), public.admin_supprimer_joueur(text, text, boolean),
   public.admin_reponse(text, text, text, text), public.admin_profils(text),
-  public.joueur_profil(text, text, text), public.anniversaires(),
+  public.joueur_profil(text, text, text, smallint), public.anniversaires(), public.absences(),
   public.definir_code_admin(text) from public, anon, authenticated;
 grant execute on function public.admin_connexion(text),
   public.admin_seance(text, text, boolean, numeric, numeric, text), public.admin_retablir(text, text),
   public.admin_vacances(text, jsonb), public.admin_supprimer_joueur(text, text, boolean),
   public.admin_reponse(text, text, text, text), public.admin_profils(text),
-  public.joueur_profil(text, text, text), public.anniversaires()
+  public.joueur_profil(text, text, text, smallint), public.anniversaires(), public.absences()
   to anon, authenticated;
 
 -- ---------- Mises à jour en direct sur les écrans ouverts ----------
