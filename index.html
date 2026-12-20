@@ -24,10 +24,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Volley AJT">
-<link rel="stylesheet" href="app.css?v=8">
+<link rel="stylesheet" href="app.css?v=9">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous" defer></script>
 <script src="config.js" defer></script>
-<script src="app.js?v=8" defer></script>
+<script src="app.js?v=9" defer></script>
 </head>
 <body>
 <header>
@@ -147,7 +147,7 @@
 
 <dialog id="edlg" aria-labelledby="edt"><div class="dl">
  <h3 class="eh"><button class="nav" type="button" id="eprev" aria-label="Séance précédente">‹</button><span id="edt">Séance</span><button class="nav" type="button" id="enext" aria-label="Séance suivante">›</button><button class="x" data-close aria-label="Fermer">×</button></h3>
- <div class="ebar" id="ebar"><span id="estate"></span><button class="mini wa" type="button" id="ewa" aria-label="Prévenir le groupe WhatsApp">📣 Groupe</button><button class="mini" type="button" id="etog" aria-controls="eform" aria-expanded="false">Modifier</button></div>
+ <div class="ebar" id="ebar"><span id="estate"></span><button class="mini" type="button" id="ewa" aria-label="Message au groupe WhatsApp pour cette séance">💬 Groupe</button><button class="mini" type="button" id="etog" aria-controls="eform" aria-expanded="false">Modifier</button></div>
  <form id="eform" novalidate>
   <label id="ejourbox">Date<input type="date" id="ejour"></label>
   <div class="seg st" role="radiogroup" aria-label="État de la séance">
@@ -169,7 +169,7 @@
 </div></dialog>
 
 <dialog id="pdlg" aria-labelledby="pdt"><div class="dl">
- <h3><span id="pdt">Joueurs</span><button class="x" data-close aria-label="Fermer">×</button></h3>
+ <h3><button class="back" type="button" data-back aria-label="Retour au menu Administration">‹</button><span class="ttl" id="pdt">Joueurs</span><button class="x" data-close aria-label="Fermer">×</button></h3>
  <label>Rechercher<input id="psearch" autocomplete="off" placeholder="Nom"></label>
  <label class="chk"><input type="checkbox" id="prep"> Supprimer aussi ses réponses</label>
  <button class="mini" type="button" id="pprof">🎂 Anniversaires et e-mails</button>
@@ -179,7 +179,7 @@
 </div></dialog>
 
 <dialog id="vdlg" aria-labelledby="vdt"><div class="dl">
- <h3><span id="vdt">Vacances zone A</span><button class="x" data-close aria-label="Fermer">×</button></h3>
+ <h3><button class="back" type="button" data-back aria-label="Retour au menu Administration">‹</button><span class="ttl" id="vdt">Vacances zone A</span><button class="x" data-close aria-label="Fermer">×</button></h3>
  <p class="hint">Du = 1er jour de vacances (samedi). Reprise = jour de la reprise des cours (séance normale ce jour-là).</p>
  <button class="btn ghost" type="button" id="vofficiel">Récupérer les dates officielles</button>
  <div class="vlist" id="vlist"></div>
@@ -191,14 +191,14 @@
 <dialog id="xdlg" aria-labelledby="xdt"><div class="dl">
  <h3><span id="xdt">Administration</span><button class="x" data-close aria-label="Fermer">×</button></h3>
  <p class="hint">Touche ✎ sur une séance : une seule fenêtre pour cocher Oui ou Non à la place des joueurs, annuler la séance ou changer l'horaire. Les flèches ‹ › passent à la séance précédente ou suivante.</p>
- <button class="btn wa" type="button" id="admwa">📣 Message au groupe WhatsApp</button>
- <button class="btn ghost" type="button" id="admjou">Joueurs inscrits</button>
- <button class="btn ghost" type="button" id="admvac">Vacances scolaires</button>
- <button class="btn red" type="button" id="admquit">Quitter le mode administrateur</button>
+ <button class="mitem" type="button" id="admwa"><span class="mi" aria-hidden="true">💬</span><span class="ml">Message au groupe WhatsApp<small>Relance, annulation, info libre</small></span><span class="chev" aria-hidden="true">›</span></button>
+ <button class="mitem" type="button" id="admjou"><span class="mi" aria-hidden="true">👥</span><span class="ml">Joueurs inscrits<small>Anniversaires, e-mails</small></span><span class="chev" aria-hidden="true">›</span></button>
+ <button class="mitem" type="button" id="admvac"><span class="mi" aria-hidden="true">🏖️</span><span class="ml">Vacances scolaires<small>Dates sans séance</small></span><span class="chev" aria-hidden="true">›</span></button>
+ <button class="btn quit" type="button" id="admquit">Quitter le mode administrateur</button>
 </div></dialog>
 
 <dialog id="wdlg" aria-labelledby="wdt"><div class="dl">
- <h3><span id="wdt">Message au groupe WhatsApp</span><button class="x" data-close aria-label="Fermer">×</button></h3>
+ <h3><button class="back" type="button" data-back aria-label="Retour au menu Administration">‹</button><span class="ttl" id="wdt">Message au groupe WhatsApp</span><button class="x" data-close aria-label="Fermer">×</button></h3>
  <label id="wsbox">Séance<select id="wsel"></select></label>
  <div class="rf" id="wkind" role="group" aria-label="Type de message">
   <button type="button" data-w="relance">⏳ Relance</button>

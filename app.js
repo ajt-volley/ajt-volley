@@ -437,6 +437,8 @@ const adlg=$("adlg"),edlg=$("edlg"),pdlg=$("pdlg"),vdlg=$("vdlg"),xdlg=$("xdlg")
 function quitAdmin(){admin="";store.set("vb_admin","");closeD(xdlg);render();baseMsg()}
 $("admbtn").onclick=()=>{if(admin){openD(xdlg);return}$("acode").value="";$("aerr").textContent="";openD(adlg);setTimeout(()=>$("acode").focus(),60)};
 $("admquit").onclick=quitAdmin;
+// « ‹ » des sous-fenêtres : retour au menu Administration (ou à la séance pour un message ouvert depuis ✎)
+document.addEventListener("click",e=>{const b=e.target.closest("[data-back]");if(!b)return;const d=b.closest("dialog");closeD(d);if(!(d===wdlg&&wFrom))openD(xdlg)});
 $("aform").addEventListener("submit",async e=>{
  e.preventDefault();const code=$("acode").value.trim();if(!code)return;
  try{const r=await api.adminLogin(code);if(r&&r.ok){admin=code;store.set("vb_admin",code);closeD(adlg);render();baseMsg();toast("Mode admin activé")}else $("aerr").textContent=AERR[r&&r.erreur]||"Erreur."}
@@ -509,7 +511,7 @@ async function eSave(fn,s,ok){
  catch(err){$("eerr").textContent=RESEAU}
 }
 $("addbtn").onclick=()=>openEdit(null);
-$("ewa").onclick=()=>{if(eDay)openWa(eDay)};
+$("ewa").onclick=()=>{if(eDay)openWa(eDay,null,true)};
 $("eform").addEventListener("submit",e=>{
  e.preventDefault();
  const s=$("ejour").value||eDay;if(!/^\d{4}-\d{2}-\d{2}$/.test(s||"")){$("eerr").textContent="Choisis une date.";return}
@@ -526,7 +528,7 @@ $("ereset").onclick=()=>{const s=eDay;if(s)eSave(()=>api.adminReset(admin,s),s,"
 
 // message au groupe WhatsApp : texte prérempli envoyé depuis le WhatsApp de l'admin (lien officiel wa.me, aucun robot)
 const wdlg=$("wdlg"),GROUPE=CFG.groupeWhatsApp||"";
-let wKind="relance",wS=null;
+let wKind="relance",wS=null,wFrom=false;
 function wSeances(){const now=new Date();return mois().filter(x=>(x.on||x.kind==="ann")&&x.end>now)}
 function wTexte(){
  const x=mois().find(y=>y.s===wS),url=siteUrl();
@@ -548,8 +550,9 @@ function wRender(regen){
  if(regen)$("wtxt").value=wTexte();
  $("wtxt").placeholder=wKind==="libre"?"Ton message au groupe…":"";
  $("whint").textContent="WhatsApp s'ouvre avec ce message : choisis le groupe"+(GROUPE?" « "+GROUPE+" »":"")+" puis Envoyer. Il part de ton compte, sans robot."+(wS?"":" (Aucune séance à venir ce mois-ci : change de mois pour un message de séance.)")}
-function openWa(s,kind){
- wS=s||null;
+function openWa(s,kind,fromEdit){
+ wS=s||null;wFrom=!!fromEdit;
+ wdlg.querySelector("[data-back]").setAttribute("aria-label",wFrom?"Retour à la séance":"Retour au menu Administration");
  if(kind)wKind=kind;
  else if(s){const x=mois().find(y=>y.s===s);wKind=x&&!x.on?"annul":(mods[s]&&mods[s].debut!=null)?"horaire":"relance"}
  if(!s&&!wSeances().length)wKind="libre";
