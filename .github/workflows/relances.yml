@@ -2,7 +2,8 @@
 # Heures de Paris : le soir de la séance précédente 20h30, la veille 18h30, le jour J 12h15 et 16h15 (dernier appel).
 # Chaque heure est programmée deux fois (heure d'hiver / d'été) : seule la bonne envoie.
 # Secrets (facultatifs, sinon le message s'affiche seulement dans le résumé) :
-#   CALLMEBOT_PHONE  (ex. +33612345678)   CALLMEBOT_APIKEY  (reçue de CallMeBot)
+#   TELEGRAM_TOKEN  (jeton du bot, donné par @BotFather)   TELEGRAM_CHAT_ID  (facultatif, affiché au 1er test)
+# Le message arrive sur Telegram avec un bouton « Envoyer au groupe WhatsApp » (texte pré-rempli).
 name: Relances WhatsApp
 
 on:
@@ -18,10 +19,10 @@ on:
   workflow_dispatch:
     inputs:
       relance:
-        description: "Envoyer maintenant (test) : auto = prochaine séance"
+        description: "test = message d'essai ; auto = vraie relance de la prochaine séance"
         type: choice
-        options: [auto, apres, veille, midi, dernier]
-        default: auto
+        options: [test, auto, apres, veille, midi, dernier]
+        default: test
 
 concurrency:
   group: relances
@@ -45,8 +46,8 @@ jobs:
           CRON: ${{ github.event.schedule }}
           FORCER: ${{ github.event.inputs.relance }}
           SITE_URL: https://ajt-volley.github.io/ajt-volley/
-          CALLMEBOT_PHONE: ${{ secrets.CALLMEBOT_PHONE }}
-          CALLMEBOT_APIKEY: ${{ secrets.CALLMEBOT_APIKEY }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: node scripts/relance.mjs
       - name: Garder les relances actives
         if: always()

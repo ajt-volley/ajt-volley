@@ -113,9 +113,9 @@ Chaque joueur peut, s'il le souhaite : bouton de son prénom (en haut à droite)
 - Les e-mails ne sont lisibles que par l'administrateur : **Administration → Joueurs → 🎂 Anniversaires et e-mails** (bouton « Copier les e-mails »).
 - « Libérer » un joueur efface aussi son anniversaire et son e-mail.
 
-## Relances WhatsApp automatiques (GitHub Actions + CallMeBot, gratuit)
+## Relances WhatsApp automatiques (GitHub Actions + Telegram, gratuit)
 
-Le workflow `.github/workflows/relances.yml` (script `scripts/relance.mjs`) compte les joueurs qui n'ont pas répondu et t'envoie sur **ton** WhatsApp un message prêt à transférer au groupe :
+Le workflow `.github/workflows/relances.yml` (script `scripts/relance.mjs`) compte les joueurs qui n'ont pas répondu et t'envoie sur **Telegram** (bot privé, API officielle, aucun risque de blocage) un message avec un bouton **📲 Envoyer au groupe WhatsApp** :
 
 ```
 ⏰ Volley ce soir 17h30–19h30, on y est presque !
@@ -130,17 +130,16 @@ Dernier petit rappel, promis après on vous laisse tranquilles 😇 : Marie, Pau
 - Pas de relance dès que **8 joueurs ou plus** ont dit oui (réglage `ASSEZ` dans `scripts/relance.mjs`).
 - Ton amical et léger (3 tournures par rappel, qui changent d'une séance à l'autre) ; tous les textes se modifient dans **`scripts/textes-relances.json`** (GitHub : ouvrir le fichier → crayon ✎ → modifier entre les guillemets → **Commit changes**).
 - 🎂 Anniversaires : souhaités dans le rappel de la séance la plus proche (3 jours max). La veille, un message d'anniversaire part même s'il n'y a pas besoin de relance.
-- Transfert au groupe : appui long sur le message → **Transférer** → le groupe → **Envoyer**.
+- Transfert au groupe : bouton **📲 Envoyer au groupe WhatsApp** sous le message → WhatsApp s'ouvre avec le texte pré-rempli → choisir le groupe → **Envoyer**.
 - Le bouton **Partager** du site ajoute aussi le nombre et les noms des sans-réponse (relance manuelle à tout moment).
 
 Réglage unique (~3 min) :
-1. Sur https://www.callmebot.com/blog/free-api-whatsapp-messages/ : enregistre dans tes contacts le numéro indiqué, puis envoie-lui sur WhatsApp `I allow callmebot to send me messages`. Tu reçois en retour `apikey: 123456`.
-2. GitHub → dépôt → **Settings → Secrets and variables → Actions → New repository secret** :
-   Name `CALLMEBOT_PHONE`, Secret = ton numéro au format international (`+33612345678`) → **Add secret** ;
-   puis Name `CALLMEBOT_APIKEY`, Secret = la clé reçue → **Add secret**.
-3. Test : **Actions → Relances WhatsApp → Run workflow** → choisir `auto` → **Run workflow**. Vérification : coche verte, et le message arrive sur ton WhatsApp s'il y a une séance à venir avec des sans-réponse (sinon le résumé du run indique pourquoi rien n'est parti).
+1. Installe **Telegram** sur ton téléphone (gratuit). Ouvre la conversation **@BotFather** (badge bleu ✔) → **Démarrer** → envoie `/newbot` → un nom (`Rappels Volley AJT`) → un identifiant finissant par `bot` (`ajt_volley_rappels_bot`). BotFather répond avec un **jeton** (`123456789:AA…`) : ne le colle nulle part ailleurs qu'à l'étape 2.
+2. Ouvre ton nouveau bot (lien `t.me/…` donné par BotFather) → **Démarrer** (envoie `/start`).
+3. GitHub → dépôt → **Settings → Secrets and variables → Actions → New repository secret** : Name `TELEGRAM_TOKEN`, Secret = le jeton → **Add secret**.
+4. Test (dans les 24 h qui suivent l'étape 2) : **Actions → Relances WhatsApp → Run workflow** → `test` → **Run workflow**. Vérification : coche verte et message « ✅ Test des relances volley » sur Telegram. Le résumé du run (run → **Summary**) affiche un numéro : crée le secret `TELEGRAM_CHAT_ID` avec ce numéro (même menu qu'à l'étape 3), sinon les envois s'arrêtent si tu n'écris pas au bot pendant 24 h.
 
-Sans les secrets, le workflow tourne quand même et affiche le message dans le résumé du run (Actions → run → Summary).
+Sans le secret, le workflow tourne quand même et affiche le message dans le résumé du run (Actions → run → Summary). Les anciens secrets `CALLMEBOT_*` ne servent plus (Settings → Secrets → 🗑 si tu les avais créés).
 
 ## Problèmes fréquents
 
@@ -158,7 +157,11 @@ Sans les secrets, le workflow tourne quand même et affiche le message dans le r
 | `password authentication failed` (Action) | Mot de passe faux dans l'URI | Refaire l'URI ; au besoin Reset database password puis mettre à jour le secret |
 | `Network is unreachable` / `could not translate host name` (Action) | URI « Direct connection » (IPv6) au lieu de « Session pooler » | Reprendre l'URI **Session pooler** |
 | « Fonction absente de la base : exécute la mise à jour SQL » | `supabase.sql` pas relancé après la mise à jour | Actions → Mise à jour Supabase → Run workflow (ou SQL Editor → coller `supabase.sql` → Run) |
-| Action « Relances WhatsApp » rouge : `CallMeBot refuse : … APIKey is invalid` | Clé ou numéro faux | Refaire l'étape 1 des relances, mettre à jour les 2 secrets |
+| Action « Relances WhatsApp » rouge : `Telegram refuse le jeton : Unauthorized` | Jeton faux ou régénéré | @BotFather → `/mybots` → ton bot → **API Token** → mettre à jour le secret `TELEGRAM_TOKEN` |
+| Rouge : `envoie /start à ton bot…` | Pas de `TELEGRAM_CHAT_ID` et aucun message au bot depuis 24 h | Envoyer `/start` au bot, relancer le test, créer `TELEGRAM_CHAT_ID` avec le numéro du résumé |
+| Rouge : `Telegram refuse : 403 Forbidden: bot was blocked by the user` | Bot bloqué/supprimé dans Telegram | Rouvrir le bot → **Redémarrer** |
+| Rouge : `Telegram refuse : 400 Bad Request: chat not found` | `TELEGRAM_CHAT_ID` faux | Supprimer le secret, `/start` au bot, relancer le test, recréer le secret |
+| Le bouton ouvre WhatsApp sans le groupe | Normal : WhatsApp ne permet pas de cibler un groupe par lien | Choisir le groupe dans la liste |
 | Relance non reçue, run vert « Pas de séance » / « tout le monde a répondu » | Comportement normal | Rien à faire |
 | Plus aucune relance après plusieurs semaines | GitHub a désactivé la tâche planifiée | Actions → Relances WhatsApp → **Enable workflow** |
 | « Ce nom est déjà inscrit » | Même prénom déjà pris | « C'est moi » si c'est vous, sinon ajouter l'initiale |

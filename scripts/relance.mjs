@@ -1,6 +1,7 @@
 // Relance WhatsApp des joueurs qui n'ont pas répondu — lancé par .github/workflows/relances.yml
 // Lit config.js et la base Supabase (clé publique, lecture seule), compose le message
-// et l'envoie sur ton WhatsApp via CallMeBot (secrets CALLMEBOT_PHONE et CALLMEBOT_APIKEY).
+// et te l'envoie sur Telegram avec un bouton « Envoyer au groupe WhatsApp » (secrets TELEGRAM_TOKEN,
+// TELEGRAM_CHAT_ID facultatif).
 // Sans ces secrets, le message s'affiche seulement dans le résumé du workflow.
 import fs from "node:fs";
 import vm from "node:vm";
@@ -148,20 +149,36 @@ function annivDe(s, liste, estSeance) {
   return out;
 }
 
+// Envoi sur Telegram (API officielle, gratuite, sans risque de ban) au bot privé de l'organisateur,
+// avec un bouton qui ouvre WhatsApp, message pré-rempli : il ne reste qu'à choisir le groupe.
+const TG = (m, body) => fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_TOKEN}/${m}`, {
+  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {})
+}).then(r => r.json()).catch(e => ({ ok: false, description: e.message }));
+
+async function chatId() {
+  if (process.env.TELEGRAM_CHAT_ID) return process.env.TELEGRAM_CHAT_ID;
+  // Pas encore de secret TELEGRAM_CHAT_ID : on prend la dernière personne qui a écrit au bot (24 h max).
+  const u = await TG("getUpdates");
+  if (!u.ok) throw new Error(`Telegram refuse le jeton : ${u.description} (secret TELEGRAM_TOKEN faux ?)`);
+  const m = (u.result || []).map(x => x.message || x.my_chat_member).filter(Boolean).pop();
+  if (!m) throw new Error("Telegram : envoie /start à ton bot depuis ton téléphone, puis relance ce test dans les 24 h.");
+  resume([`ℹ️ Ajoute le secret **TELEGRAM_CHAT_ID** = \`${m.chat.id}\` (Settings → Secrets and variables → Actions) pour ne plus dépendre de ton dernier message au bot.`, ""]);
+  return m.chat.id;
+}
+
 async function envoyer(texte) {
-  const phone = process.env.CALLMEBOT_PHONE, key = process.env.CALLMEBOT_APIKEY;
-  if (!phone || !key) { console.log("Secrets CallMeBot absents : message non envoyé (voir le résumé)."); return false; }
-  const u = `https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(phone)}&text=${encodeURIComponent(texte)}&apikey=${encodeURIComponent(key)}`;
+  if (!process.env.TELEGRAM_TOKEN) { console.log("Secret TELEGRAM_TOKEN absent : message non envoyé (voir le résumé)."); return false; }
+  const id = await chatId(), wa = "https://wa.me/?text=" + encodeURIComponent(texte);
+  const body = { chat_id: id, text: texte, disable_web_page_preview: true };
+  if (wa.length < 4000) body.reply_markup = { inline_keyboard: [[{ text: "📲 Envoyer au groupe WhatsApp", url: wa }]] };
   for (let i = 1; i <= 3; i++) {
-    let r, t;
-    try { r = await fetch(u); t = (await r.text()).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(); }
-    catch (e) { console.log(`CallMeBot essai ${i} : ${e.message}`); }
-    if (r && r.ok && !/invalid|not (valid|allowed|registered|activated)/i.test(t)) { console.log("Envoyé via CallMeBot."); return true; }
-    if (r && r.status < 500) throw new Error(`CallMeBot refuse : HTTP ${r.status} ${t.slice(0, 200)}`); // pas de nouvel essai : évite les doublons
-    if (r) console.log(`CallMeBot essai ${i} : HTTP ${r.status}`);
+    const r = await TG("sendMessage", body);
+    if (r.ok) { console.log("Envoyé sur Telegram."); return true; }
+    if (r.error_code && r.error_code < 500 && r.error_code !== 429) throw new Error(`Telegram refuse : ${r.error_code} ${r.description}`);
+    console.log(`Telegram essai ${i} : ${r.error_code || ""} ${r.description}`);
     await new Promise(ok => setTimeout(ok, 10000 * i));
   }
-  throw new Error("CallMeBot n'a pas accepté le message (voir les lignes ci-dessus).");
+  throw new Error("Telegram n'a pas accepté le message (voir les lignes ci-dessus).");
 }
 
 function resume(lignes) {
@@ -170,6 +187,10 @@ function resume(lignes) {
 }
 
 async function main() {
+  if (process.env.FORCER === "test") {   // lancement manuel « test » : vérifie seulement l'envoi
+    const ok = await envoyer("✅ Test des relances volley : ça marche ! Touche le bouton ci-dessous pour vérifier l'ouverture de WhatsApp.");
+    resume([ok ? "### Message de test envoyé sur Telegram" : "### Test non envoyé : secret TELEGRAM_TOKEN absent"]); return;
+  }
   const c = choisirCreneau();
   if (!c) { console.log("Pas un créneau de relance à l'heure de Paris (doublon hiver/été) : rien à faire."); return; }
   if (!CFG.supabaseUrl || !CFG.supabaseKey) throw new Error("config.js : supabaseUrl / supabaseKey vides.");
@@ -213,7 +234,7 @@ async function main() {
     texte = composerAnniv({ jour, anniv });   // pas de relance, mais on n'oublie pas l'anniversaire
   } else texte = composer({ ton: c.ton, jour, r, oui, non, sans, anniv });
   const ok = await envoyer(texte);
-  resume([ok ? "### Relance envoyée sur WhatsApp" : "### Relance (non envoyée : secrets CallMeBot absents)", "", "```", texte, "```"]);
+  resume([ok ? "### Relance envoyée sur Telegram" : "### Relance (non envoyée : secret TELEGRAM_TOKEN absent)", "", "```", texte, "```"]);
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop())) {
