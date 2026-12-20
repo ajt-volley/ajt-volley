@@ -400,7 +400,7 @@ document.addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b)return;
  if(b.id==="share")share(b.dataset.s);
  if(b.dataset.allv){const now=new Date(),c=cur(),by=byDay();if(!c){openDlg();return}
-  const L=mois().filter(x=>x.on&&x.end>now&&!(by[x.s]||[]).some(r=>r.cle===c.cle)).map(x=>x.s);if(L.length)apply(L,b.dataset.allv,false)}
+  const L=mois().filter(x=>x.on&&x.end>now&&!absJ(c.cle,x.s)&&!(by[x.s]||[]).some(r=>r.cle===c.cle)).map(x=>x.s);if(L.length)apply(L,b.dataset.allv,false)}
 });
 let moved=false;
 const go=(y,m)=>{moved=true;const d=new Date(y,m,1);view={y:d.getFullYear(),m:d.getMonth()};rows=[];mods={};ready=false;open.clear();showPast=false;render();return load()};
