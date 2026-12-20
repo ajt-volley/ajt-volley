@@ -119,6 +119,8 @@ dialog::backdrop{background:#050a16b3}
 .btn{min-height:46px;border-radius:10px;border:0;background:var(--pri);color:#fff;font-weight:700;padding:0 16px;width:100%;display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;font-size:15px}
 .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
 .btn.red{background:var(--no)}
+.btn.wa{background:#1fa855}
+.dl textarea{width:100%;min-height:150px;font:inherit;font-size:15px;line-height:1.4;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg);color:var(--ink);resize:vertical}
 .hint{font-size:13px;font-weight:500;color:var(--mute);margin:0}
 .hint.ok{color:var(--yes)}.hint.ko,.err{color:var(--no)}
 .err{font-size:14px;font-weight:600;min-height:1.2em;margin:0}
@@ -179,7 +181,7 @@ dialog::backdrop{background:#050a16b3}
 .toast{max-width:calc(100vw - 24px);text-align:center;position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:99px;padding:8px 16px;font-weight:600;font-size:14px;z-index:20;box-shadow:0 6px 20px #0005}
 /* ---- écrans ---- */
 @media(max-width:420px){h1 small{display:none}}
-@media(prefers-color-scheme:dark){.st input:checked+span,.seg .y[aria-pressed=true],.seg .n[aria-pressed=true],.mini.wa{color:#0a1120}}
+@media(prefers-color-scheme:dark){.st input:checked+span,.seg .y[aria-pressed=true],.seg .n[aria-pressed=true],.mini.wa,.btn.wa{color:#0a1120}}
 @media(max-width:360px){.go .t{display:none}.go{padding:0 9px}.mbar h2{font-size:17px}.tb{padding:0 7px;font-size:12px}.nb{min-width:40px}
 .seg button{min-width:44px}.row{--dc:46px}.dt{width:40px}.dt b{font-size:18px}h1{font-size:16px}}
 @media(min-width:700px){body{font-size:16px}.wrap{padding:0 16px}.row{--dc:64px;padding:3px 10px 3px 0}

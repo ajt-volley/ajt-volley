@@ -8,6 +8,8 @@ window.VOLLEY_CONFIG = {
   supabaseKey: "sb_publishable_Zo5xG_kMbxGOgMYV-4gIng_vY_8r1TL",
 
   club: "Volley AJT",
+  // Nom du groupe WhatsApp rappelé à l'administrateur au moment d'envoyer un message
+  groupeWhatsApp: "Volley-ball Taillan 2023-2024",
   // Jours habituels (0 = dimanche, 1 = lundi … 4 = jeudi) : [début, fin] en heures décimales (17.5 = 17h30)
   creneaux: { 1: [17.5, 19.5], 4: [17.5, 19.5] },
 

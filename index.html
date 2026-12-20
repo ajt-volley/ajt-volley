@@ -24,10 +24,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Volley AJT">
-<link rel="stylesheet" href="app.css?v=7">
+<link rel="stylesheet" href="app.css?v=8">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous" defer></script>
 <script src="config.js" defer></script>
-<script src="app.js?v=7" defer></script>
+<script src="app.js?v=8" defer></script>
 </head>
 <body>
 <header>
@@ -147,7 +147,7 @@
 
 <dialog id="edlg" aria-labelledby="edt"><div class="dl">
  <h3 class="eh"><button class="nav" type="button" id="eprev" aria-label="Séance précédente">‹</button><span id="edt">Séance</span><button class="nav" type="button" id="enext" aria-label="Séance suivante">›</button><button class="x" data-close aria-label="Fermer">×</button></h3>
- <div class="ebar" id="ebar"><span id="estate"></span><button class="mini" type="button" id="etog" aria-controls="eform" aria-expanded="false">Modifier</button></div>
+ <div class="ebar" id="ebar"><span id="estate"></span><button class="mini wa" type="button" id="ewa" aria-label="Prévenir le groupe WhatsApp">📣 Groupe</button><button class="mini" type="button" id="etog" aria-controls="eform" aria-expanded="false">Modifier</button></div>
  <form id="eform" novalidate>
   <label id="ejourbox">Date<input type="date" id="ejour"></label>
   <div class="seg st" role="radiogroup" aria-label="État de la séance">
@@ -191,9 +191,25 @@
 <dialog id="xdlg" aria-labelledby="xdt"><div class="dl">
  <h3><span id="xdt">Administration</span><button class="x" data-close aria-label="Fermer">×</button></h3>
  <p class="hint">Touche ✎ sur une séance : une seule fenêtre pour cocher Oui ou Non à la place des joueurs, annuler la séance ou changer l'horaire. Les flèches ‹ › passent à la séance précédente ou suivante.</p>
+ <button class="btn wa" type="button" id="admwa">📣 Message au groupe WhatsApp</button>
  <button class="btn ghost" type="button" id="admjou">Joueurs inscrits</button>
  <button class="btn ghost" type="button" id="admvac">Vacances scolaires</button>
  <button class="btn red" type="button" id="admquit">Quitter le mode administrateur</button>
+</div></dialog>
+
+<dialog id="wdlg" aria-labelledby="wdt"><div class="dl">
+ <h3><span id="wdt">Message au groupe WhatsApp</span><button class="x" data-close aria-label="Fermer">×</button></h3>
+ <label id="wsbox">Séance<select id="wsel"></select></label>
+ <div class="rf" id="wkind" role="group" aria-label="Type de message">
+  <button type="button" data-w="relance">⏳ Relance</button>
+  <button type="button" data-w="point">✅ Présences</button>
+  <button type="button" data-w="annul">❌ Annulation</button>
+  <button type="button" data-w="horaire">⚠️ Horaire</button>
+  <button type="button" data-w="libre">✏️ Libre</button>
+ </div>
+ <textarea id="wtxt" rows="8" maxlength="3000" aria-label="Message, modifiable avant envoi"></textarea>
+ <div class="acts"><button class="btn wa" type="button" id="wsend">Ouvrir WhatsApp</button><button class="btn ghost" type="button" id="wcopy">Copier</button></div>
+ <p class="hint" id="whint"></p>
 </div></dialog>
 </body>
 </html>

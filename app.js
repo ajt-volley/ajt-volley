@@ -387,15 +387,21 @@ $("go").onclick=()=>{
  openD($("mdlg"))};
 
 // ---------- partage WhatsApp ----------
-async function share(s){
- const x=mois().find(y=>y.s===s);if(!x)return;
+const siteUrl=()=>location.href.split("#")[0].split("?")[0];
+const jourH=x=>fmtLong(x.s).replace(/^./,c=>c.toUpperCase())+(x.r?" · "+hhs(x.r[0])+"–"+hhs(x.r[1]):"");
+// présents, nombre d'absents, sans-réponse (inscrits ayant répondu ce mois-ci ou inscrits depuis moins de 60 jours)
+function bilan(s){
  const R=byDay()[s]||[],ab=absDe(s,R),yes=R.filter(r=>r.statut==="y").map(r=>r.nom),no=R.filter(r=>r.statut==="n").length+ab.length;
- const url=location.href.split("#")[0].split("?")[0];
- // joueurs sans réponse : inscrits ayant répondu ce mois-ci ou inscrits depuis moins de 60 jours
  let sans=[];
  if(jAll)try{const vu=new Set(rows.map(r=>r.cle)),lim=iso(new Date(Date.now()-60*864e5)),dit=new Set(R.map(r=>r.cle).concat(ab.map(a=>a.cle)));
   sans=jAll.filter(j=>!dit.has(j.cle)&&(vu.has(j.cle)||String(j.cree||"").slice(0,10)>=lim)).map(j=>String(j.nom)).sort((a,b)=>a.localeCompare(b,"fr"))}catch(e){}
- const txt="🏐 "+CLUB+" · "+fmtLong(s).replace(/^./,c=>c.toUpperCase())+(x.r?" · "+hhs(x.r[0])+"–"+hhs(x.r[1]):"")+"\n✅ "+yes.length+" présent"+(yes.length>1?"s":"")+(yes.length?" : "+yes.join(", "):"")+(no?" · ❌ "+no+" absent"+(no>1?"s":""):"")+(sans.length?"\n⏳ "+sans.length+" sans réponse : "+sans.join(", "):"")+(annivDe(s).length?"\n🎂 On fête l'anniversaire de "+annivDe(s).join(", ")+" !":"")+"\nRéponds ici 👉 "+url;
+ return {yes,no,sans}}
+function shareTxt(x){
+ const s=x.s,{yes,no,sans}=bilan(s),an=annivDe(s);
+ return "🏐 "+CLUB+" · "+jourH(x)+"\n✅ "+yes.length+" présent"+(yes.length>1?"s":"")+(yes.length?" : "+yes.join(", "):"")+(no?" · ❌ "+no+" absent"+(no>1?"s":""):"")+(sans.length?"\n⏳ "+sans.length+" sans réponse : "+sans.join(", "):"")+(an.length?"\n🎂 On fête l'anniversaire de "+an.join(", ")+" !":"")+"\nRéponds ici 👉 "+siteUrl()}
+async function share(s){
+ const x=mois().find(y=>y.s===s);if(!x)return;
+ const txt=shareTxt(x);
  if(navigator.share){try{await navigator.share({text:txt});return}catch(e){if(e&&e.name==="AbortError")return}}
  window.open("https://wa.me/?text="+encodeURIComponent(txt),"_blank","noopener");
 }
@@ -464,7 +470,7 @@ function eShow(s){
  if(x){const p=[];
   if(x.on){p.push(hhs(x.r[0])+" – "+hhs(x.r[1]));if(o&&o.note)p.push(o.note);if(o&&!c.on)p.push("ajoutée");else if(o&&o.debut!=null)p.push("horaire modifié")}
   $("estate").textContent=(x.on?"✅ Séance ":"❌ ")+(x.on?p.join(" · "):x.why)}
- $("etog").hidden=!resp;eForm(eAdd||!resp);
+ $("etog").hidden=!resp;$("ewa").hidden=!x||x.end<new Date();eForm(eAdd||!resp);
  $("rbox").hidden=!resp;rDay=resp?s:null;rFilt="all";rKeep.clear();$("rsearch").value="";
  eInit=eState();eSync();
  if(resp)renderResp();
@@ -503,6 +509,7 @@ async function eSave(fn,s,ok){
  catch(err){$("eerr").textContent=RESEAU}
 }
 $("addbtn").onclick=()=>openEdit(null);
+$("ewa").onclick=()=>{if(eDay)openWa(eDay)};
 $("eform").addEventListener("submit",e=>{
  e.preventDefault();
  const s=$("ejour").value||eDay;if(!/^\d{4}-\d{2}-\d{2}$/.test(s||"")){$("eerr").textContent="Choisis une date.";return}
@@ -516,6 +523,46 @@ $("eform").addEventListener("submit",e=>{
  eSave(()=>api.adminSet(admin,s,!on,deb,fin,note||null),s,okt);
 });
 $("ereset").onclick=()=>{const s=eDay;if(s)eSave(()=>api.adminReset(admin,s),s,"Calendrier normal rétabli")};
+
+// message au groupe WhatsApp : texte prérempli envoyé depuis le WhatsApp de l'admin (lien officiel wa.me, aucun robot)
+const wdlg=$("wdlg"),GROUPE=CFG.groupeWhatsApp||"";
+let wKind="relance",wS=null;
+function wSeances(){const now=new Date();return mois().filter(x=>(x.on||x.kind==="ann")&&x.end>now)}
+function wTexte(){
+ const x=mois().find(y=>y.s===wS),url=siteUrl();
+ if(wKind==="libre"||!x)return store.get("vb_walibre")||"";
+ const d="*"+jourH(x)+"*",o=mods[x.s]||{},note=o.note||"";
+ if(wKind==="point")return shareTxt(x);
+ if(wKind==="relance"){const {yes,no,sans}=bilan(x.s);
+  return "🏐 "+d+"\n✅ "+yes.length+" oui · ❌ "+no+" non"+(sans.length?"\n⏳ Pas encore répondu : "+sans.join(", "):"")+"\nUn petit clic pour qu'on sache qui vient, même un Non nous aide 🙏\n👉 "+url}
+ if(wKind==="annul"){const nx=mois().find(y=>y.on&&y.s>x.s);
+  return "❌ *Séance annulée : "+fmtLong(x.s)+"*"+(note?" ("+note+")":"")+"\nDésolé pour le contretemps !"+(nx?"\nProchaine séance : "+jourH(nx).replace(/^./,c=>c.toLowerCase())+".":"")+"\n👉 "+url}
+ return "⚠️ *Changement : "+fmtLong(x.s)+"*"+(x.r?", séance de "+hhs(x.r[0])+" à "+hhs(x.r[1]):"")+(note?" · "+note:"")+".\nDites-nous si vous venez 👉 "+url}
+function wRender(regen){
+ const L=wSeances();
+ if(!L.some(x=>x.s===wS))wS=L.length?L[0].s:null;
+ $("wsbox").hidden=!L.length;
+ $("wsel").innerHTML=L.map(x=>`<option value="${x.s}"${x.s===wS?" selected":""}>${esc((x.on?"":"❌ ")+jourH(x))}</option>`).join("");
+ if(!wS)wKind="libre";
+ $("wkind").querySelectorAll("button").forEach(b=>{b.setAttribute("aria-pressed",String(b.dataset.w===wKind));b.disabled=!wS&&b.dataset.w!=="libre"});
+ if(regen)$("wtxt").value=wTexte();
+ $("wtxt").placeholder=wKind==="libre"?"Ton message au groupe…":"";
+ $("whint").textContent="WhatsApp s'ouvre avec ce message : choisis le groupe"+(GROUPE?" « "+GROUPE+" »":"")+" puis Envoyer. Il part de ton compte, sans robot."+(wS?"":" (Aucune séance à venir ce mois-ci : change de mois pour un message de séance.)")}
+function openWa(s,kind){
+ wS=s||null;
+ if(kind)wKind=kind;
+ else if(s){const x=mois().find(y=>y.s===s);wKind=x&&!x.on?"annul":(mods[s]&&mods[s].debut!=null)?"horaire":"relance"}
+ if(!s&&!wSeances().length)wKind="libre";
+ wRender(true);closeD(xdlg);openD(wdlg);
+ if(!jAll)api.joueurs().then(J=>{jAll=J;if(wdlg.open&&wKind!=="libre")wRender(true)},()=>{})}
+$("admwa").onclick=()=>openWa(null,"relance");
+$("wsel").onchange=e=>{wS=e.target.value;wRender(true)};
+$("wkind").addEventListener("click",e=>{const b=e.target.closest("button[data-w]");if(!b||b.disabled)return;wKind=b.dataset.w;wRender(true);if(wKind==="libre")$("wtxt").focus()});
+$("wtxt").addEventListener("input",()=>{if(wKind==="libre")store.set("vb_walibre",$("wtxt").value)});
+$("wsend").onclick=()=>{const t=$("wtxt").value.trim();if(!t){toast("Écris d'abord un message.","err");return}
+ window.open("https://wa.me/?text="+encodeURIComponent(t),"_blank","noopener")};
+$("wcopy").onclick=async()=>{const t=$("wtxt").value.trim();if(!t)return;
+ try{await navigator.clipboard.writeText(t);toast("Message copié : colle-le dans le groupe")}catch(e){$("wtxt").select();toast("Sélectionné : copie-le avec ton téléphone","err")}};
 
 // joueurs
 let pList=[],pSure=null;
