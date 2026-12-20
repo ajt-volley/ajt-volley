@@ -6,7 +6,7 @@ But : éviter de relire tout le dépôt. Lire ce fichier d'abord, puis seulement
 ## Fichiers
 | Fichier | Rôle |
 |---|---|
-| `index.html` | Structure + toutes les fenêtres `<dialog>` (CSP stricte : pas de script/style inline). |
+| `index.html` | Structure + toutes les fenêtres `<dialog>` (CSP stricte : pas de script/style inline). Aide joueur `details.aide` dans le footer (« Comment ça marche ? ») : à mettre à jour à chaque nouvelle fonction visible. |
 | `app.js` | Toute la logique (IIFE unique, sections `// ---------- nom ----------`). |
 | `app.css` | Styles ; sections `/* ---- nom ---- */`, thème clair/sombre via variables `:root`. |
 | `config.js` | Réglages du club (URL + clé publique Supabase, créneaux, lieu, vacances). **Ne jamais écraser** : modifier une ligne précise. |

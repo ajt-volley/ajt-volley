@@ -69,6 +69,7 @@ Postez le lien dans le groupe WhatsApp « Volley-ball Taillan ». Sur téléphon
 
 - **Joueur** : « Mon prénom » → prénom → puis **Oui / Non** sur chaque séance. Toucher à nouveau le même bouton retire la réponse.
   « Tout oui / Tout non » répond pour toutes les séances du mois encore sans réponse. Toucher le nombre de présents affiche les noms.
+  Plusieurs personnes sur un téléphone : toucher son prénom → « + Une autre personne ». L'aide « Comment ça marche ? » en bas de page reprend tout cela pour les joueurs.
 - **Partager** : envoie dans WhatsApp le nombre et les noms des présents de la prochaine séance, avec le lien.
 - **Y aller** : itinéraire Google Maps, Waze ou Plans (iPhone) vers le collège.
 - **Administrateur** : bas de page → « Accès administrateur » → code. Un bouton ✎ apparaît sur chaque ligne et ouvre **une seule fenêtre** par séance :
