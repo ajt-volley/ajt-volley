@@ -168,6 +168,7 @@ const absJ=(cle,s)=>absR.some(a=>a.cle===cle&&a.jour===parse(s).getDay());
 const absDe=(s,list)=>absR.filter(a=>a.jour===parse(s).getDay()&&!list.some(r=>r.cle===a.cle)).sort((p,q)=>p.nom.localeCompare(q.nom,"fr"));
 const byDay=()=>{const by={};rows.forEach(r=>(by[r.jour]=by[r.jour]||[]).push(r));Object.values(by).forEach(L=>L.sort((p,q)=>p.nom.localeCompare(q.nom,"fr")));return by};
 
+let showPast=false;
 function render(){
  renderMe();
  $("mt").textContent=MOISL[view.m].replace(/^./,c=>c.toUpperCase())+" "+view.y;
@@ -180,7 +181,10 @@ function render(){
    let j=i;while(j+1<L.length&&!L[j+1].on&&L[j+1].kind==="vac"&&!L[j+1].mod&&L[j+1].v===x.v)j++;
    items.push({vac:x.v,first:x,last:L[j],n:j-i+1});i=j+1;continue}
   items.push(x);i++}
- const html=items.map(x=>{
+ // séances passées regroupées en une ligne repliable (moins de défilement en fin de mois)
+ let nPast=0;while(nPast<items.length&&(items[nPast].vac?items[nPast].last:items[nPast]).end<now)nPast++;
+ const fold=nPast>=2&&!showPast&&nPast<items.length;
+ const html=(fold?`<li class="row pastsum"><button type="button" id="pastbtn" aria-expanded="false">▸ ${nPast} séances passées</button></li>`:"")+items.slice(fold?nPast:0).map(x=>{
   if(x.vac){
    const v=x.vac,rep=parse(v.fin),last=addD(v.fin,-1);
    return `<li class="row off vac"><div class="offt">🏖️ <b>Vacances de ${esc(vacNom(v))}</b> · reprise ${esc(J3[rep.getDay()]+" "+rep.getDate()+" "+MOIS[rep.getMonth()])}</div><button class="ed admin-only" data-edit="${x.first.s}" aria-label="Modifier une séance de ces vacances">✎</button></li>`}
@@ -193,7 +197,7 @@ function render(){
   const names=yes.map(r=>r.nom).join(", "),bd=annivDe(x.s);
   return `<li class="row${v?" s-"+v:""}${past?" past":""}${x===nextS?" next":""}" data-s="${x.s}">${dt}
    <button class="mid" data-open="${x.s}" aria-expanded="${isOpen}" aria-label="${yes.length} présent${yes.length>1?"s":""}, ${no.length} absent${no.length>1?"s":""} le ${esc(fmtLong(x.s))}. Voir les noms">
-    <span class="l1"><b>${ready?yes.length:"…"}</b> présent${yes.length>1?"s":""}${no.length?` <span class="ab">· ${no.length} absent${no.length>1?"s":""}</span>`:""}${x.tag?`<span class="tag">${esc(x.tag)}</span>`:""}</span>
+    <span class="l1"><b${yes.length?"":' class="z"'}>${ready?yes.length:"…"}</b> présent${yes.length>1?"s":""}${no.length?` <span class="ab">· ${no.length} absent${no.length>1?"s":""}</span>`:""}${x.tag?`<span class="tag">${esc(x.tag)}</span>`:""}</span>
     <span class="l2">${bd.length?`<span class="bd">🎂 ${esc(bd.join(", "))}</span>${names?" · ":""}`:""}${esc(names)}</span>
    </button>
    <div class="seg" role="group" aria-label="Ma présence le ${esc(fmtLong(x.s))}">
@@ -228,7 +232,7 @@ function baseMsg(){
  else if(!cur())msg("Touche « Mon prénom » en haut pour répondre.");
  else msg("");
 }
-function toast(t){const el=document.createElement("div");el.className="toast";el.setAttribute("role","status");el.textContent=t;document.body.appendChild(el);setTimeout(()=>el.remove(),2600)}
+function toast(t,cls){const el=document.createElement("div");el.className="toast"+(cls?" "+cls:"");el.setAttribute("role","status");el.textContent=t;document.body.appendChild(el);setTimeout(()=>el.remove(),2600)}
 
 // ---------- chargement ----------
 let seq=0;
@@ -240,12 +244,19 @@ async function load(){
   if(res[1]){mods={};res[1].forEach(x=>{if(!x||!x.jour)return;const n=v=>v==null||v===""||isNaN(+v)?null:+v;
    mods[String(x.jour)]={annulee:!!x.annulee,debut:n(x.debut),fin:n(x.fin),note:x.note?String(x.note):""}})}
   const seen=new Set();rows=res[0].map(x=>({cle:String(x.cle),nom:String(x.nom),jour:String(x.jour),statut:x.statut==="n"?"n":"y"})).filter(r=>{const k=r.cle+"|"+r.jour;if(seen.has(k))return false;seen.add(k);return true});
-  ready=true;baseMsg();render();if(rDay)renderResp();
+  ready=true;baseMsg();render();if(rDay)renderResp();toNext();
   api.joueurs().then(J=>{jAll=J},()=>{});
   api.anniversaires().then(A=>{annivs=Array.isArray(A)?A:[];render()},()=>{});
   api.absences().then(A=>{absR=Array.isArray(A)?A.map(a=>({cle:String(a.cle),nom:String(a.nom),jour:+a.jour})):[];render();if(rDay)renderResp()},()=>{})}
  catch(e){if(my===seq){msg("Impossible de charger les réponses. Vérifie ta connexion.","err");}}
 }
+
+$("list").addEventListener("click",e=>{if(e.target.closest("#pastbtn")){showPast=true;render()}});
+// au premier affichage, amène la prochaine séance à l'écran si elle est sous la ligne de flottaison
+let scrolled=false;
+function toNext(){if(scrolled)return;scrolled=true;const r=$("list").querySelector(".row.next");if(!r)return;
+ const top=r.getBoundingClientRect().top,h=document.querySelector("header").offsetHeight;
+ if(top>innerHeight*.6)scrollTo({top:scrollY+top-h-90,behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth"})}
 
 // ---------- réponses ----------
 let after=null;
@@ -261,7 +272,7 @@ async function apply(jours,v,toggle){
  });
  render();
  try{await api.put(liste);baseMsg();if(jours.length>1)toast(jours.length+" réponses enregistrées")}
- catch(e){msg("Ta réponse n'a pas pu être enregistrée. Réessaie.","err");load()}
+ catch(e){msg("Ta réponse n'a pas pu être enregistrée. Réessaie.","err");toast("Réponse non enregistrée : vérifie ta connexion.","err");load()}
 }
 
 // ---------- fenêtres ----------
@@ -392,7 +403,7 @@ document.addEventListener("click",e=>{
   const L=mois().filter(x=>x.on&&x.end>now&&!(by[x.s]||[]).some(r=>r.cle===c.cle)).map(x=>x.s);if(L.length)apply(L,b.dataset.allv,false)}
 });
 let moved=false;
-const go=(y,m)=>{moved=true;const d=new Date(y,m,1);view={y:d.getFullYear(),m:d.getMonth()};rows=[];mods={};ready=false;open.clear();render();return load()};
+const go=(y,m)=>{moved=true;const d=new Date(y,m,1);view={y:d.getFullYear(),m:d.getMonth()};rows=[];mods={};ready=false;open.clear();showPast=false;render();return load()};
 $("prev").onclick=()=>go(view.y,view.m-1);
 $("next").onclick=()=>go(view.y,view.m+1);
 $("today").onclick=()=>{const p=moisProchain();go(p.y,p.m)};

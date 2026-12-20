@@ -48,15 +48,19 @@ h1 img{width:24px;height:24px;flex:none;align-self:center;filter:drop-shadow(0 1
 .row.s-y{border-left-color:var(--yes)}.row.s-n{border-left-color:var(--no)}
 .row.next{background:linear-gradient(90deg,#ffc21a22,transparent 70%)}
 .row.past{opacity:.55}
+.row.pastsum{display:block;padding:0;border-left:0}
+#pastbtn{width:100%;min-height:40px;border:0;background:var(--soft);color:var(--mute);font-weight:600;font-size:13px;text-align:left;padding:0 14px}
 .dt{text-align:center;line-height:1}
 .dt span{display:block;font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.3px}
 .dt b{font-size:20px;font-weight:800}
 .mid{display:block;text-align:left;border:0;background:none;padding:2px 0;min-height:42px;width:100%}
 .l1{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .l1 b{font-size:16px;color:var(--yes)}
+.l1 b.z{color:var(--mute)}
+.row .mid[aria-expanded=true] .l2{display:none}
 .l1 .ab{color:var(--no);font-weight:600}
 .l1 .tag{font-size:11px;font-weight:700;border-radius:99px;padding:1px 6px;background:var(--acc);color:var(--accink);margin-left:4px;vertical-align:1px}
-.l2{display:block;font-size:12.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.l2{display:block;font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .l2:empty::before{content:"Personne pour l'instant"}
 .seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .seg button{min-height:42px;min-width:50px;border:0;background:transparent;color:var(--mute);font-weight:700;font-size:14px;padding:0 6px}
@@ -69,7 +73,7 @@ h1 img{width:24px;height:24px;flex:none;align-self:center;filter:drop-shadow(0 1
 .chip{border-radius:99px;padding:1px 8px;background:var(--yesbg);color:var(--yes);font-weight:600}
 .chip.me{box-shadow:inset 0 0 0 2px var(--yes)}
 .chip.no{background:var(--nobg);color:var(--no);font-weight:500;text-decoration:line-through}
-.who .info{color:var(--mute);width:100%}
+.who .info{color:var(--mute);width:100%;font-size:12.5px}
 .row.off{grid-template-columns:46px minmax(0,1fr) auto;min-height:30px;background:var(--soft);color:var(--mute);font-size:13px}
 .row.off .dt b{font-size:15px}
 .row.off .dt span{font-size:10px}
@@ -169,7 +173,8 @@ dialog::backdrop{background:#050a16b3}
 .vlist{max-height:none;overflow:visible}
 .maps{display:grid;gap:8px}
 .maps svg{width:20px;height:20px}
-.toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:99px;padding:8px 16px;font-weight:600;font-size:14px;z-index:20;box-shadow:0 6px 20px #0005}
+.toast.err{background:var(--no);color:#fff}
+.toast{max-width:calc(100vw - 24px);text-align:center;position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:99px;padding:8px 16px;font-weight:600;font-size:14px;z-index:20;box-shadow:0 6px 20px #0005}
 /* ---- écrans ---- */
 @media(max-width:420px){h1 small{display:none}}
 @media(prefers-color-scheme:dark){.st input:checked+span,.seg .y[aria-pressed=true],.seg .n[aria-pressed=true],.mini.wa{color:#0a1120}}
@@ -185,8 +190,8 @@ dialog::backdrop{background:#050a16b3}
 .prof{display:grid;gap:6px;border:1px solid var(--line);border-radius:12px;padding:8px 10px}
 .profh{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;font-weight:600}
 .profh small{color:var(--mute);font-weight:500}
-.info{flex:none;width:26px;height:26px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--mute);font-weight:700;font-style:italic;font-family:Georgia,serif;cursor:pointer}
-.info[aria-expanded="true"]{color:var(--ink);border-color:var(--ink)}
+.profh .info{flex:none;width:26px;height:26px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--mute);font-weight:700;font-style:italic;font-family:Georgia,serif;cursor:pointer}
+.profh .info[aria-expanded="true"]{color:var(--ink);border-color:var(--ink)}
 #pform{display:grid;gap:6px}
 .pdm{display:grid;grid-template-columns:1fr 2fr;gap:6px}
 .pml{display:grid;grid-template-columns:1fr auto;gap:6px}
