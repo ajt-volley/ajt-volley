@@ -3,8 +3,12 @@
 // et te l'envoie sur Telegram avec un bouton « Envoyer au groupe WhatsApp » (secrets TELEGRAM_TOKEN,
 // TELEGRAM_CHAT_ID facultatif).
 // Sans ces secrets, le message s'affiche seulement dans le résumé du workflow.
+// Rappels e-mail personnels (soir de la séance précédente + veille) aux joueurs sans réponse qui les ont
+// acceptés dans leur profil : envoi Gmail SMTP (secrets SMTP_USER, SMTP_PASS = mot de passe d'application),
+// adresses lues avec SUPABASE_DB_URL (table profils illisible avec la clé publique).
 import fs from "node:fs";
 import vm from "node:vm";
+import { execFileSync } from "node:child_process";
 
 const ROOT = new URL("..", import.meta.url);
 const SITE = process.env.SITE_URL || "https://ajt-volley.github.io/ajt-volley/";
@@ -181,12 +185,79 @@ async function envoyer(texte) {
   throw new Error("Telegram n'a pas accepté le message (voir les lignes ci-dessus).");
 }
 
+// ---------- rappels e-mail personnels ----------
+function abonnes() {
+  // e-mails des joueurs ayant accepté les rappels (accord coché dans leur profil)
+  const q = "select coalesce(json_agg(json_build_object('cle', cle, 'email', email, 'jeton', jeton)), '[]') from profils where rappel and email is not null";
+  let out;   // le message d'erreur ne reprend que stderr (jamais l'adresse de la base, qui contient le mot de passe)
+  try { out = execFileSync("psql", [process.env.SUPABASE_DB_URL, "-At", "-v", "ON_ERROR_STOP=1", "-c", q], { encoding: "utf8", timeout: 60000, stdio: ["ignore", "pipe", "pipe"] }); }
+  catch (e) { throw new Error("lecture des e-mails impossible : " + String(e.stderr || "psql").trim().split("\n")[0]); }
+  return JSON.parse(out.trim() || "[]");
+}
+
+const echap = t => String(t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+export function composerMail({ ton, jour, r, oui, non, prenom, jeton }) {
+  const M = T.mail, d = parse(jour), v = { date: dateLongue(jour), heures: `${hhs(r[0])}–${hhs(r[1])}`, oui, non, prenom };
+  const stop = `${SITE}?stop=${jeton}`;
+  const sujet = remplir(M.sujet[ton] || M.sujet.veille, v);
+  const corps = [remplir(M.bonjour, v), remplir(tirer(M.phrases[ton] || M.phrases.veille, d), v), remplir(M.compteur, v)];
+  const texte = [...corps, "", `${M.bouton} : ${SITE}`, "", "—", remplir(M.pied, v), `${M.stop} : ${stop}`].join("\n");
+  const html = `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#1b1b1b;max-width:480px">`
+    + corps.map(l => `<p style="margin:0 0 12px">${echap(l)}</p>`).join("")
+    + `<p style="margin:20px 0"><a href="${echap(SITE)}" style="background:#0b5cad;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:bold;display:inline-block">${echap(M.bouton)}</a></p>`
+    + `<p style="margin:24px 0 0;font-size:12px;color:#777">${echap(remplir(M.pied, v))}<br><a href="${echap(stop)}" style="color:#777">${echap(M.stop)}</a></p></div>`;
+  return { sujet, texte, html, stop };
+}
+
+let smtp;
+async function mailer() {
+  if (smtp) return smtp;
+  const nm = (await import("nodemailer")).default;
+  smtp = nm.createTransport({ host: process.env.SMTP_HOST || "smtp.gmail.com", port: 465, secure: true, pool: true, maxConnections: 1,
+    auth: { user: process.env.SMTP_USER, pass: String(process.env.SMTP_PASS || "").replace(/\s+/g, "") } });
+  return smtp;
+}
+
+async function envoyerMail(a, m) {
+  const t = await mailer(), de = process.env.SMTP_USER;
+  await t.sendMail({ from: { name: CLUB, address: de }, to: a, subject: m.sujet, text: m.texte, html: m.html,
+    headers: { "List-Unsubscribe": `<${m.stop}>, <mailto:${de}?subject=stop>` } });
+}
+
+// Rappels e-mail aux sans-réponse (soir de la séance précédente et veille seulement, jamais lors d'un essai manuel).
+async function rappelsMail({ ton, jour, r, oui, non, sansJ }) {
+  if (!["apres", "veille"].includes(ton) || !sansJ.length) return [];
+  if (!process.env.SMTP_USER || !process.env.SMTP_PASS || !process.env.SUPABASE_DB_URL) {
+    return ["E-mails : secrets SMTP_USER / SMTP_PASS (ou SUPABASE_DB_URL) absents, aucun e-mail envoyé."];
+  }
+  const parCle = new Map(sansJ.map(j => [j.cle, j.nom]));
+  const liste = abonnes().filter(a => parCle.has(a.cle));
+  let ok = 0; const ko = [];
+  for (const a of liste) {
+    try { await envoyerMail(a.email, composerMail({ ton, jour, r, oui, non, prenom: parCle.get(a.cle), jeton: a.jeton })); ok++; }
+    catch (e) { ko.push(`${parCle.get(a.cle)} (${e.responseCode || ""} ${e.message})`); }
+  }
+  if (smtp) smtp.close();
+  if (ko.length && !ok) console.error("::error::E-mails refusés : " + ko.join(" ; "));
+  return [`E-mails de rappel : ${ok} envoyé(s) sur ${liste.length} abonné(s) sans réponse.` + (ko.length ? ` Échecs : ${ko.join(" ; ")}` : "")];
+}
+
 function resume(lignes) {
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lignes.join("\n") + "\n");
   console.log(lignes.join("\n"));
 }
 
 async function main() {
+  if (process.env.FORCER === "mail") {   // lancement manuel « mail » : e-mail d'essai à l'adresse d'envoi
+    if (!process.env.SMTP_USER || !process.env.SMTP_PASS) throw new Error("Secrets SMTP_USER et SMTP_PASS absents (Settings → Secrets and variables → Actions).");
+    const j = addD(paris(new Date()).jour, 1);
+    await envoyerMail(process.env.SMTP_USER, composerMail({ ton: "veille", jour: j, r: [17.5, 19.5], oui: 5, non: 2, prenom: "Test", jeton: "00000000-0000-0000-0000-000000000000" }));
+    smtp.close();
+    let n = "?";
+    if (process.env.SUPABASE_DB_URL) { try { n = abonnes().length; } catch (e) { n = "lecture impossible (" + e.message.split("\n")[0] + ")"; } }
+    resume([`### E-mail d'essai envoyé à ${process.env.SMTP_USER}`, "", `Joueurs abonnés aux rappels e-mail : ${n}`]); return;
+  }
   if (process.env.FORCER === "test") {   // lancement manuel « test » : vérifie seulement l'envoi
     const ok = await envoyer("✅ Test des relances volley : ça marche ! Touche le bouton ci-dessous pour vérifier l'ouverture de WhatsApp.");
     resume([ok ? "### Message de test envoyé sur Telegram" : "### Test non envoyé : secret TELEGRAM_TOKEN absent"]); return;
@@ -221,9 +292,9 @@ async function main() {
   const actifs = new Set(recents.map(x => x.cle));
   // « jamais le lundi/jeudi » (profil) : compté absent, jamais relancé ce jour-là
   const absents = new Set((Array.isArray(absences) ? absences : []).filter(a => +a.jour === dow(jour) && !repondu.has(a.cle)).map(a => a.cle));
-  const sans = joueurs
-    .filter(j => !repondu.has(j.cle) && !absents.has(j.cle) && (actifs.has(j.cle) || String(j.cree).slice(0, 10) >= depuis))
-    .map(j => j.nom).sort((a, b) => a.localeCompare(b, "fr"));
+  const sansJ = joueurs
+    .filter(j => !repondu.has(j.cle) && !absents.has(j.cle) && (actifs.has(j.cle) || String(j.cree).slice(0, 10) >= depuis));
+  const sans = sansJ.map(j => j.nom).sort((a, b) => a.localeCompare(b, "fr"));
   const oui = rep.filter(x => x.statut === "y").length, non = rep.filter(x => x.statut === "n").length + absents.size;
 
   const anniv = annivDe(jour, Array.isArray(annivs) ? annivs : [], j => !!seance(j, mods[j]));
@@ -232,7 +303,13 @@ async function main() {
     const pourquoi = oui >= ASSEZ ? `déjà ${oui} oui (seuil ${ASSEZ})` : `tout le monde a répondu (${oui} oui, ${non} non)`;
     if (!(anniv.length && c.ton === "veille")) { resume([`Séance du ${jour} : ${pourquoi}. Pas de relance.`]); return; }
     texte = composerAnniv({ jour, anniv });   // pas de relance, mais on n'oublie pas l'anniversaire
-  } else texte = composer({ ton: c.ton, jour, r, oui, non, sans, anniv });
+  } else {
+    texte = composer({ ton: c.ton, jour, r, oui, non, sans, anniv });
+    // e-mails personnels d'abord : un souci Telegram ne doit pas les bloquer
+    let lm = [];
+    if (!c.test) { try { lm = await rappelsMail({ ton: c.ton, jour, r, oui, non, sansJ }); } catch (e) { console.error("::error::E-mails : " + e.message); lm = ["E-mails : erreur " + e.message]; } }
+    if (lm.length) resume(lm);
+  }
   const ok = await envoyer(texte);
   resume([ok ? "### Relance envoyée sur Telegram" : "### Relance (non envoyée : secret TELEGRAM_TOKEN absent)", "", "```", texte, "```"]);
 }

@@ -199,6 +199,10 @@ dialog::backdrop{background:#050a16b3}
 .pml{display:grid;grid-template-columns:1fr auto;gap:6px}
 .pml .btn{width:auto;min-height:44px;padding:0 14px}
 #psave:disabled{background:transparent;color:var(--mute);border:1px solid var(--line);opacity:1}
+#pform .prap{display:flex;flex-direction:row;align-items:flex-start;gap:8px;font-size:13px;font-weight:500;line-height:1.35;cursor:pointer;padding:4px 0}
+#pform .prap[hidden]{display:none}
+.prap input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--pri)}
+.prap small{color:var(--mute)}
 #perr2:empty,#nhint:empty{display:none}
 .l2 .bd{color:var(--ink);font-weight:700}
 #pprofbox{display:grid;gap:6px;font-size:13px}

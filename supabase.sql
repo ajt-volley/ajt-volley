@@ -70,6 +70,12 @@ alter table public.profils  enable row level security;   -- aucune règle : acc�
 alter table public.admin    enable row level security;   -- aucune règle : personne ne le lit depuis la page
 -- Absence récurrente : jour de la semaine (1 = lundi … 4 = jeudi) où le joueur ne vient jamais.
 alter table public.profils add column if not exists absent smallint check (absent between 0 and 6);
+-- Rappels e-mail : accord explicite du joueur (décoché par défaut), date de l'accord (preuve RGPD),
+-- jeton secret du lien de désinscription en un clic présent dans chaque e-mail.
+alter table public.profils add column if not exists rappel    boolean not null default false;
+alter table public.profils add column if not exists rappel_le timestamptz;
+alter table public.profils add column if not exists jeton     uuid not null default gen_random_uuid();
+create unique index if not exists profils_jeton on public.profils(jeton);
 
 -- ---------- Droits ----------
 drop policy if exists "lecture" on public.joueurs;
@@ -204,7 +210,9 @@ end $$;
 -- ---------- Profil joueur (e-mail, anniversaire) ----------
 -- Enregistre ou remplace (vides = effacer) le profil d'un joueur inscrit.
 drop function if exists public.joueur_profil(text, text, text);
-create or replace function public.joueur_profil(p_cle text, p_email text, p_anniv text, p_absent smallint default null) returns json
+drop function if exists public.joueur_profil(text, text, text, smallint);
+-- p_rappel : true = accepte les rappels e-mail, false = refuse, null = inchangé (pas touché sur ce téléphone).
+create or replace function public.joueur_profil(p_cle text, p_email text, p_anniv text, p_absent smallint default null, p_rappel boolean default null) returns json
 language plpgsql security definer set search_path = public as $$
 declare e text := nullif(lower(btrim(coalesce(p_email, ''))), ''); a text := nullif(btrim(coalesce(p_anniv, '')), '');
 begin
@@ -212,12 +220,25 @@ begin
   if e is null and a is null and p_absent is null then
     delete from profils where cle = p_cle;
   else
-    insert into profils(cle, email, anniv, absent, maj) values (p_cle, e, a, p_absent, now())
-    on conflict (cle) do update set email = excluded.email, anniv = excluded.anniv, absent = excluded.absent, maj = now();
+    insert into profils as p (cle, email, anniv, absent, rappel, rappel_le, maj)
+    values (p_cle, e, a, p_absent, e is not null and coalesce(p_rappel, false), case when e is not null and p_rappel then now() end, now())
+    on conflict (cle) do update set email = excluded.email, anniv = excluded.anniv, absent = excluded.absent, maj = now(),
+      rappel = case when e is null then false when p_rappel is null then p.rappel else p_rappel end,
+      rappel_le = case when e is null or p_rappel = false then null when p_rappel and not p.rappel then now() else p.rappel_le end;
   end if;
   return json_build_object('ok', true);
 exception when check_violation then
   return json_build_object('erreur', 'INVALIDE');
+end $$;
+
+-- Désinscription en un clic (lien ?stop=<jeton> de chaque e-mail) : renvoie la clé pour mettre à jour le téléphone.
+create or replace function public.rappel_stop(p_jeton uuid) returns json
+language plpgsql security definer set search_path = public as $$
+declare c text;
+begin
+  update profils set rappel = false, rappel_le = null where jeton = p_jeton returning cle into c;
+  if c is null then return json_build_object('erreur', 'INCONNU'); end if;
+  return json_build_object('ok', true, 'cle', c, 'nom', (select nom from joueurs where cle = c));
 end $$;
 
 -- Joueurs jamais présents un jour donné de la semaine (pas de relance ni de « sans réponse » ce jour-là).
@@ -238,7 +259,7 @@ language plpgsql security definer set search_path = public, extensions as $$
 declare v text := admin_check(p_code);
 begin
   if v <> 'OK' then return json_build_object('erreur', v); end if;
-  return json_build_object('ok', true, 'liste', coalesce((select json_agg(json_build_object('nom', j.nom, 'email', p.email, 'anniv', p.anniv) order by j.nom)
+  return json_build_object('ok', true, 'liste', coalesce((select json_agg(json_build_object('nom', j.nom, 'email', p.email, 'anniv', p.anniv, 'rappel', p.rappel) order by j.nom)
     from profils p join joueurs j on j.cle = p.cle), '[]'::json));
 end $$;
 
@@ -256,13 +277,13 @@ revoke all on function public.admin_check(text), public.admin_connexion(text),
   public.admin_seance(text, text, boolean, numeric, numeric, text), public.admin_retablir(text, text),
   public.admin_vacances(text, jsonb), public.admin_supprimer_joueur(text, text, boolean),
   public.admin_reponse(text, text, text, text), public.admin_profils(text),
-  public.joueur_profil(text, text, text, smallint), public.anniversaires(), public.absences(),
+  public.joueur_profil(text, text, text, smallint, boolean), public.rappel_stop(uuid), public.anniversaires(), public.absences(),
   public.definir_code_admin(text) from public, anon, authenticated;
 grant execute on function public.admin_connexion(text),
   public.admin_seance(text, text, boolean, numeric, numeric, text), public.admin_retablir(text, text),
   public.admin_vacances(text, jsonb), public.admin_supprimer_joueur(text, text, boolean),
   public.admin_reponse(text, text, text, text), public.admin_profils(text),
-  public.joueur_profil(text, text, text, smallint), public.anniversaires(), public.absences()
+  public.joueur_profil(text, text, text, smallint, boolean), public.rappel_stop(uuid), public.anniversaires(), public.absences()
   to anon, authenticated;
 
 -- ---------- Mises à jour en direct sur les écrans ouverts ----------

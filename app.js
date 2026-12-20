@@ -95,7 +95,8 @@ const api=demo?{
  async vacances(){return D.get("vb_demo_vac",[])},
  async adminVacances(code,liste){if(!A(code))return {erreur:"CODE"};D.put("vb_demo_vac",liste);return {ok:true}},
  async joueurs(){return Object.entries(D.get("vb_demo_noms",{})).map(([cle,nom])=>({cle,nom}))},
- async profil(cle,email,anniv,absent){const P=D.get("vb_demo_prof",{});if(!email&&!anniv&&absent==null)delete P[cle];else P[cle]={email,anniv,absent};D.put("vb_demo_prof",P);return {ok:true}},
+ async profil(cle,email,anniv,absent,rappel){const P=D.get("vb_demo_prof",{});if(!email&&!anniv&&absent==null)delete P[cle];else P[cle]={email,anniv,absent,rappel:!!email&&(rappel==null?!!(P[cle]||{}).rappel:rappel)};D.put("vb_demo_prof",P);return {ok:true}},
+ async rappelStop(){return {erreur:"INCONNU"}},
  async absences(){const N=D.get("vb_demo_noms",{});return Object.entries(D.get("vb_demo_prof",{})).filter(([c,p])=>p.absent!=null&&N[c]).map(([c,p])=>({cle:c,nom:N[c],jour:p.absent}))},
  async anniversaires(){const N=D.get("vb_demo_noms",{});return Object.entries(D.get("vb_demo_prof",{})).filter(([c,p])=>p.anniv&&N[c]).map(([c,p])=>({nom:N[c],anniv:p.anniv}))},
  async adminProfils(code){if(!A(code))return {erreur:"CODE"};const N=D.get("vb_demo_noms",{});return {ok:true,liste:Object.entries(D.get("vb_demo_prof",{})).filter(([c])=>N[c]).map(([c,p])=>({nom:N[c],email:p.email,anniv:p.anniv}))}},
@@ -121,7 +122,8 @@ const api=demo?{
  async joueurs(){const {data,error}=await sb.from("joueurs").select("cle,nom,cree").order("nom").limit(1000);if(error)throw error;return data},
  async adminSupprJoueur(code,cle,rep){return rpc("admin_supprimer_joueur",{p_code:code,p_cle:cle,p_reponses:rep})},
  async adminReponse(code,cle,jour,statut){return rpc("admin_reponse",{p_code:code,p_cle:cle,p_jour:jour,p_statut:statut||null})},
- async profil(cle,email,anniv,absent){return rpc("joueur_profil",{p_cle:cle,p_email:email||null,p_anniv:anniv||null,p_absent:absent==null?null:absent})},
+ async profil(cle,email,anniv,absent,rappel){return rpc("joueur_profil",{p_cle:cle,p_email:email||null,p_anniv:anniv||null,p_absent:absent==null?null:absent,p_rappel:rappel==null?null:rappel})},
+ async rappelStop(jeton){return rpc("rappel_stop",{p_jeton:jeton})},
  async absences(){return rpc("absences",{})},
  async anniversaires(){return rpc("anniversaires",{})},
  async adminProfils(code){return rpc("admin_profils",{p_code:code})}
@@ -233,7 +235,7 @@ function baseMsg(){
  else if(!cur())msg("Touche « Mon prénom » en haut pour répondre.");
  else msg("");
 }
-function toast(t,cls){const el=document.createElement("div");el.className="toast"+(cls?" "+cls:"");el.setAttribute("role","status");el.textContent=t;document.body.appendChild(el);setTimeout(()=>el.remove(),2600)}
+function toast(t,cls,ms){const el=document.createElement("div");el.className="toast"+(cls?" "+cls:"");el.setAttribute("role","status");el.textContent=t;document.body.appendChild(el);setTimeout(()=>el.remove(),ms||2600)}
 
 // ---------- chargement ----------
 let seq=0;
@@ -310,11 +312,15 @@ $("me").onclick=openDlg;
 $("pjour").innerHTML='<option value="">Jour</option>'+Array.from({length:31},(_,i)=>`<option value="${pad(i+1)}">${i+1}</option>`).join("");
 $("pmois").innerHTML='<option value="">Mois</option>'+MOISL.map((m,i)=>`<option value="${pad(i+1)}">${m}</option>`).join("");
 $("pabs").innerHTML=(()=>{const d=Object.keys(CREN).map(Number);return `<option value="">${d.length>1?"Je viens le "+d.map(k=>JOURS[k]).join(" et le "):"Pas d'absence régulière"}</option>`+d.map(k=>`<option value="${k}">Jamais le ${JOURS[k]}</option>`).join("")})();
-let profCle="";
+let profCle="",rapInit=false;
+// case « rappel par e-mail » : visible seulement quand un e-mail est saisi (décochée par défaut)
+const rapShow=()=>{$("praplbl").hidden=!$("pmail").value.trim()};
+$("pmail").addEventListener("input",rapShow);
 function renderProf(){
  const c=cur();$("prof").hidden=!c;if(!c)return;profCle=c.cle;
  const P=D.get("vb_prof_"+c.cle,{});$("profnom").textContent=c.nom;
  $("pjour").value=P.anniv?P.anniv.slice(3):"";$("pmois").value=P.anniv?P.anniv.slice(0,2):"";$("pmail").value=P.email||"";$("pabs").value=P.absent==null?"":String(P.absent);
+ rapInit=!!(P.email&&P.rappel);$("prap").checked=rapInit;rapShow();
  $("perr2").textContent="";$("perr2").className="hint";$("psave").disabled=true}
 const profDirty=()=>{$("psave").disabled=false;$("perr2").textContent=""};
 $("pform").addEventListener("input",profDirty);$("pform").addEventListener("change",profDirty);
@@ -327,9 +333,9 @@ async function saveProf(silent){
  if(!!j!==!!m)return ko("choisis le jour et le mois.");
  if(j&&+j>new Date(2024,+m,0).getDate())return ko("cette date n'existe pas.");
  if(mail&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail))return ko("e-mail invalide.");
- const anniv=j?m+"-"+j:"";$("psave").disabled=true;
- try{const r=await api.profil(cle,mail,anniv,absent);
-  if(r&&r.ok){D.put("vb_prof_"+cle,{email:mail,anniv,absent});ok(anniv||mail||absent!=null?"Enregistré, merci !":"Infos effacées.");annivs=annivs.filter(a=>a.nom!==c.nom);if(anniv)annivs.push({nom:c.nom,anniv});absR=absR.filter(a=>a.cle!==cle);if(absent!=null)absR.push({cle,nom:c.nom,jour:absent});render()}
+ const anniv=j?m+"-"+j:"",rappel=!!mail&&$("prap").checked;$("psave").disabled=true;
+ try{const r=await api.profil(cle,mail,anniv,absent,!mail?false:rappel!==rapInit?rappel:null);
+  if(r&&r.ok){D.put("vb_prof_"+cle,{email:mail,anniv,absent,rappel});if(cle===profCle)rapInit=rappel;ok(anniv||mail||absent!=null?"Enregistré, merci !":"Infos effacées.");annivs=annivs.filter(a=>a.nom!==c.nom);if(anniv)annivs.push({nom:c.nom,anniv});absR=absR.filter(a=>a.cle!==cle);if(absent!=null)absR.push({cle,nom:c.nom,jour:absent});render()}
   else{$("psave").disabled=false;ko(r&&r.erreur==="INCONNU"?"prénom plus inscrit.":"données invalides.")}}
  catch(err){$("psave").disabled=false;ko(err&&(err.code==="PGRST202"||err.code==="42883")?AERR.MAJ:RESEAU)}}
 $("pform").addEventListener("submit",e=>{e.preventDefault();saveProf(false)});
@@ -622,6 +628,12 @@ view=moisProchain();
 if(configured&&!window.supabase){render();msg("Le service de réponses n'a pas pu se charger. Vérifie ta connexion puis recharge la page.","err");return}
 if(configured)sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseKey);
 render();
+// lien « Ne plus recevoir ces rappels » d'un e-mail : ?stop=<jeton>
+{const q=new URLSearchParams(location.search),j=q.get("stop");
+ if(j){history.replaceState(null,"",location.pathname+location.hash);
+  if(/^[0-9a-f-]{36}$/i.test(j))api.rappelStop(j).then(r=>{
+   if(r&&r.ok){const P=D.get("vb_prof_"+r.cle,null);if(P){P.rappel=false;D.put("vb_prof_"+r.cle,P)}toast("C'est fait : plus aucun rappel par e-mail"+(r.nom?" pour "+r.nom:"")+".","",6000)}
+   else toast("Lien de désinscription inconnu ou déjà utilisé.","err",6000)}).catch(()=>toast(RESEAU,"err",6000))}}
 loadVac().then(()=>{if(!moved)view=moisProchain();return load()});
 comptes.slice().forEach(async c=>{try{if(!(await api.existe(c.cle)))logout(c.cle)}catch(e){}});
 let liveT;

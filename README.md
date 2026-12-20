@@ -112,6 +112,19 @@ Chaque joueur peut, s'il le souhaite : bouton de son prénom (en haut à droite)
 - « Jamais le lundi » (ou jeudi) : le joueur est compté absent ces jours-là sans avoir à répondre, n'apparaît pas dans les « sans réponse » et n'est pas relancé. Il peut quand même répondre Oui une fois s'il vient exceptionnellement.
 - Les e-mails ne sont lisibles que par l'administrateur : **Administration → Joueurs → 🎂 Anniversaires et e-mails** (bouton « Copier les e-mails »).
 - « Libérer » un joueur efface aussi son anniversaire et son e-mail.
+- Case **M'envoyer un rappel par e-mail si je n'ai pas répondu** : visible dès qu'un e-mail est saisi, **décochée par défaut** (accord explicite, date de l'accord conservée). Voir « Rappels e-mail » ci-dessous.
+
+## Rappels e-mail personnels (Gmail, gratuit)
+
+Les joueurs qui ont coché la case reçoivent, **seulement s'ils n'ont pas répondu**, un e-mail à leur prénom : **le soir de la séance précédente (20h30)** et **la veille (18h30)**, avec un bouton vers le site. Mêmes règles que les relances WhatsApp : rien pendant vacances / férié / pont / annulation, rien dès 8 oui, rien pour un « Jamais le lundi/jeudi », rien pour les joueurs sans réponse depuis 60 jours. Chaque e-mail contient **Ne plus recevoir ces rappels** (arrêt en un clic, sans connexion) ; décocher la case fait pareil. Textes : bloc `"mail"` de `scripts/textes-relances.json`.
+
+Envoi par le compte Gmail de l'association (mot de passe d'application, ~500 e-mails/jour gratuits). Réglage unique (~5 min) :
+1. Avec le compte Gmail qui enverra (idéalement un compte de l'asso) : **myaccount.google.com → Sécurité → Validation en deux étapes** → l'activer.
+2. **myaccount.google.com/apppasswords** → Nom de l'application `Volley rappels` → **Créer** → copier le code de 16 lettres (affiché une seule fois).
+3. GitHub → dépôt → **Settings → Secrets and variables → Actions → New repository secret** : `SMTP_USER` = l'adresse Gmail → **Add secret** ; puis `SMTP_PASS` = le code de 16 lettres (espaces acceptés) → **Add secret**. `SUPABASE_DB_URL` existe déjà.
+4. Test : **Actions → Relances WhatsApp → Run workflow** → `mail` → **Run workflow**. Vérification : coche verte, e-mail « 🏐 Volley demain… » reçu sur l'adresse Gmail, et le résumé indique le nombre de joueurs abonnés.
+
+Les lancements manuels `auto`/`apres`/`veille` n'envoient jamais d'e-mail aux joueurs (Telegram seulement) : seuls les passages planifiés le font. Le résumé de chaque run indique « E-mails de rappel : X envoyé(s) ».
 
 ## Relances WhatsApp automatiques (GitHub Actions + Telegram, gratuit)
 
@@ -163,6 +176,14 @@ Sans le secret, le workflow tourne quand même et affiche le message dans le ré
 | Rouge : `envoie /start à ton bot…` | Pas de `TELEGRAM_CHAT_ID` et aucun message au bot depuis 24 h | Envoyer `/start` au bot, relancer le test, créer `TELEGRAM_CHAT_ID` avec le numéro du résumé |
 | Rouge : `Telegram refuse : 403 Forbidden: bot was blocked by the user` | Bot bloqué/supprimé dans Telegram | Rouvrir le bot → **Redémarrer** |
 | Rouge : `Telegram refuse : 400 Bad Request: chat not found` | `TELEGRAM_CHAT_ID` faux | Supprimer le secret, `/start` au bot, relancer le test, recréer le secret |
+| Résumé : `secrets SMTP_USER / SMTP_PASS … absents` | Secrets e-mail pas créés | Étape 3 des rappels e-mail |
+| Rouge : `534-5.7.9 Application-specific password required` | Mot de passe Gmail normal au lieu du mot de passe d'application | Étape 2, puis mettre à jour `SMTP_PASS` |
+| Rouge : `535-5.7.8 Username and Password not accepted` | Code d'application faux/révoqué, ou `SMTP_USER` ≠ compte du code | Recréer le code (étape 2), mettre à jour `SMTP_PASS` ; vérifier `SMTP_USER` |
+| Page apppasswords « paramètre non disponible » | Validation en deux étapes inactive (ou compte pro géré) | Étape 1 ; sinon utiliser un Gmail personnel |
+| `lecture des e-mails impossible : …` | `SUPABASE_DB_URL` faux | Même correction que l'Action « Mise à jour Supabase » |
+| `550 5.4.5 Daily user sending limit exceeded` | Plus de 500 e-mails/jour | Attendre 24 h |
+| E-mail reçu dans Spam / Promotions | Premier envoi d'une nouvelle adresse | « Non spam » + ajouter l'adresse aux contacts |
+| Joueur : « Lien de désinscription inconnu » | Lien déjà utilisé, ou profil effacé | Rien à faire : il ne reçoit plus d'e-mail |
 | Le bouton ouvre WhatsApp sans le groupe | Normal : WhatsApp ne permet pas de cibler un groupe par lien | Choisir le groupe dans la liste |
 | Relance non reçue, run vert « Pas de séance » / « tout le monde a répondu » | Comportement normal | Rien à faire |
 | Plus aucune relance après plusieurs semaines | GitHub a désactivé la tâche planifiée (normalement évité par le workflow « Maintien des tâches planifiées », qui les réactive chaque mois) | Actions → Relances WhatsApp → **Enable workflow**, puis Actions → Maintien des tâches planifiées → **Run workflow** |

@@ -39,5 +39,28 @@
     "🎂 Anniversaire de {noms} cette semaine : pensez aux bougies 😄"
   ],
 
+  "mail": {
+    "_aide": "E-mails personnels (soir de la séance précédente et veille). Variables : {prenom}, {date}, {heures}, {oui}, {non}.",
+    "sujet": {
+      "apres":  "🏐 Prochaine séance {date} : tu viens ?",
+      "veille": "🏐 Volley demain {heures} : tu viens ?"
+    },
+    "bonjour": "Salut {prenom} 👋",
+    "phrases": {
+      "apres": [
+        "La prochaine séance, c'est {date} de {heures}. Tu nous dis si tu seras là ? Un clic suffit 🙂",
+        "On remet ça {date} ({heures}) ! Dis-nous juste si tu viens, même un Non nous aide 😉"
+      ],
+      "veille": [
+        "Petit rappel : volley demain ({date}) de {heures}. Tu n'as pas encore répondu, un clic et c'est réglé 😉",
+        "Demain {date}, {heures} : on prépare les équipes. Oui ou Non, ça nous aide beaucoup 🙏"
+      ]
+    },
+    "compteur": "Pour l'instant : ✅ {oui} oui · ❌ {non} non.",
+    "bouton": "Répondre Oui ou Non",
+    "pied": "Tu reçois ce rappel parce que tu l'as demandé dans « Infos de {prenom} » sur le site des présences, et seulement si tu n'as pas répondu.",
+    "stop": "Ne plus recevoir ces rappels"
+  },
+
   "anniversaireSeul": "🎂 Demain ({date}) on fête l'anniversaire de {noms} ! 🎉 Pensez au gâteau 😄"
 }
