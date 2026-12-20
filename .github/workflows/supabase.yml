@@ -1,0 +1,31 @@
+# Applique supabase.sql sur la base Supabase à chaque modification du fichier sur main.
+# Secret requis : SUPABASE_DB_URL (chaîne « Session pooler » de Supabase, port 5432).
+name: Mise à jour Supabase
+
+on:
+  push:
+    branches: [main]
+    paths: [supabase.sql]
+  workflow_dispatch:
+
+concurrency:
+  group: supabase-sql
+  cancel-in-progress: false
+
+jobs:
+  sql:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vérifier le secret
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$DB_URL" ]; then
+            echo "::error::Secret SUPABASE_DB_URL absent (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+      - name: Exécuter supabase.sql
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: psql "$DB_URL" -v ON_ERROR_STOP=1 --single-transaction -f supabase.sql

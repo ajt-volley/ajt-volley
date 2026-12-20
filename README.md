@@ -82,18 +82,30 @@ Postez le lien dans le groupe WhatsApp « Volley-ball Taillan ». Sur téléphon
 - **Changer de créneaux** : ligne `creneaux` de `config.js` (ex. `{ 1: [18, 20], 4: [17.5, 19.5] }`).
 - **Supabase gratuit** : mis en pause après 7 jours sans aucune visite (pas le cas en saison). Sinon : bouton **Restore project**.
 
+## Mise à jour automatique de la base (GitHub Actions)
+
+Chaque modification de `supabase.sql` sur `main` relance automatiquement le fichier sur Supabase (workflow `.github/workflows/supabase.yml`). Plus besoin du SQL Editor pour les mises à jour.
+
+Réglage unique :
+1. Supabase → bouton **Connect** (en haut) → onglet **Connection String** → **Session pooler** → copiez l'URI (`postgresql://postgres.zjxvkcmtbixtcqepxxhu:[YOUR-PASSWORD]@aws-…pooler.supabase.com:5432/postgres`) et remplacez `[YOUR-PASSWORD]` par le mot de passe de la base (oublié : **Project Settings → Database → Reset database password**).
+2. GitHub → dépôt → **Settings → Secrets and variables → Actions → New repository secret** : Name `SUPABASE_DB_URL`, Secret = l'URI complète → **Add secret**.
+3. Test : **Actions → Mise à jour Supabase → Run workflow → Run workflow**. Vérification : coche verte en ~30 s.
+
 ## Problèmes fréquents
 
 | Message / symptôme | Cause | Correction |
 |---|---|---|
 | Bandeau jaune « Mode démonstration » en ligne | `config.js` sans URL/clé ou pas envoyé | Remplir les 2 lignes, renvoyer `config.js` |
 | « Le service de réponses n'a pas pu se charger » | CDN jsdelivr bloqué (réseau filtrant) ou fichier modifié | Recharger sur une autre connexion (4G) ; ne pas modifier la ligne `<script … supabase.js … integrity>` |
-| « Impossible de charger les réponses » | URL/clé fausse, SQL non exécuté, projet en pause | Refaire le test `curl` (étape 1) ; relancer `supabase.sql` ; **Restore project** |
+| « Impossible de charger les réponses » | URL/clé fausse, SQL non exécuté, projet en pause | Refaire le test `curl` (étape 1) ; relancer `supabase.sql` (Actions → Mise à jour Supabase → Run workflow) ; **Restore project** |
 | `relation "public.joueurs" does not exist` (curl) | `supabase.sql` pas exécuté | SQL Editor → coller → Run |
 | « Aucun code administrateur n'est encore défini » | Étape 1.3 oubliée | `select public.definir_code_admin('mon-code');` |
 | « Code administrateur incorrect » / « Trop d'essais » | Mauvais code / 5 erreurs | Réessayer ou attendre 15 min ; redéfinir le code avec la même commande |
 | Page 404 sur github.io | Pages pas activé ou fichiers dans un sous-dossier | Settings → Pages ; `index.html` doit être à la racine |
 | Aperçu WhatsApp sans image | `og:image` non remplacé, ou cache WhatsApp | Remplacer `ADRESSE-DU-SITE` ; repartager le lien avec `?v=2` à la fin |
+| Action « Mise à jour Supabase » rouge : `Secret SUPABASE_DB_URL absent` | Secret pas créé | Settings → Secrets and variables → Actions → New repository secret |
+| `password authentication failed` (Action) | Mot de passe faux dans l'URI | Refaire l'URI ; au besoin Reset database password puis mettre à jour le secret |
+| `Network is unreachable` / `could not translate host name` (Action) | URI « Direct connection » (IPv6) au lieu de « Session pooler » | Reprendre l'URI **Session pooler** |
 | « Ce nom est déjà inscrit » | Même prénom déjà pris | « C'est moi » si c'est vous, sinon ajouter l'initiale |
 
 ## Limites connues
