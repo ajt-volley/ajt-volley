@@ -139,6 +139,8 @@ Réglage unique (~3 min) :
 3. GitHub → dépôt → **Settings → Secrets and variables → Actions → New repository secret** : Name `TELEGRAM_TOKEN`, Secret = le jeton → **Add secret**.
 4. Test (dans les 24 h qui suivent l'étape 2) : **Actions → Relances WhatsApp → Run workflow** → `test` → **Run workflow**. Vérification : coche verte et message « ✅ Test des relances volley » sur Telegram. Le résumé du run (run → **Summary**) affiche un numéro : crée le secret `TELEGRAM_CHAT_ID` avec ce numéro (même menu qu'à l'étape 3), sinon les envois s'arrêtent si tu n'écris pas au bot pendant 24 h.
 
+GitHub met en pause les tâches planifiées d'un dépôt public après 60 jours sans activité : le workflow `.github/workflows/keepalive.yml` (« Maintien des tâches planifiées ») les réactive automatiquement le 1er de chaque mois, sans rien modifier dans le dépôt. Rien à faire.
+
 Sans le secret, le workflow tourne quand même et affiche le message dans le résumé du run (Actions → run → Summary). Les anciens secrets `CALLMEBOT_*` ne servent plus (Settings → Secrets → 🗑 si tu les avais créés).
 
 ## Problèmes fréquents
@@ -163,7 +165,7 @@ Sans le secret, le workflow tourne quand même et affiche le message dans le ré
 | Rouge : `Telegram refuse : 400 Bad Request: chat not found` | `TELEGRAM_CHAT_ID` faux | Supprimer le secret, `/start` au bot, relancer le test, recréer le secret |
 | Le bouton ouvre WhatsApp sans le groupe | Normal : WhatsApp ne permet pas de cibler un groupe par lien | Choisir le groupe dans la liste |
 | Relance non reçue, run vert « Pas de séance » / « tout le monde a répondu » | Comportement normal | Rien à faire |
-| Plus aucune relance après plusieurs semaines | GitHub a désactivé la tâche planifiée | Actions → Relances WhatsApp → **Enable workflow** |
+| Plus aucune relance après plusieurs semaines | GitHub a désactivé la tâche planifiée (normalement évité par le workflow « Maintien des tâches planifiées », qui les réactive chaque mois) | Actions → Relances WhatsApp → **Enable workflow**, puis Actions → Maintien des tâches planifiées → **Run workflow** |
 | « Ce nom est déjà inscrit » | Même prénom déjà pris | « C'est moi » si c'est vous, sinon ajouter l'initiale |
 
 ## Limites connues
