@@ -199,9 +199,9 @@ dialog::backdrop{background:#050a16b3}
 .pml{display:grid;grid-template-columns:1fr auto;gap:6px}
 .pml .btn{width:auto;min-height:44px;padding:0 14px}
 #psave:disabled{background:transparent;color:var(--mute);border:1px solid var(--line);opacity:1}
-#pform .prap{display:flex;flex-direction:row;align-items:flex-start;gap:8px;font-size:13px;font-weight:500;line-height:1.35;cursor:pointer;padding:4px 0}
+#pform .prap{display:flex;flex-direction:row;align-items:center;gap:6px;font-size:12px;font-weight:400;color:var(--mute);line-height:1.3;cursor:pointer;padding:0}
 #pform .prap[hidden]{display:none}
-.prap input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--pri)}
+.prap input{flex:none;width:15px;height:15px;margin:0;accent-color:var(--mute)}
 .prap small{color:var(--mute)}
 #perr2:empty,#nhint:empty{display:none}
 .l2 .bd{color:var(--ink);font-weight:700}
@@ -215,3 +215,9 @@ dialog::backdrop{background:#050a16b3}
 .addp{display:grid;gap:2px;text-align:left;min-height:52px;border:1px dashed var(--line);border-radius:10px;background:none;padding:8px 12px;color:var(--ink);cursor:pointer}
 .addp small{color:var(--mute);font-size:13px}
 .addp[hidden]{display:none}
+/* ---- réponse depuis un e-mail (#rdlg) ---- */
+.rbt{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.rbt .btn{min-height:56px;font-size:16px;font-weight:700;background:var(--soft);color:var(--ink);border:2px solid var(--line)}
+.rbt .y[aria-pressed=true]{background:var(--yes);border-color:var(--yes);color:#fff}
+.rbt .n[aria-pressed=true]{background:var(--no);border-color:var(--no);color:#fff}
+#rtxt{margin:0;font-size:16px}

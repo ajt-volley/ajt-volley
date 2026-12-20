@@ -40,7 +40,7 @@
   ],
 
   "mail": {
-    "_aide": "E-mails personnels (soir de la séance précédente et veille). Variables : {prenom}, {date}, {heures}, {oui}, {non}.",
+    "_aide": "E-mails personnels (soir de la séance précédente et veille). Variables : {prenom}, {date}, {heures}, {oui}, {non}. oui/non = textes des deux gros boutons de réponse.",
     "sujet": {
       "apres":  "🏐 Prochaine séance {date} : tu viens ?",
       "veille": "🏐 Volley demain {heures} : tu viens ?"
@@ -57,7 +57,10 @@
       ]
     },
     "compteur": "Pour l'instant : ✅ {oui} oui · ❌ {non} non.",
-    "bouton": "Répondre Oui ou Non",
+    "oui": "✅ Oui, je viens",
+    "non": "❌ Non, pas cette fois",
+    "aideBoutons": "Un clic suffit, ta réponse est enregistrée pour le {date}. Tu pourras changer d'avis sur la page qui s'ouvre.",
+    "bouton": "Voir toutes les séances",
     "pied": "Tu reçois ce rappel parce que tu l'as demandé dans « Infos de {prenom} » sur le site des présences, et seulement si tu n'as pas répondu.",
     "stop": "Ne plus recevoir ces rappels"
   },

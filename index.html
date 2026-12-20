@@ -24,10 +24,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Volley AJT">
-<link rel="stylesheet" href="app.css?v=6">
+<link rel="stylesheet" href="app.css?v=7">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous" defer></script>
 <script src="config.js" defer></script>
-<script src="app.js?v=6" defer></script>
+<script src="app.js?v=7" defer></script>
 </head>
 <body>
 <header>
@@ -99,13 +99,13 @@
  <div class="acc" id="accbox" hidden><h4>Qui répond sur cet appareil ?</h4><div id="acclist"></div></div>
  <button class="addp" type="button" id="addrow" hidden><b>+ Une autre personne</b><small>Enfant, conjoint… chacun garde ses propres réponses</small></button>
  <div class="prof" id="prof" hidden>
-  <div class="profh"><span>Infos de&nbsp;<b id="profnom"></b> <small>(facultatif)</small></span><button type="button" class="info" id="pinfo" aria-expanded="false" aria-controls="phint" aria-label="À quoi ça sert ?" title="L'anniversaire (jour et mois, sans l'année) est souhaité à la séance la plus proche. « Jamais le … » : tu es compté absent ce jour-là sans avoir à répondre (et pas relancé). L'e-mail n'est visible que par l'administrateur ; il ne sert aux rappels que si tu coches la case (lien d'arrêt dans chaque e-mail). Tout vider efface tes infos.">i</button></div>
-  <p class="hint" id="phint" hidden>L'anniversaire (jour et mois, sans l'année) est souhaité à la séance la plus proche. « Jamais le … » : tu es compté absent ce jour-là sans avoir à répondre (et pas relancé). L'e-mail n'est visible que par l'administrateur ; il ne sert aux rappels que si tu coches la case (lien d'arrêt dans chaque e-mail). Tout vider efface tes infos.</p>
+  <div class="profh"><span>Infos de&nbsp;<b id="profnom"></b> <small>(facultatif)</small></span><button type="button" class="info" id="pinfo" aria-expanded="false" aria-controls="phint" aria-label="À quoi ça sert ?" title="L'anniversaire (jour et mois, sans l'année) est souhaité à la séance la plus proche. « Jamais le … » : tu es compté absent ce jour-là sans avoir à répondre (et pas relancé). L'e-mail n'est visible que par l'administrateur ; il sert à t'envoyer un rappel si tu n'as pas répondu (2 max par séance, Oui/Non en un clic) : décoche la case ou utilise le lien d'arrêt de chaque e-mail pour ne plus en recevoir. Tout vider efface tes infos.">i</button></div>
+  <p class="hint" id="phint" hidden>L'anniversaire (jour et mois, sans l'année) est souhaité à la séance la plus proche. « Jamais le … » : tu es compté absent ce jour-là sans avoir à répondre (et pas relancé). L'e-mail n'est visible que par l'administrateur ; il sert à t'envoyer un rappel si tu n'as pas répondu (2 max par séance, Oui/Non en un clic) : décoche la case ou utilise le lien d'arrêt de chaque e-mail pour ne plus en recevoir. Tout vider efface tes infos.</p>
   <form id="pform" novalidate>
    <div class="pdm"><select id="pjour" aria-label="Jour d'anniversaire"></select><select id="pmois" aria-label="Mois d'anniversaire"></select></div>
    <select id="pabs" aria-label="Absence régulière"></select>
    <div class="pml"><input id="pmail" type="email" autocomplete="email" inputmode="email" maxlength="120" placeholder="E-mail" aria-label="E-mail"><button class="btn" type="submit" id="psave" disabled>Enregistrer</button></div>
-   <label class="prap" id="praplbl" hidden><input type="checkbox" id="prap"><span>M'envoyer un rappel par e-mail si je n'ai pas répondu <small>(2 max par séance, arrêt en 1 clic)</small></span></label>
+   <label class="prap" id="praplbl" hidden><input type="checkbox" id="prap"><span>Rappel par e-mail si je n'ai pas répondu</span></label>
    <p class="hint" id="perr2" role="status"></p>
   </form>
  </div>
@@ -120,6 +120,14 @@
   <button class="btn ghost" id="autre" type="button">Choisir un autre nom</button>
  </div>
  <p class="err" id="dlgerr" role="alert"></p>
+</div></dialog>
+
+<dialog id="rdlg" aria-labelledby="rdt"><div class="dl">
+ <h3><span id="rdt">Ta réponse</span><button class="x" data-close aria-label="Fermer">×</button></h3>
+ <p id="rtxt"></p>
+ <div class="rbt"><button class="btn y" id="ry" type="button" aria-pressed="false">✅ Oui, je viens</button><button class="btn n" id="rn" type="button" aria-pressed="false">❌ Non, pas cette fois</button></div>
+ <p class="hint" id="rst" role="status"></p>
+ <p class="err" id="rerr" role="alert"></p>
 </div></dialog>
 
 <dialog id="mdlg" aria-labelledby="mdt"><div class="dl">

@@ -112,11 +112,11 @@ Chaque joueur peut, s'il le souhaite : bouton de son prénom (en haut à droite)
 - « Jamais le lundi » (ou jeudi) : le joueur est compté absent ces jours-là sans avoir à répondre, n'apparaît pas dans les « sans réponse » et n'est pas relancé. Il peut quand même répondre Oui une fois s'il vient exceptionnellement.
 - Les e-mails ne sont lisibles que par l'administrateur : **Administration → Joueurs → 🎂 Anniversaires et e-mails** (bouton « Copier les e-mails »).
 - « Libérer » un joueur efface aussi son anniversaire et son e-mail.
-- Case **M'envoyer un rappel par e-mail si je n'ai pas répondu** : visible dès qu'un e-mail est saisi, **décochée par défaut** (accord explicite, date de l'accord conservée). Voir « Rappels e-mail » ci-dessous.
+- Case **M'envoyer un rappel par e-mail si je n'ai pas répondu** : visible (en petit) dès qu'un e-mail est saisi, **cochée par défaut** pour un nouvel e-mail : rappel de service aux membres de l'association (intérêt légitime), décochable à tout moment et lien d'arrêt dans chaque e-mail ; un refus déjà enregistré est respecté. Voir « Rappels e-mail » ci-dessous.
 
 ## Rappels e-mail personnels (Gmail, gratuit)
 
-Les joueurs qui ont coché la case reçoivent, **seulement s'ils n'ont pas répondu**, un e-mail à leur prénom : **le soir de la séance précédente (20h30)** et **la veille (18h30)**, avec un bouton vers le site. Mêmes règles que les relances WhatsApp : rien pendant vacances / férié / pont / annulation, rien dès 8 oui, rien pour un « Jamais le lundi/jeudi », rien pour les joueurs sans réponse depuis 60 jours. Chaque e-mail contient **Ne plus recevoir ces rappels** (arrêt en un clic, sans connexion) ; décocher la case fait pareil. Textes : bloc `"mail"` de `scripts/textes-relances.json`.
+Les joueurs qui ont coché la case reçoivent, **seulement s'ils n'ont pas répondu**, un e-mail à leur prénom : **le soir de la séance précédente (20h30)** et **la veille (18h30)**, avec deux gros boutons **✅ Oui, je viens / ❌ Non** : un clic ouvre le site, enregistre la réponse pour la séance de l'e-mail et permet de changer d'avis. Le lien est personnel (jeton secret du joueur) : il ne peut répondre que pour lui, et seulement pour une séance entre hier et +45 jours. Rien n'est enregistré par la simple ouverture du lien par un robot de messagerie (l'enregistrement est fait par la page, page visible). Mêmes règles que les relances WhatsApp : rien pendant vacances / férié / pont / annulation, rien dès 8 oui, rien pour un « Jamais le lundi/jeudi », rien pour les joueurs sans réponse depuis 60 jours. Chaque e-mail contient **Ne plus recevoir ces rappels** (arrêt en un clic, sans connexion) ; décocher la case fait pareil. Textes : bloc `"mail"` de `scripts/textes-relances.json`.
 
 Envoi par le compte Gmail de l'association (mot de passe d'application, ~500 e-mails/jour gratuits). Réglage unique (~5 min) :
 1. Avec le compte Gmail qui enverra (idéalement un compte de l'asso) : **myaccount.google.com → Sécurité → Validation en deux étapes** → l'activer.
@@ -182,6 +182,7 @@ Sans le secret, le workflow tourne quand même et affiche le message dans le ré
 | Page apppasswords « paramètre non disponible » | Validation en deux étapes inactive (ou compte pro géré) | Étape 1 ; sinon utiliser un Gmail personnel |
 | `lecture des e-mails impossible : …` | `SUPABASE_DB_URL` faux | Même correction que l'Action « Mise à jour Supabase » |
 | `550 5.4.5 Daily user sending limit exceeded` | Plus de 500 e-mails/jour | Attendre 24 h |
+| Page « Ce lien de réponse n'est plus valable » | Joueur libéré, ou e-mail d'essai (jeton factice) | Normal ; répondre sur la page |
 | E-mail reçu dans Spam / Promotions | Premier envoi d'une nouvelle adresse | « Non spam » + ajouter l'adresse aux contacts |
 | Joueur : « Lien de désinscription inconnu » | Lien déjà utilisé, ou profil effacé | Rien à faire : il ne reçoit plus d'e-mail |
 | Le bouton ouvre WhatsApp sans le groupe | Normal : WhatsApp ne permet pas de cibler un groupe par lien | Choisir le groupe dans la liste |

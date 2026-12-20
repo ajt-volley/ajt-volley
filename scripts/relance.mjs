@@ -200,12 +200,17 @@ const echap = t => String(t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt
 export function composerMail({ ton, jour, r, oui, non, prenom, jeton }) {
   const M = T.mail, d = parse(jour), v = { date: dateLongue(jour), heures: `${hhs(r[0])}–${hhs(r[1])}`, oui, non, prenom };
   const stop = `${SITE}?stop=${jeton}`;
+  // Boutons de réponse directe : lien personnel (jeton secret + séance), la page enregistre puis permet de changer d'avis.
+  const rep = x => `${SITE}?rep=${jeton}&j=${jour}&r=${x}`;
   const sujet = remplir(M.sujet[ton] || M.sujet.veille, v);
   const corps = [remplir(M.bonjour, v), remplir(tirer(M.phrases[ton] || M.phrases.veille, d), v), remplir(M.compteur, v)];
-  const texte = [...corps, "", `${M.bouton} : ${SITE}`, "", "—", remplir(M.pied, v), `${M.stop} : ${stop}`].join("\n");
+  const texte = [...corps, "", `${M.oui} : ${rep("y")}`, `${M.non} : ${rep("n")}`, "", `${M.bouton} : ${SITE}`, "", "—", remplir(M.pied, v), `${M.stop} : ${stop}`].join("\n");
+  const bt = (x, fond) => `<td style="padding:0 6px 0 0" width="50%"><a href="${echap(rep(x))}" style="display:block;background:${fond};color:#fff;text-decoration:none;padding:16px 8px;border-radius:10px;font-weight:bold;font-size:18px;text-align:center">${echap(M[x === "y" ? "oui" : "non"])}</a></td>`;
   const html = `<div style="font-family:Arial,sans-serif;font-size:16px;line-height:1.5;color:#1b1b1b;max-width:480px">`
     + corps.map(l => `<p style="margin:0 0 12px">${echap(l)}</p>`).join("")
-    + `<p style="margin:20px 0"><a href="${echap(SITE)}" style="background:#0b5cad;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:bold;display:inline-block">${echap(M.bouton)}</a></p>`
+    + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0 8px;border-collapse:collapse"><tr>${bt("y", "#1e8e3e")}${bt("n", "#c5221f")}</tr></table>`
+    + `<p style="margin:0 0 12px;font-size:13px;color:#555">${echap(remplir(M.aideBoutons, v))}</p>`
+    + `<p style="margin:12px 0"><a href="${echap(SITE)}" style="color:#0b5cad">${echap(M.bouton)}</a></p>`
     + `<p style="margin:24px 0 0;font-size:12px;color:#777">${echap(remplir(M.pied, v))}<br><a href="${echap(stop)}" style="color:#777">${echap(M.stop)}</a></p></div>`;
   return { sujet, texte, html, stop };
 }

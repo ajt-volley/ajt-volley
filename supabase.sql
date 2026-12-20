@@ -241,6 +241,27 @@ begin
   return json_build_object('ok', true, 'cle', c, 'nom', (select nom from joueurs where cle = c));
 end $$;
 
+-- Réponse Oui/Non depuis les boutons d'un e-mail de rappel (lien ?rep=<jeton>&j=<jour>&r=y|n).
+-- Le jeton (secret, 122 bits aléatoires) désigne un seul joueur : impossible de répondre pour un autre.
+-- p_statut null = simple lecture (prénom + réponse actuelle), sans rien écrire. Séance limitée à hier → +45 jours.
+create or replace function public.reponse_mail(p_jeton uuid, p_jour text, p_statut text default null) returns json
+language plpgsql security definer set search_path = public as $$
+declare c text; n text; d date; aj date := (now() at time zone 'Europe/Paris')::date; s text;
+begin
+  select p.cle, j.nom into c, n from profils p join joueurs j on j.cle = p.cle where p.jeton = p_jeton;
+  if c is null then return json_build_object('erreur', 'INCONNU'); end if;
+  if coalesce(p_jour, '') !~ '^\d{4}-\d{2}-\d{2}$' then return json_build_object('erreur', 'INVALIDE'); end if;
+  begin d := p_jour::date; exception when others then return json_build_object('erreur', 'INVALIDE'); end;
+  if d < aj - 1 or d > aj + 45 then return json_build_object('erreur', 'DATE'); end if;
+  if p_statut is not null then
+    if p_statut not in ('y', 'n') then return json_build_object('erreur', 'INVALIDE'); end if;
+    insert into reponses(cle, nom, jour, statut, maj) values (c, n, p_jour, p_statut, now())
+    on conflict (cle, jour) do update set statut = excluded.statut, nom = excluded.nom, maj = now();
+  end if;
+  select statut into s from reponses where cle = c and jour = p_jour;
+  return json_build_object('ok', true, 'cle', c, 'nom', n, 'statut', s);
+end $$;
+
 -- Joueurs jamais présents un jour donné de la semaine (pas de relance ni de « sans réponse » ce jour-là).
 create or replace function public.absences() returns table(cle text, nom text, jour smallint)
 language sql stable security definer set search_path = public as $$
@@ -277,13 +298,13 @@ revoke all on function public.admin_check(text), public.admin_connexion(text),
   public.admin_seance(text, text, boolean, numeric, numeric, text), public.admin_retablir(text, text),
   public.admin_vacances(text, jsonb), public.admin_supprimer_joueur(text, text, boolean),
   public.admin_reponse(text, text, text, text), public.admin_profils(text),
-  public.joueur_profil(text, text, text, smallint, boolean), public.rappel_stop(uuid), public.anniversaires(), public.absences(),
+  public.joueur_profil(text, text, text, smallint, boolean), public.rappel_stop(uuid), public.reponse_mail(uuid, text, text), public.anniversaires(), public.absences(),
   public.definir_code_admin(text) from public, anon, authenticated;
 grant execute on function public.admin_connexion(text),
   public.admin_seance(text, text, boolean, numeric, numeric, text), public.admin_retablir(text, text),
   public.admin_vacances(text, jsonb), public.admin_supprimer_joueur(text, text, boolean),
   public.admin_reponse(text, text, text, text), public.admin_profils(text),
-  public.joueur_profil(text, text, text, smallint, boolean), public.rappel_stop(uuid), public.anniversaires(), public.absences()
+  public.joueur_profil(text, text, text, smallint, boolean), public.rappel_stop(uuid), public.reponse_mail(uuid, text, text), public.anniversaires(), public.absences()
   to anon, authenticated;
 
 -- ---------- Mises à jour en direct sur les écrans ouverts ----------

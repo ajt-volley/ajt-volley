@@ -97,6 +97,8 @@ const api=demo?{
  async joueurs(){return Object.entries(D.get("vb_demo_noms",{})).map(([cle,nom])=>({cle,nom}))},
  async profil(cle,email,anniv,absent,rappel){const P=D.get("vb_demo_prof",{});if(!email&&!anniv&&absent==null)delete P[cle];else P[cle]={email,anniv,absent,rappel:!!email&&(rappel==null?!!(P[cle]||{}).rappel:rappel)};D.put("vb_demo_prof",P);return {ok:true}},
  async rappelStop(){return {erreur:"INCONNU"}},
+ async repMail(j,jour,statut){const N=D.get("vb_demo_noms",{}),c=Object.keys(N)[0];if(!c)return {erreur:"INCONNU"};if(statut)await this.put([{cle:c,nom:N[c],jour,statut}]);
+  const r=D.get("vb_demo_rep",[]).find(x=>x.cle===c&&x.jour===jour);return {ok:true,cle:c,nom:N[c],statut:r?r.statut:null}},
  async absences(){const N=D.get("vb_demo_noms",{});return Object.entries(D.get("vb_demo_prof",{})).filter(([c,p])=>p.absent!=null&&N[c]).map(([c,p])=>({cle:c,nom:N[c],jour:p.absent}))},
  async anniversaires(){const N=D.get("vb_demo_noms",{});return Object.entries(D.get("vb_demo_prof",{})).filter(([c,p])=>p.anniv&&N[c]).map(([c,p])=>({nom:N[c],anniv:p.anniv}))},
  async adminProfils(code){if(!A(code))return {erreur:"CODE"};const N=D.get("vb_demo_noms",{});return {ok:true,liste:Object.entries(D.get("vb_demo_prof",{})).filter(([c])=>N[c]).map(([c,p])=>({nom:N[c],email:p.email,anniv:p.anniv}))}},
@@ -124,6 +126,7 @@ const api=demo?{
  async adminReponse(code,cle,jour,statut){return rpc("admin_reponse",{p_code:code,p_cle:cle,p_jour:jour,p_statut:statut||null})},
  async profil(cle,email,anniv,absent,rappel){return rpc("joueur_profil",{p_cle:cle,p_email:email||null,p_anniv:anniv||null,p_absent:absent==null?null:absent,p_rappel:rappel==null?null:rappel})},
  async rappelStop(jeton){return rpc("rappel_stop",{p_jeton:jeton})},
+ async repMail(jeton,jour,statut){return rpc("reponse_mail",{p_jeton:jeton,p_jour:jour,p_statut:statut||null})},
  async absences(){return rpc("absences",{})},
  async anniversaires(){return rpc("anniversaires",{})},
  async adminProfils(code){return rpc("admin_profils",{p_code:code})}
@@ -313,14 +316,16 @@ $("pjour").innerHTML='<option value="">Jour</option>'+Array.from({length:31},(_,
 $("pmois").innerHTML='<option value="">Mois</option>'+MOISL.map((m,i)=>`<option value="${pad(i+1)}">${m}</option>`).join("");
 $("pabs").innerHTML=(()=>{const d=Object.keys(CREN).map(Number);return `<option value="">${d.length>1?"Je viens le "+d.map(k=>JOURS[k]).join(" et le "):"Pas d'absence régulière"}</option>`+d.map(k=>`<option value="${k}">Jamais le ${JOURS[k]}</option>`).join("")})();
 let profCle="",rapInit=false;
-// case « rappel par e-mail » : visible seulement quand un e-mail est saisi (décochée par défaut)
-const rapShow=()=>{$("praplbl").hidden=!$("pmail").value.trim()};
+// case « rappel par e-mail » : visible seulement quand un e-mail est saisi ; cochée d'office pour un nouvel e-mail
+// (rappel de service pour un membre, arrêt en 1 clic) ; un refus déjà enregistré (e-mail connu, case décochée) est respecté.
+let rapSaved=false;
+const rapShow=()=>{const v=!!$("pmail").value.trim(),h=$("praplbl").hidden;$("praplbl").hidden=!v;if(v&&h&&!rapSaved)$("prap").checked=true};
 $("pmail").addEventListener("input",rapShow);
 function renderProf(){
  const c=cur();$("prof").hidden=!c;if(!c)return;profCle=c.cle;
  const P=D.get("vb_prof_"+c.cle,{});$("profnom").textContent=c.nom;
  $("pjour").value=P.anniv?P.anniv.slice(3):"";$("pmois").value=P.anniv?P.anniv.slice(0,2):"";$("pmail").value=P.email||"";$("pabs").value=P.absent==null?"":String(P.absent);
- rapInit=!!(P.email&&P.rappel);$("prap").checked=rapInit;rapShow();
+ rapInit=!!(P.email&&P.rappel);rapSaved=!!P.email;$("prap").checked=rapInit||!P.email;rapShow();
  $("perr2").textContent="";$("perr2").className="hint";$("psave").disabled=true}
 const profDirty=()=>{$("psave").disabled=false;$("perr2").textContent=""};
 $("pform").addEventListener("input",profDirty);$("pform").addEventListener("change",profDirty);
@@ -335,7 +340,7 @@ async function saveProf(silent){
  if(mail&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail))return ko("e-mail invalide.");
  const anniv=j?m+"-"+j:"",rappel=!!mail&&$("prap").checked;$("psave").disabled=true;
  try{const r=await api.profil(cle,mail,anniv,absent,!mail?false:rappel!==rapInit?rappel:null);
-  if(r&&r.ok){D.put("vb_prof_"+cle,{email:mail,anniv,absent,rappel});if(cle===profCle)rapInit=rappel;ok(anniv||mail||absent!=null?"Enregistré, merci !":"Infos effacées.");annivs=annivs.filter(a=>a.nom!==c.nom);if(anniv)annivs.push({nom:c.nom,anniv});absR=absR.filter(a=>a.cle!==cle);if(absent!=null)absR.push({cle,nom:c.nom,jour:absent});render()}
+  if(r&&r.ok){D.put("vb_prof_"+cle,{email:mail,anniv,absent,rappel});if(cle===profCle){rapInit=rappel;rapSaved=!!mail}ok(anniv||mail||absent!=null?"Enregistré, merci !":"Infos effacées.");annivs=annivs.filter(a=>a.nom!==c.nom);if(anniv)annivs.push({nom:c.nom,anniv});absR=absR.filter(a=>a.cle!==cle);if(absent!=null)absR.push({cle,nom:c.nom,jour:absent});render()}
   else{$("psave").disabled=false;ko(r&&r.erreur==="INCONNU"?"prénom plus inscrit.":"données invalides.")}}
  catch(err){$("psave").disabled=false;ko(err&&(err.code==="PGRST202"||err.code==="42883")?AERR.MAJ:RESEAU)}}
 $("pform").addEventListener("submit",e=>{e.preventDefault();saveProf(false)});
@@ -634,6 +639,25 @@ render();
   if(/^[0-9a-f-]{36}$/i.test(j))api.rappelStop(j).then(r=>{
    if(r&&r.ok){const P=D.get("vb_prof_"+r.cle,null);if(P){P.rappel=false;D.put("vb_prof_"+r.cle,P)}toast("C'est fait : plus aucun rappel par e-mail"+(r.nom?" pour "+r.nom:"")+".","",6000)}
    else toast("Lien de désinscription inconnu ou déjà utilisé.","err",6000)}).catch(()=>toast(RESEAU,"err",6000))}}
+// boutons Oui/Non d'un e-mail de rappel : ?rep=<jeton>&j=<jour>&r=y|n
+// Rien n'est écrit par le simple chargement du lien : l'enregistrement part du navigateur (pas des robots
+// de messagerie qui pré-ouvrent les liens sans JavaScript), seulement page visible et hors navigateur automatisé.
+{const q=new URLSearchParams(location.search),jt=q.get("rep"),jr=q.get("j"),rv=q.get("r");
+ if(jt){history.replaceState(null,"",location.pathname+location.hash);
+  const rd=$("rdlg"),err=t=>{$("rerr").textContent=t;$("rst").textContent=""};
+  const ERR={INCONNU:"Ce lien de réponse n'est plus valable. Réponds directement sur la page.",DATE:"Cette séance est passée ou trop lointaine.",INVALIDE:"Lien de réponse incomplet."};
+  const show=r=>{if(!r||!r.ok){err(ERR[r&&r.erreur]||"Erreur.");return}
+   $("rerr").textContent="";$("rtxt").textContent=r.nom+", pour la séance du "+fmtLong(jr)+" :";
+   $("ry").setAttribute("aria-pressed",r.statut==="y");$("rn").setAttribute("aria-pressed",r.statut==="n");
+   $("rst").textContent=r.statut?"C'est enregistré : "+(r.statut==="y"?"Oui ✅":"Non ❌")+". Tu peux changer d'avis en touchant l'autre bouton.":"Touche Oui ou Non pour répondre."};
+  const send=st=>{$("rst").textContent="Enregistrement…";$("ry").disabled=$("rn").disabled=true;
+   return api.repMail(jt,jr,st).then(r=>{show(r);if(r&&r.ok&&st){const d=parse(jr);go(d.getFullYear(),d.getMonth())}}).catch(()=>err(RESEAU)).finally(()=>{$("ry").disabled=$("rn").disabled=false})};
+  $("ry").onclick=()=>send("y");$("rn").onclick=()=>send("n");
+  $("rtxt").textContent="";openD(rd);
+  if(!/^[0-9a-f-]{36}$/i.test(jt)||!/^\d{4}-\d{2}-\d{2}$/.test(jr||""))err(ERR.INVALIDE);
+  else{const auto=(rv==="y"||rv==="n")&&!navigator.webdriver,go1=()=>send(auto?rv:null);
+   if(document.visibilityState==="visible")go1();
+   else document.addEventListener("visibilitychange",function v(){if(document.visibilityState==="visible"){document.removeEventListener("visibilitychange",v);go1()}})}}}
 loadVac().then(()=>{if(!moved)view=moisProchain();return load()});
 comptes.slice().forEach(async c=>{try{if(!(await api.existe(c.cle)))logout(c.cle)}catch(e){}});
 let liveT;
