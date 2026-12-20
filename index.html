@@ -54,10 +54,10 @@
  <footer>
   <details>
    <summary>Comment ça marche ?</summary>
-   <p>1. Touche <b>Mon prénom</b> (en haut) et indique ton prénom, une seule fois : ton téléphone s'en souvient.</p>
+   <p>1. Touche <b>Mon prénom</b> (en haut) et indique ton prénom, une seule fois : ton appareil s'en souvient.</p>
    <p>2. Pour chaque séance, touche <b>Oui</b> ou <b>Non</b>. Touche à nouveau le même bouton pour retirer ta réponse. Tu peux changer d'avis jusqu'à la fin de la séance.</p>
    <p>3. Touche le nombre de présents pour voir qui vient. Le liseré à gauche montre ta réponse : vert = oui, rouge = non, rien = pas encore répondu.</p>
-   <p>Pas de séance pendant les vacances scolaires (zone A), les jours fériés et les ponts. Plusieurs joueurs sur le même téléphone (ex. parent et enfant) : touche ton prénom puis « Ajouter un joueur ».</p>
+   <p>Pas de séance pendant les vacances scolaires (zone A), les jours fériés et les ponts. Plusieurs joueurs sur le même appareil (ex. parent et enfant) : touche ton prénom puis « Ajouter un joueur ».</p>
   </details>
   <details>
    <summary>Calendrier pris en compte</summary>
@@ -70,7 +70,7 @@
 
 <dialog id="dlg" aria-labelledby="dlgt"><div class="dl">
  <h3><span id="dlgt">Qui joue ?</span><button class="x" data-close aria-label="Fermer">×</button></h3>
- <div class="acc" id="accbox" hidden><h4>Joueurs sur ce téléphone</h4><div id="acclist"></div></div>
+ <div class="acc" id="accbox" hidden><h4>Joueurs sur cet appareil</h4><div id="acclist"></div></div>
  <div class="prof" id="prof" hidden>
   <div class="profh"><span>🎂 Anniversaire et e-mail <small>(facultatif)</small></span><button type="button" class="info" id="pinfo" aria-expanded="false" aria-controls="phint" aria-label="À quoi ça sert ?" title="L'anniversaire (jour et mois, sans l'année) est souhaité à la séance la plus proche. L'e-mail n'est visible que par l'administrateur. Tout vider efface tes infos.">i</button></div>
   <p class="hint" id="phint" hidden>L'anniversaire (jour et mois, sans l'année) est souhaité à la séance la plus proche. L'e-mail n'est visible que par l'administrateur. Tout vider efface tes infos.</p>
@@ -80,7 +80,7 @@
    <p class="hint" id="perr2" role="status"></p>
   </form>
  </div>
- <button class="btn ghost" type="button" id="addj" hidden>+ Ajouter un joueur sur ce téléphone</button>
+ <button class="btn ghost" type="button" id="addj" hidden>+ Ajouter un joueur sur cet appareil</button>
  <form id="fnom" novalidate>
   <label><span id="flbl">Ton prénom</span><input id="nnom" placeholder="ex. Paul ou Paul B." autocomplete="given-name" autocapitalize="words" enterkeyhint="go" maxlength="40" required></label>
   <p class="hint" id="nhint">Ajoute l'initiale de ton nom si ton prénom est courant (ex. Paul B.).</p>

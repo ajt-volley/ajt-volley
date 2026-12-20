@@ -263,7 +263,7 @@ const openD=d=>{if(d.showModal)d.showModal();else d.setAttribute("open","")};
 const closeD=d=>{if(d.close)d.close();else d.removeAttribute("open")};
 document.querySelectorAll("dialog").forEach(d=>{d.addEventListener("click",e=>{if(e.target===d||e.target.closest("[data-close]"))closeD(d)})});
 
-// ---------- joueurs sur ce téléphone ----------
+// ---------- joueurs sur cet appareil ----------
 const dlg=$("dlg");
 function addCompte(cle,nom){comptes=comptes.filter(c=>c.cle!==cle);comptes.push({cle,nom});actif=cle;saveComptes()}
 function logout(cle){comptes=comptes.filter(c=>c.cle!==cle);if(actif===cle)actif=comptes[0]?comptes[0].cle:"";saveComptes();render();baseMsg()}
@@ -275,7 +275,7 @@ function renderAcc(){if($("prof"))renderProf();$("addj").hidden=!comptes.length|
 }
 let adding=false;
 function showPris(on,nom){$("pris").hidden=!on;$("fnom").hidden=on||(!!comptes.length&&!adding);
- if(on)$("prist").textContent="« "+nom+" » est déjà inscrit. Si c'est bien toi (nouveau téléphone, autre navigateur), continue. Sinon, choisis un autre nom, par exemple avec l'initiale de ton nom."}
+ if(on)$("prist").textContent="« "+nom+" » est déjà inscrit. Si c'est bien toi (autre appareil ou navigateur), continue. Sinon, choisis un autre nom, par exemple avec l'initiale de ton nom."}
 let pending=null;
 function openDlg(){adding=false;renderAcc();renderProf();showPris(false);pending=null;$("nnom").value="";$("nhint").className="hint";$("nhint").textContent="";$("dlgerr").textContent="";openD(dlg);
  if(!comptes.length)setTimeout(()=>$("nnom").focus(),60)}

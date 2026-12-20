@@ -1,7 +1,7 @@
 # Volley AJT Le Taillan — qui vient ?
 
 Page web où chaque joueur indique **Oui / Non** pour chaque séance (lundi et jeudi 17h30–19h30, Collège du Taillan-Médoc).
-Un mois tient sur un écran de téléphone. Pas de compte : chaque joueur tape son prénom une fois et son téléphone s'en souvient.
+Un mois tient sur un écran de téléphone. Pas de compte : chaque joueur tape son prénom une fois et son appareil (téléphone ou PC) s'en souvient.
 Pas de séance pendant les vacances scolaires (zone A), les jours fériés et les ponts (lundi avant un mardi férié) : tout est calculé automatiquement.
 
 ## Fichiers à envoyer (tous, à la racine du dépôt)
