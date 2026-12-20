@@ -80,7 +80,10 @@
    <p class="hint" id="perr2" role="status"></p>
   </form>
  </div>
- <button class="btn ghost" type="button" id="addj" hidden>+ Ajouter un joueur sur cet appareil</button>
+ <div id="addrow" hidden>
+  <div class="addj"><button class="btn ghost" type="button" id="addj">+ Ajouter un autre joueur</button><button type="button" class="info" id="ainfo" aria-expanded="false" aria-controls="ahint" aria-label="À quoi ça sert ?" title="Appareil partagé (couple, parent et enfant, frères et sœurs) ? Ajoute chaque joueur ici, puis passe de l'un à l'autre en touchant son prénom dans la liste du haut. Chacun garde ses propres réponses.">i</button></div>
+  <p class="hint" id="ahint" hidden>Appareil partagé (couple, parent et enfant, frères et sœurs) ? Ajoute chaque joueur ici, puis passe de l'un à l'autre en touchant son prénom dans la liste du haut. Chacun garde ses propres réponses.</p>
+ </div>
  <form id="fnom" novalidate>
   <label><span id="flbl">Ton prénom</span><input id="nnom" placeholder="ex. Paul ou Paul B." autocomplete="given-name" autocapitalize="words" enterkeyhint="go" maxlength="40" required></label>
   <p class="hint" id="nhint">Ajoute l'initiale de ton nom si ton prénom est courant (ex. Paul B.).</p>

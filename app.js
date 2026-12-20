@@ -267,7 +267,7 @@ document.querySelectorAll("dialog").forEach(d=>{d.addEventListener("click",e=>{i
 const dlg=$("dlg");
 function addCompte(cle,nom){comptes=comptes.filter(c=>c.cle!==cle);comptes.push({cle,nom});actif=cle;saveComptes()}
 function logout(cle){comptes=comptes.filter(c=>c.cle!==cle);if(actif===cle)actif=comptes[0]?comptes[0].cle:"";saveComptes();render();baseMsg()}
-function renderAcc(){if($("prof"))renderProf();$("addj").hidden=!comptes.length||adding;
+function renderAcc(){if($("prof"))renderProf();$("addrow").hidden=!comptes.length||adding;
  $("accbox").hidden=!comptes.length;
  $("acclist").innerHTML=comptes.map(c=>`<div class="ac"><button class="pick" data-pick="${esc(c.cle)}" aria-current="${c.cle===actif}">${esc(c.nom)}${c.cle===actif?" · actif":""}</button><button class="out" data-out="${esc(c.cle)}">Déconnecter</button></div>`).join("");
  $("dlgt").textContent=comptes.length?"Changer de joueur":"Qui joue ?";
@@ -316,7 +316,8 @@ async function saveProf(silent){
 $("pform").addEventListener("submit",e=>{e.preventDefault();saveProf(false)});
 // fermeture avec une modification non enregistrée : on enregistre quand même
 dlg.addEventListener("close",()=>{if(!$("psave").disabled&&!$("prof").hidden)saveProf(true)});
-$("addj").onclick=()=>{adding=true;$("addj").hidden=true;showPris(false);$("nnom").focus()};
+$("ainfo").onclick=()=>{const h=$("ahint"),o=h.hidden;h.hidden=!o;$("ainfo").setAttribute("aria-expanded",String(o))};
+$("addj").onclick=()=>{adding=true;$("addrow").hidden=true;showPris(false);$("nnom").focus()};
 let busy=false;
 $("fnom").addEventListener("submit",async e=>{
  e.preventDefault();const nom=normNom($("nnom").value),cle=cleOf(nom);$("dlgerr").textContent="";

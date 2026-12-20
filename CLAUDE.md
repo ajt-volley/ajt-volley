@@ -21,7 +21,7 @@ But : éviter de relire tout le dépôt. Lire ce fichier d'abord, puis seulement
 - État global : `view`, `rows` (réponses du mois), `mods` (modifs admin par jour), `admin` (code en localStorage `vb_admin`), `comptes`/`actif` (joueurs du téléphone).
 - Serveur : objet `api` (deux implémentations : démo localStorage si `config.js` vide, code admin `0000` ; sinon Supabase via `rpc()`).
 - Affichage : `render()` (liste), `renderSum()` (bandeau prochaine séance, « Tout oui/non »), `load()` (charge le mois), `go(y,m)` (change de mois, renvoie la promesse de `load`).
-- Joueur : `apply(jours,v,toggle)` (Oui/Non), `openDlg` (prénom ; si des joueurs existent, ajout replié derrière `#addj`, état `adding`), `share` (partage WhatsApp : présents, absents, sans-réponse via `jAll` chargé dans `load()`), `mapsLinks` (itinéraire).
+- Joueur : `apply(jours,v,toggle)` (Oui/Non), `openDlg` (prénom ; si des joueurs existent, ajout replié derrière `#addj` dans `#addrow` avec aide `#ainfo`/`#ahint`, état `adding`), `share` (partage WhatsApp : présents, absents, sans-réponse via `jAll` chargé dans `load()`), `mapsLinks` (itinéraire).
 - Profil facultatif : `renderProf`, `saveProf` (bouton actif seulement si modifié ; enregistrement auto à la fermeture de `#dlg`), aide repliable `#pinfo`/`#phint`, formulaire `#pform` dans `#dlg` (anniversaire MM-JJ + e-mail, copie locale `vb_prof_<cle>`), `annivs` + `annivDe(s)`/`seanceOn` (🎂 sur la séance la plus proche, ±3 j).
 - Admin : `quitAdmin`, `AERR` (messages d'erreur RPC).
   - Fenêtre unique de séance `#edlg` : `openEdit(s)` (s=null → ajout), `eShow(s)`, `eStep(±1)` (‹ › même entre mois), `eSave`, formulaire repliable `#eform` (`eForm`), réponses `renderResp`/`rAll`/`loadPlayers`, filtres `rFilt`.
