@@ -210,17 +210,31 @@ export function composerMail({ ton, jour, r, oui, non, prenom, jeton }) {
   return { sujet, texte, html, stop };
 }
 
+// Identifiants tolérants : espaces, retours à la ligne et guillemets copiés par erreur sont retirés.
+const smtpUser = () => String(process.env.SMTP_USER || "").trim().replace(/^["'<]+|["'>]+$/g, "").toLowerCase();
+const smtpPass = () => String(process.env.SMTP_PASS || "").replace(/[\s"'\u200b-\u200d\ufeff-]+/g, "");
+// Diagnostic sans secret pour le résumé du run
+function diagSmtp() {
+  const u = smtpUser(), p = smtpPass(), [n = "", dom = ""] = u.split("@");
+  const masque = n ? n[0] + "****@" + dom : "(vide)";
+  return [`Adresse d'envoi (SMTP_USER) : ${masque}` + (/^[^@\s]+@[^@\s]+\.[a-z]+$/.test(u) ? "" : " ⚠️ format invalide"),
+    `Mot de passe (SMTP_PASS) : ${p.length} caractères` + (p.length === 16 ? " ✅" : " ⚠️ attendu 16") + (/^[a-z]{16}$/.test(p) ? ", minuscules ✅" : /^[a-zA-Z]+$/.test(p) ? ", contient des majuscules ⚠️" : ", contient autre chose que des lettres ⚠️")];
+}
+const aideSmtp = e => /535|BadCredentials|Username and Password/i.test(String(e && e.message))
+  ? "Gmail refuse l'identifiant : le code d'application doit venir du MÊME compte que SMTP_USER (vérifie l'adresse masquée ci-dessus), créé APRÈS l'activation de la validation en 2 étapes, 16 lettres minuscules. Compte Google Workspace/scolaire : mots de passe d'application souvent interdits par l'administrateur."
+  : "";
+
 let smtp;
 async function mailer() {
   if (smtp) return smtp;
   const nm = (await import("nodemailer")).default;
   smtp = nm.createTransport({ host: process.env.SMTP_HOST || "smtp.gmail.com", port: 465, secure: true, pool: true, maxConnections: 1,
-    auth: { user: process.env.SMTP_USER, pass: String(process.env.SMTP_PASS || "").replace(/\s+/g, "") } });
+    auth: { user: smtpUser(), pass: smtpPass() } });
   return smtp;
 }
 
 async function envoyerMail(a, m) {
-  const t = await mailer(), de = process.env.SMTP_USER;
+  const t = await mailer(), de = smtpUser();
   await t.sendMail({ from: { name: CLUB, address: de }, to: a, subject: m.sujet, text: m.texte, html: m.html,
     headers: { "List-Unsubscribe": `<${m.stop}>, <mailto:${de}?subject=stop>` } });
 }
@@ -239,7 +253,7 @@ async function rappelsMail({ ton, jour, r, oui, non, sansJ }) {
     catch (e) { ko.push(`${parCle.get(a.cle)} (${e.responseCode || ""} ${e.message})`); }
   }
   if (smtp) smtp.close();
-  if (ko.length && !ok) console.error("::error::E-mails refusés : " + ko.join(" ; "));
+  if (ko.length && !ok) { console.error("::error::E-mails refusés : " + ko.join(" ; ")); diagSmtp().forEach(l => console.log(l)); }
   return [`E-mails de rappel : ${ok} envoyé(s) sur ${liste.length} abonné(s) sans réponse.` + (ko.length ? ` Échecs : ${ko.join(" ; ")}` : "")];
 }
 
@@ -252,11 +266,13 @@ async function main() {
   if (process.env.FORCER === "mail") {   // lancement manuel « mail » : e-mail d'essai à l'adresse d'envoi
     if (!process.env.SMTP_USER || !process.env.SMTP_PASS) throw new Error("Secrets SMTP_USER et SMTP_PASS absents (Settings → Secrets and variables → Actions).");
     const j = addD(paris(new Date()).jour, 1);
-    await envoyerMail(process.env.SMTP_USER, composerMail({ ton: "veille", jour: j, r: [17.5, 19.5], oui: 5, non: 2, prenom: "Test", jeton: "00000000-0000-0000-0000-000000000000" }));
-    smtp.close();
+    resume(["### Diagnostic e-mail", "", ...diagSmtp().map(l => "- " + l), ""]);
+    try { await envoyerMail(smtpUser(), composerMail({ ton: "veille", jour: j, r: [17.5, 19.5], oui: 5, non: 2, prenom: "Test", jeton: "00000000-0000-0000-0000-000000000000" })); }
+    catch (e) { const a = aideSmtp(e); if (a) resume(["**" + a + "**"]); throw e; }
+    finally { if (smtp) smtp.close(); }
     let n = "?";
     if (process.env.SUPABASE_DB_URL) { try { n = abonnes().length; } catch (e) { n = "lecture impossible (" + e.message.split("\n")[0] + ")"; } }
-    resume([`### E-mail d'essai envoyé à ${process.env.SMTP_USER}`, "", `Joueurs abonnés aux rappels e-mail : ${n}`]); return;
+    resume([`### E-mail d'essai envoyé ✅ (voir la boîte de réception de l'adresse ci-dessus)`, "", `Joueurs abonnés aux rappels e-mail : ${n}`]); return;
   }
   if (process.env.FORCER === "test") {   // lancement manuel « test » : vérifie seulement l'envoi
     const ok = await envoyer("✅ Test des relances volley : ça marche ! Touche le bouton ci-dessous pour vérifier l'ouverture de WhatsApp.");
