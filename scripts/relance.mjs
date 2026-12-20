@@ -99,42 +99,53 @@ async function lire(table, query) {
   return r.json();
 }
 
+async function rpc(f) {
+  const r = await fetch(`${CFG.supabaseUrl}/rest/v1/rpc/${f}`, { method: "POST", headers: { apikey: CFG.supabaseKey, "Content-Type": "application/json" }, body: "{}" });
+  if (r.status === 404) return []; // fonction pas encore créée : on ignore
+  if (!r.ok) throw new Error(`Supabase ${f} : HTTP ${r.status} ${await r.text()}`);
+  return r.json();
+}
+
 // ---------- message ----------
 const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
 const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
-const pl = (n, mot) => n + " " + mot + (n > 1 ? "s" : "");
 
-// Ton amical et léger, jamais culpabilisant ; plusieurs tournures pour ne pas lasser.
-const PHRASES = {
-  apres: ["Merci pour ce soir ! Pour la prochaine, un clic quand vous avez 2 secondes 🙂",
-    "Belle séance ! On remet ça ? Dites-nous juste si vous serez là 😄",
-    "Encore merci à tous ! Prochaine séance déjà ouverte aux réponses 😉"],
-  veille: ["Pas encore répondu ? Aucun souci, un petit clic suffit 😉",
-    "Petit coup de pouce pour s'organiser, un clic et c'est réglé 🙂",
-    "On prépare les ballons, dites-nous juste si vous venez 😄"],
-  midi: ["Ceux qui hésitent encore (on vous aime quand même 😉)",
-    "Un Oui ou un Non entre deux bouchées ? 🥪",
-    "Petit rappel du midi, sans pression 🙂"],
-  dernier: ["Dernière ligne droite ! Même un Non nous aide à faire les équipes 🙏",
-    "Plus qu'un clic pour qu'on sache combien de filets monter 😄",
-    "Dernier petit rappel, promis après on vous laisse tranquilles 😇"]
-};
+// Textes : scripts/textes-relances.json (ton amical, plusieurs tournures pour ne pas lasser).
+let T;
+try { T = JSON.parse(fs.readFileSync(new URL("textes-relances.json", import.meta.url), "utf8")); }
+catch (e) { throw new Error("scripts/textes-relances.json illisible (guillemet ou virgule manquant ?) : " + e.message); }
+const remplir = (t, v) => String(t).replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
+const tirer = (L, d) => Array.isArray(L) ? L[d.getUTCDate() % L.length] : L;
+const dateLongue = jour => { const d = parse(jour); return `${JOURS[d.getUTCDay()]} ${d.getUTCDate()} ${MOIS[d.getUTCMonth()]}`; };
 
-export function composer({ ton, jour, r, oui, non, sans }) {
-  const d = parse(jour), date = `${JOURS[d.getUTCDay()]} ${d.getUTCDate()} ${MOIS[d.getUTCMonth()]}`;
-  const h = `${hhs(r[0])}–${hhs(r[1])}`;
-  const titre = ton === "apres" ? `🏐 Prochaine séance : ${date} ${h}`
-    : ton === "veille" ? `🏐 Volley demain (${date}) ${h} !`
-    : ton === "midi" ? `☀️ Ce soir c'est volley ! (${date}) ${h}`
-    : `⏰ Volley ce soir ${h}, on y est presque !`;
-  const L = PHRASES[ton] || PHRASES.veille, phrase = L[d.getUTCDate() % L.length];
+export function composer({ ton, jour, r, oui, non, sans, anniv = [] }) {
+  const d = parse(jour), v = { date: dateLongue(jour), heures: `${hhs(r[0])}–${hhs(r[1])}`, oui, non, attente: sans.length };
   const noms = sans.slice(0, MAX_NOMS).join(", ") + (sans.length > MAX_NOMS ? ` +${sans.length - MAX_NOMS}` : "");
-  return [
-    titre,
-    `✅ ${oui} oui · ❌ ${non} non · ⏳ ${sans.length} en attente`,
-    `${phrase} : ${noms}`,
-    "👉 " + SITE
-  ].join("\n");
+  const L = [remplir(T.titres[ton] || T.titres.veille, v), remplir(T.compteur, v)];
+  if (sans.length) L.push(`${remplir(tirer(T.phrases[ton] || T.phrases.veille, d), v)} : ${noms}`);
+  if (anniv.length) L.push(remplir(tirer(T.anniversaire, d), { ...v, noms: anniv.join(", ") }));
+  L.push("👉 " + SITE);
+  return L.join("\n");
+}
+
+export function composerAnniv({ jour, anniv }) {
+  return remplir(tirer(T.anniversaireSeul, parse(jour)), { date: dateLongue(jour), noms: anniv.join(", ") }) + "\n👉 " + SITE;
+}
+
+// Anniversaires souhaités à la séance s : la séance la plus proche, 3 jours max (égalité → la plus tôt).
+function annivDe(s, liste, estSeance) {
+  const y = +s.slice(0, 4), out = [];
+  for (const a of liste) for (const yy of [y - 1, y, y + 1]) {
+    const b = iso(parse(`${yy}-${a.anniv}`)), dist = Math.round((parse(s) - parse(b)) / 864e5);
+    if (Math.abs(dist) > 3) continue;
+    let mieux = false;
+    for (let k = -3; k <= 3 && !mieux; k++) {
+      const t = addD(b, k);
+      if (t !== s && estSeance(t) && (Math.abs(k) < Math.abs(dist) || (Math.abs(k) === Math.abs(dist) && t < s))) mieux = true;
+    }
+    if (!mieux) out.push(a.nom);
+  }
+  return out;
 }
 
 async function envoyer(texte) {
@@ -162,8 +173,9 @@ async function main() {
   const c = choisirCreneau();
   if (!c) { console.log("Pas un créneau de relance à l'heure de Paris (doublon hiver/été) : rien à faire."); return; }
   if (!CFG.supabaseUrl || !CFG.supabaseKey) throw new Error("config.js : supabaseUrl / supabaseKey vides.");
-  const fin = addD(c.jourParis, 8);
-  const [modsL, vac] = await Promise.all([lire("seances", `jour=gte.${c.jourParis}&jour=lte.${fin}&select=*`), lire("vacances", "select=nom,debut,fin")]);
+  const fin = addD(c.jourParis, 12);
+  const [modsL, vac, annivs] = await Promise.all([lire("seances", `jour=gte.${addD(c.jourParis, -4)}&jour=lte.${fin}&select=*`),
+    lire("vacances", "select=nom,debut,fin"), rpc("anniversaires")]);
   if (Array.isArray(vac) && vac.length) VACANCES = vac;
   const mods = Object.fromEntries(modsL.map(m => [m.jour, m]));
   let jour = c.decalage == null ? null : addD(c.jourParis, c.decalage);
@@ -190,9 +202,13 @@ async function main() {
     .map(j => j.nom).sort((a, b) => a.localeCompare(b, "fr"));
   const oui = rep.filter(x => x.statut === "y").length, non = rep.filter(x => x.statut === "n").length;
 
-  if (oui >= ASSEZ) { resume([`Séance du ${jour} : déjà ${oui} oui (seuil ${ASSEZ}). Pas de relance.`]); return; }
-  if (!sans.length) { resume([`Séance du ${jour} : tout le monde a répondu (${oui} oui, ${non} non). Pas de relance.`]); return; }
-  const texte = composer({ ton: c.ton, jour, r, oui, non, sans });
+  const anniv = annivDe(jour, Array.isArray(annivs) ? annivs : [], j => !!seance(j, mods[j]));
+  let texte;
+  if (oui >= ASSEZ || !sans.length) {
+    const pourquoi = oui >= ASSEZ ? `déjà ${oui} oui (seuil ${ASSEZ})` : `tout le monde a répondu (${oui} oui, ${non} non)`;
+    if (!(anniv.length && c.ton === "veille")) { resume([`Séance du ${jour} : ${pourquoi}. Pas de relance.`]); return; }
+    texte = composerAnniv({ jour, anniv });   // pas de relance, mais on n'oublie pas l'anniversaire
+  } else texte = composer({ ton: c.ton, jour, r, oui, non, sans, anniv });
   const ok = await envoyer(texte);
   resume([ok ? "### Relance envoyée sur WhatsApp" : "### Relance (non envoyée : secrets CallMeBot absents)", "", "```", texte, "```"]);
 }

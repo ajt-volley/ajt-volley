@@ -1,0 +1,43 @@
+{
+  "_aide": "Textes des rappels WhatsApp. Modifie librement entre guillemets. Variables : {date} (lundi 11 janvier), {heures} (17h30–19h30), {noms}. Une tournure est tirée par séance. Garde les guillemets et les virgules.",
+
+  "titres": {
+    "apres":   "🏐 Prochaine séance : {date} {heures}",
+    "veille":  "🏐 Volley demain ({date}) {heures} !",
+    "midi":    "☀️ Ce soir c'est volley ! ({date}) {heures}",
+    "dernier": "⏰ Volley ce soir {heures}, on y est presque !"
+  },
+
+  "phrases": {
+    "apres": [
+      "Merci pour ce soir ! Pour la prochaine, un clic quand vous avez 2 secondes 🙂",
+      "Belle séance ! On remet ça ? Dites-nous juste si vous serez là 😄",
+      "Encore merci à tous ! Prochaine séance déjà ouverte aux réponses 😉"
+    ],
+    "veille": [
+      "Pas encore répondu ? Aucun souci, un petit clic suffit 😉",
+      "Petit coup de pouce pour s'organiser, un clic et c'est réglé 🙂",
+      "On prépare les ballons, dites-nous juste si vous venez 😄"
+    ],
+    "midi": [
+      "Ceux qui hésitent encore (on vous aime quand même 😉)",
+      "Un Oui ou un Non entre deux bouchées ? 🥪",
+      "Petit rappel du midi, sans pression 🙂"
+    ],
+    "dernier": [
+      "Dernière ligne droite ! Même un Non nous aide à faire les équipes 🙏",
+      "Plus qu'un clic pour qu'on sache combien de filets monter 😄",
+      "Dernier petit rappel, promis après on vous laisse tranquilles 😇"
+    ]
+  },
+
+  "compteur": "✅ {oui} oui · ❌ {non} non · ⏳ {attente} en attente",
+
+  "anniversaire": [
+    "🎂 À cette séance, on fête l'anniversaire de {noms} ! 🎉",
+    "🎂 Joyeux anniversaire à {noms}, on trinque (à l'eau) après le match ! 🥳",
+    "🎂 Anniversaire de {noms} cette semaine : pensez aux bougies 😄"
+  ],
+
+  "anniversaireSeul": "🎂 Demain ({date}) on fête l'anniversaire de {noms} ! 🎉 Pensez au gâteau 😄"
+}
