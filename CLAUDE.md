@@ -12,6 +12,7 @@ But : éviter de relire tout le dépôt. Lire ce fichier d'abord, puis seulement
 | `config.js` | Réglages du club (URL + clé publique Supabase, créneaux, lieu, vacances). **Ne jamais écraser** : modifier une ligne précise. |
 | `supabase.sql` | Schéma + fonctions RPC, idempotent (relançable entier). |
 | `.github/workflows/supabase.yml` | Relance `supabase.sql` sur la base à chaque push sur `main` touchant ce fichier (secret `SUPABASE_DB_URL`). |
+| `.github/workflows/relances.yml` + `scripts/relance.mjs` | Relances WhatsApp des sans-réponse (veille 18h30, J 12h15, J 16h15 Paris ; crons doublés été/hiver, le script garde le bon via `github.event.schedule`). Calendrier recopié d'`app.js` (à garder aligné). Envoi CallMeBot sur le WhatsApp de l'admin (secrets `CALLMEBOT_PHONE`, `CALLMEBOT_APIKEY`), sinon résumé du run. Habitués = réponse dans les 60 j. |
 | `README.md` | Guide utilisateur/admin en français, à tenir à jour. |
 | `ballon.svg`, `icon-*.png`, `og.png`, `manifest.webmanifest` | Icônes, partage, PWA. |
 
@@ -20,7 +21,7 @@ But : éviter de relire tout le dépôt. Lire ce fichier d'abord, puis seulement
 - État global : `view`, `rows` (réponses du mois), `mods` (modifs admin par jour), `admin` (code en localStorage `vb_admin`), `comptes`/`actif` (joueurs du téléphone).
 - Serveur : objet `api` (deux implémentations : démo localStorage si `config.js` vide, code admin `0000` ; sinon Supabase via `rpc()`).
 - Affichage : `render()` (liste), `renderSum()` (bandeau prochaine séance, « Tout oui/non »), `load()` (charge le mois), `go(y,m)` (change de mois, renvoie la promesse de `load`).
-- Joueur : `apply(jours,v,toggle)` (Oui/Non), `openDlg` (prénom), `share` (partage WhatsApp), `mapsLinks` (itinéraire).
+- Joueur : `apply(jours,v,toggle)` (Oui/Non), `openDlg` (prénom), `share` (partage WhatsApp : présents, absents, sans-réponse via `jAll` chargé dans `load()`), `mapsLinks` (itinéraire).
 - Admin : `quitAdmin`, `AERR` (messages d'erreur RPC).
   - Fenêtre unique de séance `#edlg` : `openEdit(s)` (s=null → ajout), `eShow(s)`, `eStep(±1)` (‹ › même entre mois), `eSave`, formulaire repliable `#eform` (`eForm`), réponses `renderResp`/`rAll`/`loadPlayers`, filtres `rFilt`.
   - `#pdlg` joueurs inscrits (`renderPlayers`), `#vdlg` vacances (`renderVac`, `loadVac`), `#xdlg` menu Administration.
