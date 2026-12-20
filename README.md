@@ -13,7 +13,8 @@ Pas de séance pendant les vacances scolaires (zone A), les jours fériés et le
 | `app.css` | La mise en forme |
 | `config.js` | Vos réglages (clés Supabase, créneaux, lieu, vacances) |
 | `manifest.webmanifest` | Icône « Ajouter à l'écran d'accueil » (Android et iPhone) |
-| `icon-192.png`, `icon-512.png`, `icon-maskable.png`, `apple-touch-icon.png` | Icônes |
+| `ballon.svg` | Ballon de volley de l'en-tête et icône d'onglet |
+| `icon-192.png`, `icon-512.png`, `icon-maskable.png`, `apple-touch-icon.png` | Icônes (écran d'accueil) |
 | `og.png` | Image d'aperçu du lien dans WhatsApp |
 | `supabase.sql` | À exécuter dans Supabase (ne sert pas sur le site, peut rester dans le dépôt) |
 
@@ -72,8 +73,20 @@ Postez le lien dans le groupe WhatsApp « Volley-ball Taillan ». Sur téléphon
 - **Y aller** : itinéraire Google Maps, Waze ou Plans (iPhone) vers le collège.
 - **Administrateur** : bas de page → « Accès administrateur » → code. Un bouton ✎ apparaît sur chaque ligne :
   annuler une séance (avec motif), changer ses horaires, maintenir une séance en vacances/férié, ou « + Ajouter une séance exceptionnelle ».
+  **Modifier la réponse d'un joueur** : toucher le nombre de présents d'une séance → « ✎ Modifier les réponses » (ou ✎ → « Modifier les réponses des joueurs »),
+  puis Oui / Non en face du joueur ; toucher à nouveau le même bouton efface sa réponse. Fonctionne aussi pour une séance passée.
   Menu « Administration » : **Joueurs inscrits** (libérer un nom) et **Vacances scolaires** (« Récupérer les dates officielles » → vérifier → « Enregistrer »).
   Après 5 codes faux, l'accès est bloqué 15 minutes.
+
+## Mise à jour de la base (après une nouvelle version)
+
+Quand une version ajoute une fonction administrateur (ex. « Modifier les réponses »), relancez `supabase.sql` :
+**SQL Editor** → **New query** → collez tout `supabase.sql` → **Run**. Les données et le code admin sont conservés.
+Vérification (nouvelle requête) :
+```sql
+select proname from pg_proc where proname = 'admin_reponse';
+```
+Résultat attendu : une ligne `admin_reponse`.
 
 ## Entretien
 
@@ -94,6 +107,7 @@ Postez le lien dans le groupe WhatsApp « Volley-ball Taillan ». Sur téléphon
 | « Code administrateur incorrect » / « Trop d'essais » | Mauvais code / 5 erreurs | Réessayer ou attendre 15 min ; redéfinir le code avec la même commande |
 | Page 404 sur github.io | Pages pas activé ou fichiers dans un sous-dossier | Settings → Pages ; `index.html` doit être à la racine |
 | Aperçu WhatsApp sans image | `og:image` non remplacé, ou cache WhatsApp | Remplacer `ADRESSE-DU-SITE` ; repartager le lien avec `?v=2` à la fin |
+| « Fonction absente de la base : exécute la mise à jour SQL » | `supabase.sql` pas relancé après la mise à jour | SQL Editor → coller `supabase.sql` → Run |
 | « Ce nom est déjà inscrit » | Même prénom déjà pris | « C'est moi » si c'est vous, sinon ajouter l'initiale |
 
 ## Limites connues

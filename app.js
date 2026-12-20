@@ -82,7 +82,10 @@ const api=demo?{
  async vacances(){return D.get("vb_demo_vac",[])},
  async adminVacances(code,liste){if(!A(code))return {erreur:"CODE"};D.put("vb_demo_vac",liste);return {ok:true}},
  async joueurs(){return Object.entries(D.get("vb_demo_noms",{})).map(([cle,nom])=>({cle,nom}))},
- async adminSupprJoueur(code,cle,rep){if(!A(code))return {erreur:"CODE"};const N=D.get("vb_demo_noms",{});delete N[cle];D.put("vb_demo_noms",N);if(rep)D.put("vb_demo_rep",D.get("vb_demo_rep",[]).filter(r=>r.cle!==cle));return {ok:true}}
+ async adminSupprJoueur(code,cle,rep){if(!A(code))return {erreur:"CODE"};const N=D.get("vb_demo_noms",{});delete N[cle];D.put("vb_demo_noms",N);if(rep)D.put("vb_demo_rep",D.get("vb_demo_rep",[]).filter(r=>r.cle!==cle));return {ok:true}},
+ async adminReponse(code,cle,jour,statut){if(!A(code))return {erreur:"CODE"};let R=D.get("vb_demo_rep",[]);const old=R.find(r=>r.cle===cle&&r.jour===jour);
+  const nom=D.get("vb_demo_noms",{})[cle]||(old&&old.nom)||(R.find(r=>r.cle===cle)||{}).nom;if(statut&&!nom)return {erreur:"INCONNU"};
+  R=R.filter(r=>!(r.cle===cle&&r.jour===jour));if(statut)R.push({cle,nom,jour,statut});D.put("vb_demo_rep",R);return {ok:true}}
 }:{
  async existe(cle){const {data,error}=await sb.from("joueurs").select("cle").eq("cle",cle).limit(1);if(error)throw error;return data.length>0},
  async creer(cle,nom){const {error}=await sb.from("joueurs").insert({cle,nom});if(!error)return true;if(error.code==="23505")return false;throw error},
@@ -99,7 +102,8 @@ const api=demo?{
  async vacances(){const {data,error}=await sb.from("vacances").select("nom,debut,fin").order("debut");if(error)throw error;return data},
  async adminVacances(code,liste){return rpc("admin_vacances",{p_code:code,p_liste:liste})},
  async joueurs(){const {data,error}=await sb.from("joueurs").select("cle,nom").order("nom").limit(1000);if(error)throw error;return data},
- async adminSupprJoueur(code,cle,rep){return rpc("admin_supprimer_joueur",{p_code:code,p_cle:cle,p_reponses:rep})}
+ async adminSupprJoueur(code,cle,rep){return rpc("admin_supprimer_joueur",{p_code:code,p_cle:cle,p_reponses:rep})},
+ async adminReponse(code,cle,jour,statut){return rpc("admin_reponse",{p_code:code,p_cle:cle,p_jour:jour,p_statut:statut||null})}
 };
 async function rpc(f,args){const {data,error}=await sb.rpc(f,args);if(error)throw error;return data}
 
@@ -172,7 +176,7 @@ function render(){
     <button class="y" data-k="${x.s}" data-v="y" aria-pressed="${v==="y"}"${lock?" disabled":""}>Oui</button>
     <button class="n" data-k="${x.s}" data-v="n" aria-pressed="${v==="n"}"${lock?" disabled":""}>Non</button>
    </div>${ed}
-   ${isOpen?`<div class="who">${yes.map(r=>`<span class="chip${r.cle===myCle?" me":""}">${esc(r.nom)}</span>`).join("")}${no.map(r=>`<span class="chip no">${esc(r.nom)}</span>`).join("")}${list.length?"":'<span class="info">Aucune réponse pour l\'instant.</span>'}${x.r?`<span class="info">${esc(hhs(x.r[0])+" – "+hhs(x.r[1])+" · "+LIEU.nom)}</span>`:""}</div>`:""}
+   ${isOpen?`<div class="who">${yes.map(r=>`<span class="chip${r.cle===myCle?" me":""}">${esc(r.nom)}</span>`).join("")}${no.map(r=>`<span class="chip no">${esc(r.nom)}</span>`).join("")}${list.length?"":'<span class="info">Aucune réponse pour l\'instant.</span>'}${x.r?`<span class="info">${esc(hhs(x.r[0])+" – "+hhs(x.r[1])+" · "+LIEU.nom)}</span>`:""}<button class="radm admin-only" data-resp="${x.s}">✎ Modifier les réponses</button></div>`:""}
   </li>`}).join("");
  const foc=document.activeElement&&document.activeElement.closest&&document.activeElement.closest("#list")?[document.activeElement.dataset.k||document.activeElement.dataset.open,document.activeElement.dataset.v||""]:null;
  $("list").innerHTML=html||`<li class="empty">Aucune séance prévue ce mois-ci.</li>`;
@@ -212,7 +216,7 @@ async function load(){
   if(res[1]){mods={};res[1].forEach(x=>{if(!x||!x.jour)return;const n=v=>v==null||v===""||isNaN(+v)?null:+v;
    mods[String(x.jour)]={annulee:!!x.annulee,debut:n(x.debut),fin:n(x.fin),note:x.note?String(x.note):""}})}
   const seen=new Set();rows=res[0].map(x=>({cle:String(x.cle),nom:String(x.nom),jour:String(x.jour),statut:x.statut==="n"?"n":"y"})).filter(r=>{const k=r.cle+"|"+r.jour;if(seen.has(k))return false;seen.add(k);return true});
-  ready=true;baseMsg();render()}
+  ready=true;baseMsg();render();if(rDay)renderResp()}
  catch(e){if(my===seq){msg("Impossible de charger les réponses. Vérifie ta connexion.","err");}}
 }
 
@@ -314,6 +318,7 @@ async function share(s){
 $("list").addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b||b.disabled)return;
  if(b.dataset.edit){openEdit(b.dataset.edit);return}
+ if(b.dataset.resp){openResp(b.dataset.resp);return}
  if(b.dataset.open){const s=b.dataset.open;open.has(s)?open.delete(s):open.add(s);render();return}
  if(b.dataset.k)apply([b.dataset.k],b.dataset.v,true);
 });
@@ -335,7 +340,7 @@ $("list").addEventListener("touchstart",e=>{const t=e.touches[0];tx=t.clientX;ty
 $("list").addEventListener("touchend",e=>{if(tx==null)return;const t=e.changedTouches[0],dx=t.clientX-tx,dy=t.clientY-ty;tx=null;if(Math.abs(dx)>70&&Math.abs(dx)>2*Math.abs(dy))(dx<0?$("next"):$("prev")).click()},{passive:true});
 
 // ---------- administrateur ----------
-const AERR={CODE:"Code administrateur incorrect.",BLOQUE:"Trop d'essais incorrects. Réessaie dans 15 minutes.",PAS_DE_CODE:"Aucun code administrateur n'est encore défini dans Supabase.",INVALIDE:"Données invalides."};
+const AERR={CODE:"Code administrateur incorrect.",BLOQUE:"Trop d'essais incorrects. Réessaie dans 15 minutes.",PAS_DE_CODE:"Aucun code administrateur n'est encore défini dans Supabase.",INVALIDE:"Données invalides.",INCONNU:"Ce joueur n'est plus inscrit.",MAJ:"Fonction absente de la base : exécute la mise à jour SQL (voir README)."};
 const adlg=$("adlg"),edlg=$("edlg"),pdlg=$("pdlg"),vdlg=$("vdlg"),xdlg=$("xdlg");
 function quitAdmin(){admin="";store.set("vb_admin","");closeD(xdlg);render();baseMsg()}
 $("admbtn").onclick=()=>{if(admin){openD(xdlg);return}$("acode").value="";$("aerr").textContent="";openD(adlg);setTimeout(()=>$("acode").focus(),60)};
@@ -369,7 +374,7 @@ function openEdit(s){
  $("ehab").checked=!custom&&!!c.r;
  if(custom){$("edeb").value=o.debut;$("efin").value=o.fin}else if(!c.r){$("edeb").value=17.5;$("efin").value=19.5}
  $("enote").value=o&&o.note||"";
- $("ereset").hidden=add||!o;$("eerr").textContent="";
+ $("ereset").hidden=add||!o;$("eresp").hidden=add;$("eerr").textContent="";
  eSync();openD(edlg);
 }
 ["eon","eoff","ehab"].forEach(i=>$(i).addEventListener("change",eSync));
@@ -391,6 +396,7 @@ $("eform").addEventListener("submit",e=>{
  if(!on&&!c.on&&!note){adminCall(()=>api.adminReset(admin,s),$("eerr"));return}
  adminCall(()=>api.adminSet(admin,s,!on,deb,fin,note||null),$("eerr"));
 });
+$("eresp").onclick=()=>{const s=$("ejour").value||eDay;if(s){closeD(edlg);openResp(s)}};
 $("ereset").onclick=()=>{const s=$("ejour").value||eDay;if(s)adminCall(()=>api.adminReset(admin,s),$("eerr"))};
 
 // joueurs
@@ -415,6 +421,42 @@ $("plist").addEventListener("click",async e=>{
   if(r&&r.ok){pList=pList.filter(p=>p.cle!==cle);$("perr").innerHTML='<span class="ok">Nom libéré.</span>';renderPlayers();load()}else adminErr($("perr"),r)}
  catch(err){$("perr").textContent=RESEAU}
 });
+
+// réponses d'une séance (modification par l'administrateur)
+const rdlg=$("rdlg");let rDay=null,rPlayers=[],rBusy=new Set();
+function rStatut(cle){const r=rows.find(x=>x.cle===cle&&x.jour===rDay);return r?r.statut:""}
+function renderResp(){
+ if(!rDay)return;
+ const q=cleOf($("rsearch").value),L=rPlayers.filter(p=>!q||p.cle.indexOf(q)>=0);
+ const st=rPlayers.map(p=>rStatut(p.cle)),y=st.filter(v=>v==="y").length,n=st.filter(v=>v==="n").length;
+ $("rsum").innerHTML=`<b class="ok">${y} oui</b> · <b class="err">${n} non</b> · ${rPlayers.length-y-n} sans réponse`;
+ $("rlist").innerHTML=L.length?L.map(p=>{const v=rStatut(p.cle),b=rBusy.has(p.cle)?" disabled":"";
+  return `<div class="rrow${v?" s-"+v:""}${b?" busy":""}"><span>${esc(p.nom)}${p.ancien?' <small class="hint">(nom libéré)</small>':""}</span><div class="seg" role="group" aria-label="Réponse de ${esc(p.nom)}"><button class="y" data-rcle="${esc(p.cle)}" data-v="y" aria-pressed="${v==="y"}"${b}>Oui</button><button class="n" data-rcle="${esc(p.cle)}" data-v="n" aria-pressed="${v==="n"}"${b}>Non</button></div></div>`}).join(""):'<p class="hint">Aucun joueur.</p>';
+}
+async function openResp(s){
+ if(!admin)return;
+ rDay=s;rBusy.clear();$("rdt").textContent="Réponses du "+fmtCourt(s);$("rsearch").value="";$("rerr").textContent="";$("rsum").textContent="";
+ $("rlist").innerHTML='<p class="hint">Chargement…</p>';openD(rdlg);
+ try{
+  const J=(await api.joueurs()).map(p=>({cle:String(p.cle),nom:String(p.nom)})),known=new Set(J.map(p=>p.cle));
+  rows.filter(r=>r.jour===s&&!known.has(r.cle)).forEach(r=>{known.add(r.cle);J.push({cle:r.cle,nom:r.nom,ancien:true})});
+  rPlayers=J.sort((a,b)=>a.nom.localeCompare(b.nom,"fr"));renderResp();
+ }catch(e){$("rerr").textContent=RESEAU}
+}
+$("rsearch").addEventListener("input",renderResp);
+$("rlist").addEventListener("click",async e=>{
+ const b=e.target.closest("[data-rcle]");if(!b||b.disabled||!rDay)return;
+ const cle=b.dataset.rcle,jour=rDay,p=rPlayers.find(x=>x.cle===cle);if(!p)return;
+ const old=rows.find(r=>r.cle===cle&&r.jour===jour),st=old&&old.statut===b.dataset.v?null:b.dataset.v;
+ rows=rows.filter(r=>!(r.cle===cle&&r.jour===jour));if(st)rows.push({cle,nom:old?old.nom:p.nom,jour,statut:st});
+ rBusy.add(cle);$("rerr").textContent="";renderResp();render();
+ const fail=t=>{rows=rows.filter(r=>!(r.cle===cle&&r.jour===jour));if(old)rows.push(old);$("rerr").textContent=t;render()};
+ try{const r=await api.adminReponse(admin,cle,jour,st);
+  if(!(r&&r.ok)){fail(AERR[r&&r.erreur]||"Erreur.");if(r&&r.erreur==="CODE"){closeD(rdlg);quitAdmin()}}}
+ catch(err){fail(err&&(err.code==="PGRST202"||err.code==="42883")?AERR.MAJ:RESEAU)}
+ rBusy.delete(cle);if(rdlg.open){renderResp();const nb=$("rlist").querySelector(`[data-rcle="${CSS.escape(cle)}"][data-v="${b.dataset.v}"]`);if(nb)nb.focus()}
+});
+rdlg.addEventListener("close",()=>{rDay=null;load()});
 
 // vacances
 let vRows=[];
