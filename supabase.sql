@@ -68,6 +68,8 @@ alter table public.seances  enable row level security;
 alter table public.vacances enable row level security;
 alter table public.profils  enable row level security;   -- aucune règle : accès uniquement par les fonctions
 alter table public.admin    enable row level security;   -- aucune règle : personne ne le lit depuis la page
+-- Absence récurrente : jour de la semaine (1 = lundi … 4 = jeudi) où le joueur ne vient jamais.
+alter table public.profils add column if not exists absent smallint check (absent between 0 and 6);
 
 -- ---------- Droits ----------
 drop policy if exists "lecture" on public.joueurs;
