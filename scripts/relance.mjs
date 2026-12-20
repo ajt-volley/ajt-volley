@@ -102,17 +102,32 @@ const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "s
 const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 const pl = (n, mot) => n + " " + mot + (n > 1 ? "s" : "");
 
+// Ton amical et léger, jamais culpabilisant ; plusieurs tournures pour ne pas lasser.
+const PHRASES = {
+  veille: ["Pas encore répondu ? Aucun souci, un petit clic suffit 😉",
+    "Petit coup de pouce pour s'organiser, un clic et c'est réglé 🙂",
+    "On prépare les ballons, dites-nous juste si vous venez 😄"],
+  midi: ["Ceux qui hésitent encore (on vous aime quand même 😉)",
+    "Un Oui ou un Non entre deux bouchées ? 🥪",
+    "Petit rappel du midi, sans pression 🙂"],
+  dernier: ["Dernière ligne droite ! Même un Non nous aide à faire les équipes 🙏",
+    "Plus qu'un clic pour qu'on sache combien de filets monter 😄",
+    "Dernier petit rappel, promis après on vous laisse tranquilles 😇"]
+};
+
 export function composer({ ton, jour, r, oui, non, sans }) {
   const d = parse(jour), date = `${JOURS[d.getUTCDay()]} ${d.getUTCDate()} ${MOIS[d.getUTCMonth()]}`;
-  const quand = ton === "veille" ? `Demain (${date})` : `Ce soir (${date})`;
-  const titre = ton === "dernier" ? `⏰ Dernier appel ! ${quand} ${hhs(r[0])}–${hhs(r[1])}`
-    : `🏐 ${CLUB} · ${quand} ${hhs(r[0])}–${hhs(r[1])}`;
+  const h = `${hhs(r[0])}–${hhs(r[1])}`;
+  const titre = ton === "veille" ? `🏐 Volley demain (${date}) ${h} !`
+    : ton === "midi" ? `☀️ Ce soir c'est volley ! (${date}) ${h}`
+    : `⏰ Volley ce soir ${h}, on y est presque !`;
+  const L = PHRASES[ton] || PHRASES.veille, phrase = L[d.getUTCDate() % L.length];
   const noms = sans.slice(0, MAX_NOMS).join(", ") + (sans.length > MAX_NOMS ? ` +${sans.length - MAX_NOMS}` : "");
   return [
     titre,
-    `✅ ${oui} oui · ❌ ${non} non · ⏳ ${pl(sans.length, "réponse")} manquante${sans.length > 1 ? "s" : ""}`,
-    `⏳ ${noms}`,
-    ton === "dernier" ? "Un clic, même pour dire non 🙏 👉 " + SITE : "Réponds en 2 secondes 👉 " + SITE
+    `✅ ${oui} oui · ❌ ${non} non · ⏳ ${sans.length} en attente`,
+    `${phrase} : ${noms}`,
+    "👉 " + SITE
   ].join("\n");
 }
 
