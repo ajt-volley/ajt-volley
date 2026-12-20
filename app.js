@@ -318,7 +318,7 @@ async function share(s){
 $("list").addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b||b.disabled)return;
  if(b.dataset.edit){openEdit(b.dataset.edit);return}
- if(b.dataset.resp){openResp(b.dataset.resp);return}
+ if(b.dataset.resp){openEdit(b.dataset.resp);return}
  if(b.dataset.open){const s=b.dataset.open;open.has(s)?open.delete(s):open.add(s);render();return}
  if(b.dataset.k)apply([b.dataset.k],b.dataset.v,true);
 });
@@ -329,7 +329,7 @@ document.addEventListener("click",e=>{
   const L=mois().filter(x=>x.on&&x.end>now&&!(by[x.s]||[]).some(r=>r.cle===c.cle)).map(x=>x.s);if(L.length)apply(L,b.dataset.allv,false)}
 });
 let moved=false;
-const go=(y,m)=>{moved=true;const d=new Date(y,m,1);view={y:d.getFullYear(),m:d.getMonth()};rows=[];mods={};ready=false;open.clear();render();load()};
+const go=(y,m)=>{moved=true;const d=new Date(y,m,1);view={y:d.getFullYear(),m:d.getMonth()};rows=[];mods={};ready=false;open.clear();render();return load()};
 $("prev").onclick=()=>go(view.y,view.m-1);
 $("next").onclick=()=>go(view.y,view.m+1);
 $("today").onclick=()=>{const p=moisProchain();go(p.y,p.m)};
@@ -353,51 +353,83 @@ $("aform").addEventListener("submit",async e=>{
 const HOURS=[];for(let h=8;h<=23.5;h+=0.5)HOURS.push(h);
 $("edeb").innerHTML=HOURS.slice(0,-1).map(h=>`<option value="${h}">${hhs(h)}</option>`).join("");
 $("efin").innerHTML=HOURS.slice(1).map(h=>`<option value="${h}">${hhs(h)}</option>`).join("");
-let eDay=null;
+let eDay=null,eAdd=false,eInit="",eBusy=false;
+// séances accessibles avec ‹ › (les jours de vacances non modifiés sont sautés)
+const eNav=()=>mois().filter(x=>x.s===eDay||!(x.kind==="vac"&&!x.mod));
+function eState(){const n=$("enote").value.trim();return JSON.stringify($("eon").checked?[1,+$("edeb").value,+$("efin").value,n]:[0,n])}
 function eSync(){
  const s=$("ejour").value||eDay;if(!s)return;
- const c=calendrier(s),on=$("eon").checked;
- $("ecal").textContent="Calendrier normal : "+(c.on?"séance "+hhs(c.r[0])+" – "+hhs(c.r[1]):c.why)+".";
- if(!c.r){$("ehab").checked=false}
- $("ehabbox").hidden=!on||!c.r;$("ehrs").hidden=!on||$("ehab").checked;
- if($("ehab").checked&&c.r){$("edeb").value=c.r[0];$("efin").value=c.r[1]}
+ const c=calendrier(s);
+ $("ecal").textContent="Calendrier normal : "+(c.on?"séance "+hhs(c.r[0])+" – "+hhs(c.r[1]):c.why.replace(/^./,m=>m.toLowerCase()))+".";
+ $("ehrs").hidden=!$("eon").checked;
+ $("esave").disabled=!eAdd&&eState()===eInit;
+}
+function eForm(show){$("eform").hidden=!show;$("etog").setAttribute("aria-expanded",String(show));$("etog").textContent=show?"Fermer":"Modifier"}
+function eShow(s){
+ eDay=eAdd?null:s;
+ const o=mods[s],c=calendrier(s),x=eAdd?null:mois().find(y=>y.s===s);
+ const on=o?!o.annulee:(eAdd||c.on),r=o&&!o.annulee&&o.debut!=null?[o.debut,o.fin]:(c.r||[17.5,19.5]);
+ $("eon").checked=on;$("eoff").checked=!on;$("edeb").value=r[0];$("efin").value=r[1];$("enote").value=o&&o.note||"";
+ $("ejourbox").hidden=!eAdd;$("ereset").hidden=eAdd||!o;
+ $("edt").textContent=eAdd?"Ajouter une séance":fmtCourt(s).replace(/^./,m=>m.toUpperCase());
+ $("eprev").hidden=$("enext").hidden=$("ebar").hidden=eAdd;
+ $("eerr").textContent="";$("rerr").textContent="";
+ const resp=!!(x&&x.on);
+ if(x){const p=[];
+  if(x.on){p.push(hhs(x.r[0])+" – "+hhs(x.r[1]));if(o&&o.note)p.push(o.note);if(o&&!c.on)p.push("ajoutée");else if(o&&o.debut!=null)p.push("horaire modifié")}
+  $("estate").textContent=(x.on?"✅ Séance ":"❌ ")+(x.on?p.join(" · "):x.why)}
+ $("etog").hidden=!resp;eForm(eAdd||!resp);
+ $("rbox").hidden=!resp;rDay=resp?s:null;rFilt="all";rKeep.clear();$("rsearch").value="";
+ eInit=eState();eSync();
+ if(resp)renderResp();
 }
 function openEdit(s){
- const add=!s;eDay=s;
- $("ejourbox").hidden=!add;
- if(add){const d=new Date();d.setDate(d.getDate()+1);s=iso(new Date(Math.max(d,new Date(view.y,view.m,1))));$("ejour").value=s}else $("ejour").value=s;
- const o=mods[s],c=calendrier(s);
- $("edt").textContent=add?"Ajouter une séance":"Séance du "+fmtCourt(s);
- const on=o?!o.annulee:(add?true:c.on);
- $("eon").checked=on;$("eoff").checked=!on;
- const custom=o&&!o.annulee&&o.debut!=null;
- $("ehab").checked=!custom&&!!c.r;
- if(custom){$("edeb").value=o.debut;$("efin").value=o.fin}else if(!c.r){$("edeb").value=17.5;$("efin").value=19.5}
- $("enote").value=o&&o.note||"";
- $("ereset").hidden=add||!o;$("eresp").hidden=add;$("eerr").textContent="";
- eSync();openD(edlg);
+ eAdd=!s;
+ if(eAdd){const d=new Date();d.setDate(d.getDate()+1);s=iso(new Date(Math.max(d,new Date(view.y,view.m,1))))}
+ $("ejour").value=s;rPlayers=null;eShow(s);openD(edlg);loadPlayers();
 }
-["eon","eoff","ehab"].forEach(i=>$(i).addEventListener("change",eSync));
-$("ejour").addEventListener("change",()=>{eDay=null;$("ehab").checked=true;eSync()});
-async function adminCall(fn,el){
- try{const r=await fn();if(r&&r.ok){closeD(edlg);await load();return true}
-  el.textContent=AERR[r&&r.erreur]||"Erreur.";if(r&&r.erreur==="CODE")quitAdmin()}
- catch(err){el.textContent=RESEAU}
- return false}
+async function loadPlayers(){
+ try{const J=await api.joueurs();rPlayers=J.map(p=>({cle:String(p.cle),nom:String(p.nom)}));renderResp()}
+ catch(e){rPlayers=[];$("rerr").textContent=RESEAU}
+}
+// ‹ › : séance précédente / suivante, en changeant de mois si besoin
+async function eStep(d){
+ if(eBusy||eAdd)return;
+ const L=eNav(),t=L[L.findIndex(x=>x.s===eDay)+d];
+ if(t){eShow(t.s);return}
+ eBusy=true;$("eprev").disabled=$("enext").disabled=true;
+ try{for(let k=0;k<4;k++){await go(view.y,view.m+d);if(!edlg.open)return;
+   const M=mois().filter(x=>!(x.kind==="vac"&&!x.mod));if(M.length){eShow(M[d>0?0:M.length-1].s);return}}}
+ finally{eBusy=false;$("eprev").disabled=$("enext").disabled=false}
+}
+$("eprev").onclick=()=>eStep(-1);$("enext").onclick=()=>eStep(1);
+$("etog").onclick=()=>{eForm($("eform").hidden);if(!$("eform").hidden)$("eon").focus()};
+edlg.addEventListener("keydown",e=>{if(e.target.matches("input,select,textarea"))return;if(e.key==="ArrowLeft"){e.preventDefault();eStep(-1)}if(e.key==="ArrowRight"){e.preventDefault();eStep(1)}});
+["eon","eoff","edeb","efin"].forEach(i=>$(i).addEventListener("change",eSync));
+$("enote").addEventListener("input",eSync);
+$("ejour").addEventListener("change",()=>{const s=$("ejour").value;if(/^\d{4}-\d{2}-\d{2}$/.test(s)){const c=calendrier(s);if(c.r){$("edeb").value=c.r[0];$("efin").value=c.r[1]}}eSync()});
+async function eSave(fn,s,ok){
+ try{const r=await fn();
+  if(r&&r.ok){const d=parse(s);
+   if(d.getFullYear()!==view.y||d.getMonth()!==view.m)await go(d.getFullYear(),d.getMonth());else await load();
+   toast(ok);if(edlg.open){eAdd=false;eShow(s)}return}
+  $("eerr").textContent=AERR[r&&r.erreur]||"Erreur.";if(r&&r.erreur==="CODE"){closeD(edlg);quitAdmin()}}
+ catch(err){$("eerr").textContent=RESEAU}
+}
 $("addbtn").onclick=()=>openEdit(null);
 $("eform").addEventListener("submit",e=>{
  e.preventDefault();
  const s=$("ejour").value||eDay;if(!/^\d{4}-\d{2}-\d{2}$/.test(s||"")){$("eerr").textContent="Choisis une date.";return}
  const c=calendrier(s),on=$("eon").checked,note=$("enote").value.trim().slice(0,60);
  let deb=null,fin=null;
- if(on&&(!$("ehab").checked||!c.r)){deb=+$("edeb").value;fin=+$("efin").value;if(!(fin>deb)){$("eerr").textContent="L'heure de fin doit être après l'heure de début.";return}}
- if(on&&c.r&&deb===c.r[0]&&fin===c.r[1]){deb=null;fin=null}
- if(on===c.on&&deb==null&&!note){adminCall(()=>api.adminReset(admin,s),$("eerr"));return}
- if(!on&&!c.on&&!note){adminCall(()=>api.adminReset(admin,s),$("eerr"));return}
- adminCall(()=>api.adminSet(admin,s,!on,deb,fin,note||null),$("eerr"));
+ if(on){deb=+$("edeb").value;fin=+$("efin").value;if(!(fin>deb)){$("eerr").textContent="L'heure de fin doit être après l'heure de début.";return}
+  if(c.r&&deb===c.r[0]&&fin===c.r[1]){deb=null;fin=null}}
+ const okt=on?"Séance enregistrée":"Séance annulée";
+ if(on===c.on&&deb==null&&!note){eSave(()=>api.adminReset(admin,s),s,okt);return}
+ if(!on&&!c.on&&!note){eSave(()=>api.adminReset(admin,s),s,okt);return}
+ eSave(()=>api.adminSet(admin,s,!on,deb,fin,note||null),s,okt);
 });
-$("eresp").onclick=()=>{const s=$("ejour").value||eDay;if(s){closeD(edlg);openResp(s)}};
-$("ereset").onclick=()=>{const s=$("ejour").value||eDay;if(s)adminCall(()=>api.adminReset(admin,s),$("eerr"))};
+$("ereset").onclick=()=>{const s=eDay;if(s)eSave(()=>api.adminReset(admin,s),s,"Calendrier normal rétabli")};
 
 // joueurs
 let pList=[],pSure=null;
@@ -422,41 +454,38 @@ $("plist").addEventListener("click",async e=>{
  catch(err){$("perr").textContent=RESEAU}
 });
 
-// réponses d'une séance (modification par l'administrateur)
-const rdlg=$("rdlg");let rDay=null,rPlayers=[],rBusy=new Set();
+// réponses des joueurs (dans la fenêtre de la séance)
+let rDay=null,rPlayers=null,rBusy=new Set(),rFilt="all",rKeep=new Set();
 function rStatut(cle){const r=rows.find(x=>x.cle===cle&&x.jour===rDay);return r?r.statut:""}
+function rAll(){
+ const L=(rPlayers||[]).slice(),known=new Set(L.map(p=>p.cle));
+ rows.filter(r=>r.jour===rDay&&!known.has(r.cle)).forEach(r=>{known.add(r.cle);L.push({cle:r.cle,nom:r.nom,ancien:true})});
+ return L.sort((a,b)=>a.nom.localeCompare(b.nom,"fr"))}
 function renderResp(){
  if(!rDay)return;
- const q=cleOf($("rsearch").value),L=rPlayers.filter(p=>!q||p.cle.indexOf(q)>=0);
- const st=rPlayers.map(p=>rStatut(p.cle)),y=st.filter(v=>v==="y").length,n=st.filter(v=>v==="n").length;
- $("rsum").innerHTML=`<b class="ok">${y} oui</b> · <b class="err">${n} non</b> · ${rPlayers.length-y-n} sans réponse`;
+ if(!rPlayers){$("rsum").innerHTML="";$("rlist").innerHTML='<p class="hint">Chargement…</p>';return}
+ const P=rAll(),q=cleOf($("rsearch").value),st=p=>rStatut(p.cle)||"z",cnt={all:P.length,y:0,n:0,z:0};
+ P.forEach(p=>cnt[st(p)]++);
+ $("rsum").innerHTML=[["all","Tous"],["y","Oui"],["n","Non"],["z","Sans réponse"]].map(([k,t])=>`<button type="button" class="f-${k}" data-f="${k}" aria-pressed="${rFilt===k}">${t} <b>${cnt[k]}</b></button>`).join("");
+ const L=P.filter(p=>(!q||p.cle.indexOf(q)>=0)&&(rFilt==="all"||st(p)===rFilt||rKeep.has(p.cle)));
  $("rlist").innerHTML=L.length?L.map(p=>{const v=rStatut(p.cle),b=rBusy.has(p.cle)?" disabled":"";
   return `<div class="rrow${v?" s-"+v:""}${b?" busy":""}"><span>${esc(p.nom)}${p.ancien?' <small class="hint">(nom libéré)</small>':""}</span><div class="seg" role="group" aria-label="Réponse de ${esc(p.nom)}"><button class="y" data-rcle="${esc(p.cle)}" data-v="y" aria-pressed="${v==="y"}"${b}>Oui</button><button class="n" data-rcle="${esc(p.cle)}" data-v="n" aria-pressed="${v==="n"}"${b}>Non</button></div></div>`}).join(""):'<p class="hint">Aucun joueur.</p>';
 }
-async function openResp(s){
- if(!admin)return;
- rDay=s;rBusy.clear();$("rdt").textContent="Réponses du "+fmtCourt(s);$("rsearch").value="";$("rerr").textContent="";$("rsum").textContent="";
- $("rlist").innerHTML='<p class="hint">Chargement…</p>';openD(rdlg);
- try{
-  const J=(await api.joueurs()).map(p=>({cle:String(p.cle),nom:String(p.nom)})),known=new Set(J.map(p=>p.cle));
-  rows.filter(r=>r.jour===s&&!known.has(r.cle)).forEach(r=>{known.add(r.cle);J.push({cle:r.cle,nom:r.nom,ancien:true})});
-  rPlayers=J.sort((a,b)=>a.nom.localeCompare(b.nom,"fr"));renderResp();
- }catch(e){$("rerr").textContent=RESEAU}
-}
 $("rsearch").addEventListener("input",renderResp);
+$("rsum").addEventListener("click",e=>{const b=e.target.closest("[data-f]");if(!b)return;rFilt=b.dataset.f;rKeep.clear();renderResp()});
 $("rlist").addEventListener("click",async e=>{
  const b=e.target.closest("[data-rcle]");if(!b||b.disabled||!rDay)return;
- const cle=b.dataset.rcle,jour=rDay,p=rPlayers.find(x=>x.cle===cle);if(!p)return;
+ const cle=b.dataset.rcle,jour=rDay,p=rAll().find(x=>x.cle===cle);if(!p)return;
  const old=rows.find(r=>r.cle===cle&&r.jour===jour),st=old&&old.statut===b.dataset.v?null:b.dataset.v;
  rows=rows.filter(r=>!(r.cle===cle&&r.jour===jour));if(st)rows.push({cle,nom:old?old.nom:p.nom,jour,statut:st});
- rBusy.add(cle);$("rerr").textContent="";renderResp();render();
+ rKeep.add(cle);rBusy.add(cle);$("rerr").textContent="";renderResp();render();
  const fail=t=>{rows=rows.filter(r=>!(r.cle===cle&&r.jour===jour));if(old)rows.push(old);$("rerr").textContent=t;render()};
  try{const r=await api.adminReponse(admin,cle,jour,st);
-  if(!(r&&r.ok)){fail(AERR[r&&r.erreur]||"Erreur.");if(r&&r.erreur==="CODE"){closeD(rdlg);quitAdmin()}}}
+  if(!(r&&r.ok)){fail(AERR[r&&r.erreur]||"Erreur.");if(r&&r.erreur==="CODE"){closeD(edlg);quitAdmin()}}}
  catch(err){fail(err&&(err.code==="PGRST202"||err.code==="42883")?AERR.MAJ:RESEAU)}
- rBusy.delete(cle);if(rdlg.open){renderResp();const nb=$("rlist").querySelector(`[data-rcle="${CSS.escape(cle)}"][data-v="${b.dataset.v}"]`);if(nb)nb.focus()}
+ rBusy.delete(cle);if(edlg.open&&rDay===jour){renderResp();const nb=$("rlist").querySelector(`[data-rcle="${CSS.escape(cle)}"][data-v="${b.dataset.v}"]`);if(nb)nb.focus()}
 });
-rdlg.addEventListener("close",()=>{rDay=null;load()});
+edlg.addEventListener("close",()=>{rDay=null;eDay=null;load()});
 
 // vacances
 let vRows=[];
