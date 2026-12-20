@@ -17,7 +17,8 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="icon" href="ballon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -32,7 +33,7 @@
 <header>
  <div class="wrap">
   <div class="top">
-   <h1><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5" fill="#ffc21a"/><path d="M12 1.5c-1.6 3.4-1.6 7 0 10.5m0 0c3.8.3 7-1 9.6-3.6M12 12c-2.1 3.1-5.2 4.9-9 5.3M7.3 2.6c2.9 1.6 4.7 4.8 4.7 9.4m0 0c-4 1.7-6.9 1.4-9.9-.6M12 12c3.4 1.9 5.3 5.1 5.4 8.9" fill="none" stroke="#062a66" stroke-width="1.5" stroke-linecap="round"/></svg><span id="club">Volley AJT</span><small>Le Taillan</small></h1>
+   <h1><img src="ballon.svg" alt="" width="24" height="24"><span id="club">Volley AJT</span><small>Le Taillan</small></h1>
    <button id="go" class="go" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8z"/></svg><span class="t">Y aller</span></button>
    <button id="me" class="pill none" aria-haspopup="dialog">Mon prénom</button>
   </div>
@@ -110,6 +111,7 @@
   <label>Motif ou précision (facultatif)<input id="enote" maxlength="60" placeholder="ex. gymnase indisponible, match amical"></label>
   <button class="btn" type="submit">Enregistrer</button>
   <button class="btn ghost" type="button" id="ereset">Revenir au calendrier normal</button>
+  <button class="btn ghost" type="button" id="eresp">Modifier les réponses des joueurs</button>
  </form>
  <p class="err" id="eerr" role="alert"></p>
 </div></dialog>
@@ -120,6 +122,15 @@
  <label class="chk"><input type="checkbox" id="prep"> Supprimer aussi ses réponses</label>
  <div class="plist" id="plist"></div>
  <p class="err" id="perr" role="alert"></p>
+</div></dialog>
+
+<dialog id="rdlg" aria-labelledby="rdt"><div class="dl">
+ <h3><span id="rdt">Réponses</span><button class="x" data-close aria-label="Fermer">×</button></h3>
+ <p class="hint" id="rsum"></p>
+ <label>Rechercher un joueur<input id="rsearch" autocomplete="off" placeholder="Nom"></label>
+ <p class="hint">Touche Oui ou Non pour changer la réponse d'un joueur. Touche à nouveau le même bouton pour l'effacer. Chaque changement est enregistré tout de suite.</p>
+ <div class="plist" id="rlist"></div>
+ <p class="err" id="rerr" role="alert"></p>
 </div></dialog>
 
 <dialog id="vdlg" aria-labelledby="vdt"><div class="dl">
@@ -134,7 +145,7 @@
 
 <dialog id="xdlg" aria-labelledby="xdt"><div class="dl">
  <h3><span id="xdt">Administration</span><button class="x" data-close aria-label="Fermer">×</button></h3>
- <p class="hint">Touche ✎ sur une ligne pour annuler, rétablir ou changer les horaires d'une séance.</p>
+ <p class="hint">Touche ✎ sur une ligne pour annuler, rétablir ou changer les horaires d'une séance. Pour modifier la réponse d'un joueur : touche le nombre de présents d'une séance, puis « Modifier les réponses ».</p>
  <button class="btn ghost" type="button" id="admjou">Joueurs inscrits</button>
  <button class="btn ghost" type="button" id="admvac">Vacances scolaires</button>
  <button class="btn red" type="button" id="admquit">Quitter le mode administrateur</button>

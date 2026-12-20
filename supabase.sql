@@ -166,6 +166,27 @@ begin
   return json_build_object('ok', true);
 end $$;
 
+-- Modifie (ou efface si p_statut est vide) la réponse d'un joueur pour une séance, même passée.
+create or replace function public.admin_reponse(p_code text, p_cle text, p_jour text, p_statut text) returns json
+language plpgsql security definer set search_path = public, extensions as $$
+declare v text := admin_check(p_code); n text;
+begin
+  if v <> 'OK' then return json_build_object('erreur', v); end if;
+  if nullif(p_statut, '') is null then
+    delete from reponses where cle = p_cle and jour = p_jour;
+    return json_build_object('ok', true);
+  end if;
+  if p_statut not in ('y', 'n') then return json_build_object('erreur', 'INVALIDE'); end if;
+  select nom into n from joueurs where cle = p_cle;
+  if n is null then select nom into n from reponses where cle = p_cle order by maj desc limit 1; end if;
+  if n is null then return json_build_object('erreur', 'INCONNU'); end if;
+  insert into reponses(cle, nom, jour, statut, maj) values (p_cle, n, p_jour, p_statut, now())
+  on conflict (cle, jour) do update set statut = excluded.statut, maj = now();
+  return json_build_object('ok', true);
+exception when check_violation then
+  return json_build_object('erreur', 'INVALIDE');
+end $$;
+
 -- Définit ou change le code administrateur : à lancer uniquement depuis le SQL Editor
 create or replace function public.definir_code_admin(p_code text) returns text
 language plpgsql security definer set search_path = public, extensions as $$
@@ -179,10 +200,12 @@ end $$;
 revoke all on function public.admin_check(text), public.admin_connexion(text),
   public.admin_seance(text, text, boolean, numeric, numeric, text), public.admin_retablir(text, text),
   public.admin_vacances(text, jsonb), public.admin_supprimer_joueur(text, text, boolean),
+  public.admin_reponse(text, text, text, text),
   public.definir_code_admin(text) from public, anon, authenticated;
 grant execute on function public.admin_connexion(text),
   public.admin_seance(text, text, boolean, numeric, numeric, text), public.admin_retablir(text, text),
-  public.admin_vacances(text, jsonb), public.admin_supprimer_joueur(text, text, boolean)
+  public.admin_vacances(text, jsonb), public.admin_supprimer_joueur(text, text, boolean),
+  public.admin_reponse(text, text, text, text)
   to anon, authenticated;
 
 -- ---------- Mises à jour en direct sur les écrans ouverts ----------
