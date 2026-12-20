@@ -43,17 +43,17 @@ h1 img{width:24px;height:24px;flex:none;align-self:center;filter:drop-shadow(0 1
 #msg:empty{display:none}
 /* ---- liste des séances ---- */
 .list{list-style:none;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
-.row{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:0 6px;border-top:1px solid var(--line);padding:2px 5px 2px 0;border-left:4px solid transparent}
+.row{display:grid;grid-template-columns:52px minmax(0,1fr) auto;align-items:center;gap:0 6px;border-top:1px solid var(--line);padding:2px 5px 2px 0;border-left:4px solid transparent}
 .row:first-child{border-top:0}
 .row.s-y{border-left-color:var(--yes)}.row.s-n{border-left-color:var(--no)}
-.row.next{background:var(--nextbg);box-shadow:inset 0 0 0 2px var(--acc)}
-.row.next .dt{background:var(--acc);color:var(--accink);border-radius:10px;padding:6px 0;margin:6px 0 6px 4px}
+.row.next{background:var(--nextbg)}
+.row.next .dt{background:var(--acc);color:var(--accink);box-shadow:0 2px 6px #ffc21a55}
 .row.next .dt span{color:var(--accink);font-weight:700}
 .row.past{opacity:.55}
 .row.pastsum{display:block;padding:0;border-left:0}
 #pastbtn{width:100%;min-height:40px;border:0;background:var(--soft);color:var(--mute);font-weight:600;font-size:13px;text-align:left;padding:0 14px}
-.dt{text-align:center;line-height:1}
-.dt span{display:block;font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.3px}
+.dt{justify-self:center;width:44px;box-sizing:border-box;padding:5px 0;border-radius:10px;text-align:center;line-height:1}
+.dt span{display:block;font-size:10.5px;color:var(--mute);text-transform:uppercase;letter-spacing:.3px;margin-bottom:2px}
 .dt b{font-size:20px;font-weight:800}
 .mid{display:block;text-align:left;border:0;background:none;padding:2px 0;min-height:42px;width:100%}
 .l1{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -181,9 +181,9 @@ dialog::backdrop{background:#050a16b3}
 @media(max-width:420px){h1 small{display:none}}
 @media(prefers-color-scheme:dark){.st input:checked+span,.seg .y[aria-pressed=true],.seg .n[aria-pressed=true],.mini.wa{color:#0a1120}}
 @media(max-width:360px){.go .t{display:none}.go{padding:0 9px}.mbar h2{font-size:17px}.tb{padding:0 7px;font-size:12px}.nb{min-width:40px}
-.seg button{min-width:44px}.row{grid-template-columns:40px minmax(0,1fr) auto}.dt b{font-size:18px}h1{font-size:16px}}
+.seg button{min-width:44px}.row{grid-template-columns:46px minmax(0,1fr) auto}.dt{width:40px}.dt b{font-size:18px}h1{font-size:16px}}
 @media(min-width:700px){body{font-size:16px}.wrap{padding:0 16px}.row{grid-template-columns:64px minmax(0,1fr) auto;padding:3px 10px 3px 0}
- .dt{display:flex;align-items:baseline;justify-content:center;gap:4px}.dt span{font-size:12px}
+ .dt{width:48px}.dt span{font-size:11.5px}
  .mid{min-height:46px}.l1{font-size:15px}.l2{font-size:13.5px;white-space:normal}.seg button{min-width:64px;min-height:40px;font-size:15px}
  .mbar h2{font-size:24px}h1{font-size:20px}.list{border-radius:16px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
