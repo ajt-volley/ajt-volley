@@ -115,7 +115,7 @@ Dernier petit rappel, promis après on vous laisse tranquilles 😇 : Marie, Pau
 👉 https://ajt-volley.github.io/ajt-volley/
 ```
 
-- Heures (Paris, hiver comme été) : **la veille 18h30**, **le jour J 12h15** et **16h15** (dernier appel). GitHub peut décaler de 5 à 30 min.
+- Heures (Paris, hiver comme été) : **le soir de la séance précédente 20h30** (pour la suivante), **la veille 18h30**, **le jour J 12h15** et **16h15** (dernier appel). GitHub peut décaler de 5 à 30 min.
 - Rien n'est envoyé s'il n'y a pas de séance (vacances, férié, pont, annulation admin) ou si tout le monde a répondu. Une séance ajoutée par l'admin est relancée aussi.
 - Ne sont cités que les joueurs ayant répondu au moins une fois en 60 jours (ou inscrits depuis moins de 60 jours).
 - Ton amical et léger (3 tournures par rappel, qui changent d'une séance à l'autre) ; textes modifiables dans `PHRASES` de `scripts/relance.mjs`.

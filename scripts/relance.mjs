@@ -65,6 +65,7 @@ function paris(date) {
 // Créneaux de relance (heure de Paris). Le workflow tourne aux deux heures UTC possibles
 // (hiver / été) ; seule celle qui tombe à la bonne heure de Paris envoie.
 const CRENEAUX_RELANCE = {
+  "20:30": { decalage: null, ton: "apres" }, // le soir d'une séance, pour la suivante (motivation au top)
   "18:30": { decalage: 1, ton: "veille" },   // la veille au soir
   "12:15": { decalage: 0, ton: "midi" },     // le jour J à la pause déjeuner
   "16:15": { decalage: 0, ton: "dernier" }   // dernier appel, ~1 h avant
@@ -104,6 +105,9 @@ const pl = (n, mot) => n + " " + mot + (n > 1 ? "s" : "");
 
 // Ton amical et léger, jamais culpabilisant ; plusieurs tournures pour ne pas lasser.
 const PHRASES = {
+  apres: ["Merci pour ce soir ! Pour la prochaine, un clic quand vous avez 2 secondes 🙂",
+    "Belle séance ! On remet ça ? Dites-nous juste si vous serez là 😄",
+    "Encore merci à tous ! Prochaine séance déjà ouverte aux réponses 😉"],
   veille: ["Pas encore répondu ? Aucun souci, un petit clic suffit 😉",
     "Petit coup de pouce pour s'organiser, un clic et c'est réglé 🙂",
     "On prépare les ballons, dites-nous juste si vous venez 😄"],
@@ -118,7 +122,8 @@ const PHRASES = {
 export function composer({ ton, jour, r, oui, non, sans }) {
   const d = parse(jour), date = `${JOURS[d.getUTCDay()]} ${d.getUTCDate()} ${MOIS[d.getUTCMonth()]}`;
   const h = `${hhs(r[0])}–${hhs(r[1])}`;
-  const titre = ton === "veille" ? `🏐 Volley demain (${date}) ${h} !`
+  const titre = ton === "apres" ? `🏐 Prochaine séance : ${date} ${h}`
+    : ton === "veille" ? `🏐 Volley demain (${date}) ${h} !`
     : ton === "midi" ? `☀️ Ce soir c'est volley ! (${date}) ${h}`
     : `⏰ Volley ce soir ${h}, on y est presque !`;
   const L = PHRASES[ton] || PHRASES.veille, phrase = L[d.getUTCDate() % L.length];
@@ -156,11 +161,18 @@ async function main() {
   const c = choisirCreneau();
   if (!c) { console.log("Pas un créneau de relance à l'heure de Paris (doublon hiver/été) : rien à faire."); return; }
   if (!CFG.supabaseUrl || !CFG.supabaseKey) throw new Error("config.js : supabaseUrl / supabaseKey vides.");
-  const jour = addD(c.jourParis, c.decalage);
-
-  const [mods, vac] = await Promise.all([lire("seances", `jour=eq.${jour}&select=*`), lire("vacances", "select=nom,debut,fin")]);
+  const fin = addD(c.jourParis, 8);
+  const [modsL, vac] = await Promise.all([lire("seances", `jour=gte.${c.jourParis}&jour=lte.${fin}&select=*`), lire("vacances", "select=nom,debut,fin")]);
   if (Array.isArray(vac) && vac.length) VACANCES = vac;
-  const r = seance(jour, mods[0]);
+  const mods = Object.fromEntries(modsL.map(m => [m.jour, m]));
+  let jour = c.decalage == null ? null : addD(c.jourParis, c.decalage);
+  if (c.ton === "apres") {
+    // seulement le soir d'une séance, pour la prochaine (si elle n'est pas dès demain : la veille s'en charge)
+    if (!c.test && !seance(c.jourParis, mods[c.jourParis])) { resume(["Pas de séance ce soir : pas de relance d'après-séance."]); return; }
+    for (let i = 2; i <= 8 && !jour; i++) { const j = addD(c.jourParis, i); if (seance(j, mods[j])) jour = j; }
+    if (!jour) { resume(["Pas de prochaine séance dans la semaine : aucune relance."]); return; }
+  }
+  const r = seance(jour, mods[jour]);
   if (!r) { resume([`Pas de séance le ${jour} : aucune relance.`]); return; }
   if (c.decalage === 0 && !c.test && r[0] - c.maintenant < 0.5) { resume([`Séance du ${jour} trop proche : pas de relance.`]); return; }
 
