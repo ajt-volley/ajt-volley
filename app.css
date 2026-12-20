@@ -143,10 +143,17 @@ dialog::backdrop{background:#050a16b3}
 .pris{display:grid;gap:8px;background:var(--nobg);border-radius:12px;padding:12px}
 .pris p{margin:0}
 .plist,.vlist{display:grid;gap:6px;max-height:50vh;overflow:auto}
-.prow{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:4px 4px 4px 12px}
-.prow span{flex:1;font-weight:600}
-.prow button{min-height:40px;border:1px solid var(--line);border-radius:8px;background:none;color:var(--no);font-weight:600;padding:0 10px}
-.prow button.sure{background:var(--no);color:#fff;border-color:var(--no)}
+.prow{border:1px solid var(--line);border-radius:10px;padding:4px 4px 4px 12px}
+.prow.on{border-color:var(--ink)}
+.prow .ph{display:flex;align-items:center;gap:6px}
+.prow .ph span{flex:1;font-weight:600;overflow-wrap:anywhere}
+.prow .ph button{min-height:40px;min-width:40px;border:1px solid var(--line);border-radius:8px;background:none;color:var(--ink);font-weight:600;padding:0 10px}
+.prow .ph .pdel{color:var(--no)}
+.prow .ph button[aria-expanded="true"]{border-color:var(--ink)}
+.pact{display:grid;gap:8px;padding:8px 8px 6px 0}
+.pact p,.pact ul{margin:0}.pact ul{padding-left:18px}
+.pab{display:grid;grid-template-columns:1fr auto;gap:6px}
+.pab .btn{min-height:44px}.pab .btn.ghost{width:auto}
 .rrow{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:4px 4px 4px 12px;border-left:4px solid var(--line)}
 .rrow.s-y{border-left-color:var(--yes)}.rrow.s-n{border-left-color:var(--no)}
 .rrow>span{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -205,7 +212,10 @@ dialog::backdrop{background:#050a16b3}
 .profh small{color:var(--mute);font-weight:500}
 .profh .info{flex:none;width:26px;height:26px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--mute);font-weight:700;font-style:italic;font-family:Georgia,serif;cursor:pointer}
 .profh .info[aria-expanded="true"]{color:var(--ink);border-color:var(--ink)}
-#pform{display:grid;gap:6px}
+#pform,.rnf{display:grid;gap:6px}
+.rnf[hidden]{display:none}
+.profh .ren{flex:none;width:30px;height:30px;margin-left:4px;border:0;border-radius:8px;background:transparent;color:var(--mute);font-size:15px;cursor:pointer;vertical-align:middle}
+.profh .ren[aria-expanded="true"]{color:var(--ink);background:var(--line)}
 .pdm{display:grid;grid-template-columns:1fr 2fr;gap:6px}
 .pml{display:grid;grid-template-columns:1fr auto;gap:6px}
 .pml .btn{width:auto;min-height:44px;padding:0 14px}

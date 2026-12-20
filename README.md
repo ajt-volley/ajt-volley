@@ -76,7 +76,7 @@ Postez le lien dans le groupe WhatsApp « Volley-ball Taillan ». Sur téléphon
   en haut l'état (« ✅ Séance 17h30 – 19h30 ») ; **Oui / Non en face de chaque joueur** (toucher à nouveau efface la réponse, enregistré tout de suite,
   filtres Tous / Oui / Non / Sans réponse, recherche) ; « Modifier » déplie l'annulation, l'horaire et le motif. Les flèches ‹ › passent à la séance
   précédente ou suivante (même le mois d'après) sans fermer la fenêtre. « + Ajouter une séance exceptionnelle » sous la liste. Fonctionne aussi pour une séance passée.
-  Menu « Administration » : **Joueurs inscrits** (libérer un nom) et **Vacances scolaires** (« Récupérer les dates officielles » → vérifier → « Enregistrer »).
+  Menu « Administration » : **Joueurs inscrits** (✎ renommer, « Retirer » un nom) et **Vacances scolaires** (« Récupérer les dates officielles » → vérifier → « Enregistrer »).
   Après 5 codes faux, l'accès est bloqué 15 minutes.
 
 ## Mise à jour de la base (après une nouvelle version)
@@ -111,7 +111,8 @@ Chaque joueur peut, s'il le souhaite : bouton de son prénom (en haut à droite)
 - L'anniversaire (jour et mois, sans l'année) s'affiche 🎂 sur la séance la plus proche, dans le bouton Partager et dans les rappels WhatsApp.
 - « Jamais le lundi » (ou jeudi) : le joueur est compté absent ces jours-là sans avoir à répondre, n'apparaît pas dans les « sans réponse » et n'est pas relancé. Il peut quand même répondre Oui une fois s'il vient exceptionnellement.
 - Les e-mails ne sont lisibles que par l'administrateur : **Administration → Joueurs → 🎂 Anniversaires et e-mails** (bouton « Copier les e-mails »).
-- « Libérer » un joueur efface aussi son anniversaire et son e-mail.
+- « Retirer » un joueur (confirmation détaillée) libère son prénom et efface son anniversaire, son e-mail et ses rappels ; ses réponses restent, sauf case « Supprimer aussi ses réponses » cochée.
+- ✎ Renommer (admin dans Joueurs inscrits, ou le joueur via ✎ à côté de son prénom dans « Infos ») : ex. « Carlos » → « Carlos L. » ; réponses, anniversaire, e-mail et rappels gardés, nom déjà pris refusé. Les téléphones restés sur l'ancien nom passent seuls au nouveau.
 - Case **M'envoyer un rappel par e-mail si je n'ai pas répondu** : visible (en petit) dès qu'un e-mail est saisi, **cochée par défaut** pour un nouvel e-mail : rappel de service aux membres de l'association (intérêt légitime), décochable à tout moment et lien d'arrêt dans chaque e-mail ; un refus déjà enregistré est respecté. Voir « Rappels e-mail » ci-dessous.
 
 ## Rappels e-mail personnels (Gmail, gratuit)
@@ -182,7 +183,7 @@ Sans le secret, le workflow tourne quand même et affiche le message dans le ré
 | Page apppasswords « paramètre non disponible » | Validation en deux étapes inactive (ou compte pro géré) | Étape 1 ; sinon utiliser un Gmail personnel |
 | `lecture des e-mails impossible : …` | `SUPABASE_DB_URL` faux | Même correction que l'Action « Mise à jour Supabase » |
 | `550 5.4.5 Daily user sending limit exceeded` | Plus de 500 e-mails/jour | Attendre 24 h |
-| Page « Ce lien de réponse n'est plus valable » | Joueur libéré, ou e-mail d'essai (jeton factice) | Normal ; répondre sur la page |
+| Page « Ce lien de réponse n'est plus valable » | Joueur retiré, ou e-mail d'essai (jeton factice) | Normal ; répondre sur la page |
 | E-mail reçu dans Spam / Promotions | Premier envoi d'une nouvelle adresse | « Non spam » + ajouter l'adresse aux contacts |
 | Joueur : « Lien de désinscription inconnu » | Lien déjà utilisé, ou profil effacé | Rien à faire : il ne reçoit plus d'e-mail |
 | Le bouton ouvre WhatsApp sans le groupe | Normal : WhatsApp ne permet pas de cibler un groupe par lien | Choisir le groupe dans la liste |

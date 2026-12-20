@@ -76,6 +76,13 @@ alter table public.profils add column if not exists rappel    boolean not null d
 alter table public.profils add column if not exists rappel_le timestamptz;
 alter table public.profils add column if not exists jeton     uuid not null default gen_random_uuid();
 create unique index if not exists profils_jeton on public.profils(jeton);
+-- Renommages (ancienne clé → nouvelle) : un téléphone resté sur l'ancien prénom retrouve le nouveau.
+create table if not exists public.renoms (
+  ancien   text primary key,
+  nouveau  text not null,
+  le       timestamptz not null default now()
+);
+alter table public.renoms enable row level security;   -- aucune règle : accès uniquement par les fonctions
 
 -- ---------- Droits ----------
 drop policy if exists "lecture" on public.joueurs;
@@ -100,7 +107,7 @@ create policy "lecture" on public.seances for select to anon, authenticated usin
 drop policy if exists "lecture" on public.vacances;
 create policy "lecture" on public.vacances for select to anon, authenticated using (true);
 
-revoke all on public.joueurs, public.reponses, public.seances, public.vacances, public.admin, public.profils from anon, authenticated;
+revoke all on public.joueurs, public.reponses, public.seances, public.vacances, public.admin, public.profils, public.renoms from anon, authenticated;
 grant select, insert on public.joueurs to anon, authenticated;
 grant select, insert, update, delete on public.reponses to anon, authenticated;
 grant select on public.seances, public.vacances to anon, authenticated;   -- écriture via les fonctions admin
@@ -182,9 +189,56 @@ begin
   if v <> 'OK' then return json_build_object('erreur', v); end if;
   delete from joueurs where cle = p_cle;
   delete from profils where cle = p_cle;
+  delete from renoms where nouveau = p_cle or ancien = p_cle;
   if coalesce(p_reponses, false) then delete from reponses where cle = p_cle; end if;
   return json_build_object('ok', true);
 end $$;
+
+-- ---------- Renommer un joueur (« Carlos » → « Carlos L. ») ----------
+-- Garde réponses, profil (anniversaire, e-mail, rappels, jeton des e-mails) ; refuse un nom déjà pris.
+-- Interne (non exposée) : appelée par renommer_joueur (le joueur) et admin_renommer_joueur.
+create or replace function public.renommer(p_cle text, p_nom text) returns json
+language plpgsql security definer set search_path = public as $$
+declare n text := regexp_replace(btrim(coalesce(p_nom, '')), '\s+', ' ', 'g'); c text := lower(n);
+begin
+  if char_length(n) not between 1 and 40 then return json_build_object('erreur', 'INVALIDE'); end if;
+  if not exists (select 1 from joueurs where cle = p_cle) then return json_build_object('erreur', 'INCONNU'); end if;
+  if c = p_cle then
+    update joueurs set nom = n where cle = p_cle;
+    update reponses set nom = n where cle = p_cle;
+    return json_build_object('ok', true, 'cle', c, 'nom', n);
+  end if;
+  if exists (select 1 from joueurs where cle = c) then return json_build_object('erreur', 'PRIS'); end if;
+  insert into joueurs(cle, nom, cree) select c, n, cree from joueurs where cle = p_cle;
+  -- anciennes réponses d'un joueur retiré qui portait ce nom : celles du joueur renommé l'emportent
+  delete from reponses where cle = c and jour in (select jour from reponses where cle = p_cle);
+  update reponses set cle = c, nom = n where cle = p_cle;
+  delete from profils where cle = c;
+  update profils set cle = c where cle = p_cle;
+  delete from joueurs where cle = p_cle;
+  delete from renoms where ancien = c;
+  update renoms set nouveau = c where nouveau = p_cle;
+  insert into renoms(ancien, nouveau) values (p_cle, c) on conflict (ancien) do update set nouveau = c, le = now();
+  return json_build_object('ok', true, 'cle', c, 'nom', n);
+exception when unique_violation then
+  return json_build_object('erreur', 'PRIS');
+end $$;
+
+create or replace function public.renommer_joueur(p_cle text, p_nom text) returns json
+language sql security definer set search_path = public as $$ select renommer(p_cle, p_nom) $$;
+
+create or replace function public.admin_renommer_joueur(p_code text, p_cle text, p_nom text) returns json
+language plpgsql security definer set search_path = public, extensions as $$
+declare v text := admin_check(p_code);
+begin
+  if v <> 'OK' then return json_build_object('erreur', v); end if;
+  return renommer(p_cle, p_nom);
+end $$;
+
+-- Nouveau prénom d'un joueur renommé (null si inconnu) : met à jour les téléphones restés sur l'ancien.
+create or replace function public.nouveau_nom(p_cle text) returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object('cle', j.cle, 'nom', j.nom) from renoms r join joueurs j on j.cle = r.nouveau where r.ancien = p_cle $$;
 
 -- Modifie (ou efface si p_statut est vide) la réponse d'un joueur pour une séance, même passée.
 create or replace function public.admin_reponse(p_code text, p_cle text, p_jour text, p_statut text) returns json
@@ -298,12 +352,14 @@ revoke all on function public.admin_check(text), public.admin_connexion(text),
   public.admin_seance(text, text, boolean, numeric, numeric, text), public.admin_retablir(text, text),
   public.admin_vacances(text, jsonb), public.admin_supprimer_joueur(text, text, boolean),
   public.admin_reponse(text, text, text, text), public.admin_profils(text),
+  public.admin_renommer_joueur(text, text, text), public.renommer_joueur(text, text), public.nouveau_nom(text),
   public.joueur_profil(text, text, text, smallint, boolean), public.rappel_stop(uuid), public.reponse_mail(uuid, text, text), public.anniversaires(), public.absences(),
-  public.definir_code_admin(text) from public, anon, authenticated;
+  public.renommer(text, text), public.definir_code_admin(text) from public, anon, authenticated;
 grant execute on function public.admin_connexion(text),
   public.admin_seance(text, text, boolean, numeric, numeric, text), public.admin_retablir(text, text),
   public.admin_vacances(text, jsonb), public.admin_supprimer_joueur(text, text, boolean),
   public.admin_reponse(text, text, text, text), public.admin_profils(text),
+  public.admin_renommer_joueur(text, text, text), public.renommer_joueur(text, text), public.nouveau_nom(text),
   public.joueur_profil(text, text, text, smallint, boolean), public.rappel_stop(uuid), public.reponse_mail(uuid, text, text), public.anniversaires(), public.absences()
   to anon, authenticated;
 

@@ -103,6 +103,15 @@ const api=demo?{
  async anniversaires(){const N=D.get("vb_demo_noms",{});return Object.entries(D.get("vb_demo_prof",{})).filter(([c,p])=>p.anniv&&N[c]).map(([c,p])=>({nom:N[c],anniv:p.anniv}))},
  async adminProfils(code){if(!A(code))return {erreur:"CODE"};const N=D.get("vb_demo_noms",{});return {ok:true,liste:Object.entries(D.get("vb_demo_prof",{})).filter(([c])=>N[c]).map(([c,p])=>({nom:N[c],email:p.email,anniv:p.anniv}))}},
  async adminSupprJoueur(code,cle,rep){if(!A(code))return {erreur:"CODE"};const N=D.get("vb_demo_noms",{});delete N[cle];D.put("vb_demo_noms",N);if(rep)D.put("vb_demo_rep",D.get("vb_demo_rep",[]).filter(r=>r.cle!==cle));return {ok:true}},
+ async renommer(cle,nom){nom=normNom(nom);const c=cleOf(nom),N=D.get("vb_demo_noms",{});if(!nom||nom.length>40)return {erreur:"INVALIDE"};if(!N[cle])return {erreur:"INCONNU"};if(c!==cle&&N[c])return {erreur:"PRIS"};
+  delete N[cle];N[c]=nom;D.put("vb_demo_noms",N);
+  const js=new Set(D.get("vb_demo_rep",[]).filter(r=>r.cle===cle).map(r=>r.jour));
+  D.put("vb_demo_rep",D.get("vb_demo_rep",[]).filter(r=>!(c!==cle&&r.cle===c&&js.has(r.jour))).map(r=>r.cle===cle?Object.assign(r,{cle:c,nom}):r));
+  if(c!==cle){const P=D.get("vb_demo_prof",{});if(P[cle])P[c]=P[cle];else delete P[c];delete P[cle];D.put("vb_demo_prof",P);
+   const M=D.get("vb_demo_renoms",{});delete M[c];for(const k in M)if(M[k]===cle)M[k]=c;M[cle]=c;D.put("vb_demo_renoms",M)}
+  return {ok:true,cle:c,nom}},
+ async adminRenommer(code,cle,nom){return A(code)?this.renommer(cle,nom):{erreur:"CODE"}},
+ async renomme(cle){const c=D.get("vb_demo_renoms",{})[cle],n=c&&D.get("vb_demo_noms",{})[c];return n?{cle:c,nom:n}:null},
  async adminReponse(code,cle,jour,statut){if(!A(code))return {erreur:"CODE"};let R=D.get("vb_demo_rep",[]);const old=R.find(r=>r.cle===cle&&r.jour===jour);
   const nom=D.get("vb_demo_noms",{})[cle]||(old&&old.nom)||(R.find(r=>r.cle===cle)||{}).nom;if(statut&&!nom)return {erreur:"INCONNU"};
   R=R.filter(r=>!(r.cle===cle&&r.jour===jour));if(statut)R.push({cle,nom,jour,statut});D.put("vb_demo_rep",R);return {ok:true}}
@@ -123,6 +132,9 @@ const api=demo?{
  async adminVacances(code,liste){return rpc("admin_vacances",{p_code:code,p_liste:liste})},
  async joueurs(){const {data,error}=await sb.from("joueurs").select("cle,nom,cree").order("nom").limit(1000);if(error)throw error;return data},
  async adminSupprJoueur(code,cle,rep){return rpc("admin_supprimer_joueur",{p_code:code,p_cle:cle,p_reponses:rep})},
+ async renommer(cle,nom){return rpc("renommer_joueur",{p_cle:cle,p_nom:nom})},
+ async adminRenommer(code,cle,nom){return rpc("admin_renommer_joueur",{p_code:code,p_cle:cle,p_nom:nom})},
+ async renomme(cle){return rpc("nouveau_nom",{p_cle:cle})},
  async adminReponse(code,cle,jour,statut){return rpc("admin_reponse",{p_code:code,p_cle:cle,p_jour:jour,p_statut:statut||null})},
  async profil(cle,email,anniv,absent,rappel){return rpc("joueur_profil",{p_cle:cle,p_email:email||null,p_anniv:anniv||null,p_absent:absent==null?null:absent,p_rappel:rappel==null?null:rappel})},
  async rappelStop(jeton){return rpc("rappel_stop",{p_jeton:jeton})},
@@ -290,7 +302,15 @@ document.querySelectorAll("dialog").forEach(d=>{d.addEventListener("click",e=>{i
 const dlg=$("dlg");
 function addCompte(cle,nom){comptes=comptes.filter(c=>c.cle!==cle);comptes.push({cle,nom});actif=cle;saveComptes()}
 function logout(cle){comptes=comptes.filter(c=>c.cle!==cle);if(actif===cle)actif=comptes[0]?comptes[0].cle:"";saveComptes();render();baseMsg()}
-function renderAcc(){if($("prof"))renderProf();$("addrow").hidden=!comptes.length||adding;
+// renommage (par le joueur, l'admin ou détecté au démarrage) : met à jour les joueurs de cet appareil
+function renLocal(old,cle,nom){
+ if(!comptes.some(c=>c.cle===old))return;
+ comptes=comptes.filter(c=>c.cle!==cle||c.cle===old).map(c=>c.cle===old?{cle,nom}:c);
+ if(actif===old)actif=cle;if(profCle===old)profCle=cle;
+ if(old!==cle){const P=D.get("vb_prof_"+old,null);if(P)D.put("vb_prof_"+cle,P)}
+ saveComptes();render();baseMsg();load()}
+function renderAcc(){if($("prof"))renderProf();$("addrow").hidden=!comptes.length||adding;renderAccList()}
+function renderAccList(){
  $("accbox").hidden=!comptes.length;
  $("acclist").innerHTML=comptes.map(c=>`<div class="ac"><button class="pick" data-pick="${esc(c.cle)}" aria-current="${c.cle===actif}"><span class="ck" aria-hidden="true">${c.cle===actif?"✓":""}</span>${esc(c.nom)}${c.cle===actif?' <small>· en cours</small>':""}</button><button class="out" data-out="${esc(c.cle)}" aria-label="Retirer ${esc(c.nom)} de cet appareil" title="Retirer de cet appareil (ses réponses sont gardées)">×</button></div>`).join("");
  $("dlgt").textContent=comptes.length?"Changer de personne":"Qui joue ?";
@@ -326,7 +346,7 @@ function renderProf(){
  const P=D.get("vb_prof_"+c.cle,{});$("profnom").textContent=c.nom;
  $("pjour").value=P.anniv?P.anniv.slice(3):"";$("pmois").value=P.anniv?P.anniv.slice(0,2):"";$("pmail").value=P.email||"";$("pabs").value=P.absent==null?"":String(P.absent);
  rapInit=!!(P.email&&P.rappel);rapSaved=!!P.email;$("prap").checked=rapInit||!P.email;rapShow();
- $("perr2").textContent="";$("perr2").className="hint";$("psave").disabled=true}
+ $("perr2").textContent="";$("perr2").className="hint";$("psave").disabled=true;renShow(false)}
 const profDirty=()=>{$("psave").disabled=false;$("perr2").textContent=""};
 $("pform").addEventListener("input",profDirty);$("pform").addEventListener("change",profDirty);
 $("pinfo").onclick=()=>{const h=$("phint"),o=h.hidden;h.hidden=!o;$("pinfo").setAttribute("aria-expanded",String(o))};
@@ -346,6 +366,22 @@ async function saveProf(silent){
 $("pform").addEventListener("submit",e=>{e.preventDefault();saveProf(false)});
 // fermeture avec une modification non enregistrée : on enregistre quand même
 dlg.addEventListener("close",()=>{if(!$("psave").disabled&&!$("prof").hidden)saveProf(true)});
+// changer son propre prénom (ex. doublon « Carlos » → « Carlos L. ») : réponses et infos gardées
+function renShow(on){$("rnform").hidden=!on;$("pren").setAttribute("aria-expanded",String(on));
+ if(on){const c=cur();$("rnnom").value=c?c.nom:"";$("rnerr").className="hint";$("rnerr").textContent="Tes réponses, ton anniversaire et ton e-mail sont gardés.";$("rnnom").focus();$("rnnom").select()}}
+$("pren").onclick=()=>renShow($("rnform").hidden);
+$("rnno").onclick=()=>renShow(false);
+$("rnform").addEventListener("submit",async e=>{
+ e.preventDefault();const c=cur();if(!c)return;
+ const nom=normNom($("rnnom").value),h=$("rnerr"),b=$("rnok"),ko=t=>{h.className="hint ko";h.textContent=t};
+ if(!nom||nom.length>40)return ko("Indique un prénom (40 caractères au plus).");
+ if(nom===c.nom)return renShow(false);
+ b.disabled=true;
+ try{const r=await api.renommer(c.cle,nom);
+  if(r&&r.ok){renLocal(c.cle,String(r.cle),String(r.nom));renShow(false);$("profnom").textContent=r.nom;renderAccList();toast("C'est fait : ton nom est maintenant « "+r.nom+" ».")}
+  else ko(AERR[r&&r.erreur]||"Erreur.")}
+ catch(err){ko(err&&(err.code==="PGRST202"||err.code==="42883")?AERR.MAJ:RESEAU)}
+ finally{b.disabled=false}});
 $("addrow").onclick=()=>{adding=true;$("addrow").hidden=true;showPris(false);$("nnom").focus()};
 let busy=false;
 $("fnom").addEventListener("submit",async e=>{
@@ -432,7 +468,7 @@ $("list").addEventListener("touchstart",e=>{const t=e.touches[0];tx=t.clientX;ty
 $("list").addEventListener("touchend",e=>{if(tx==null)return;const t=e.changedTouches[0],dx=t.clientX-tx,dy=t.clientY-ty;tx=null;if(Math.abs(dx)>70&&Math.abs(dx)>2*Math.abs(dy))(dx<0?$("next"):$("prev")).click()},{passive:true});
 
 // ---------- administrateur ----------
-const AERR={CODE:"Code administrateur incorrect.",BLOQUE:"Trop d'essais incorrects. Réessaie dans 15 minutes.",PAS_DE_CODE:"Aucun code administrateur n'est encore défini dans Supabase.",INVALIDE:"Données invalides.",INCONNU:"Ce joueur n'est plus inscrit.",MAJ:"Fonction absente de la base : exécute la mise à jour SQL (voir README)."};
+const AERR={CODE:"Code administrateur incorrect.",BLOQUE:"Trop d'essais incorrects. Réessaie dans 15 minutes.",PAS_DE_CODE:"Aucun code administrateur n'est encore défini dans Supabase.",INVALIDE:"Données invalides.",INCONNU:"Ce joueur n'est plus inscrit.",PRIS:"Ce nom est déjà pris : ajoute par exemple l'initiale du nom de famille (ex. Carlos L.).",MAJ:"Fonction absente de la base : exécute la mise à jour SQL (voir README)."};
 const adlg=$("adlg"),edlg=$("edlg"),pdlg=$("pdlg"),vdlg=$("vdlg"),xdlg=$("xdlg");
 function quitAdmin(){admin="";store.set("vb_admin","");closeD(xdlg);render();baseMsg()}
 $("admbtn").onclick=()=>{if(admin){openD(xdlg);return}$("acode").value="";$("aerr").textContent="";openD(adlg);setTimeout(()=>$("acode").focus(),60)};
@@ -568,19 +604,23 @@ $("wcopy").onclick=async()=>{const t=$("wtxt").value.trim();if(!t)return;
  try{await navigator.clipboard.writeText(t);toast("Message copié : colle-le dans le groupe")}catch(e){$("wtxt").select();toast("Sélectionné : copie-le avec ton téléphone","err")}};
 
 // joueurs
-let pList=[],pSure=null;
+let pList=[],pAct=null;   // pAct = {cle, m:"ren"|"del"} : panneau ouvert sous un joueur
 function adminErr(el,r){el.textContent=AERR[r&&r.erreur]||"Erreur.";if(r&&r.erreur==="CODE")quitAdmin()}
 function renderPlayers(){
  const q=cleOf($("psearch").value),L=pList.filter(p=>!q||p.cle.indexOf(q)>=0);
  $("pdt").textContent="Joueurs ("+pList.length+")";
- $("plist").innerHTML=L.length?L.map(p=>`<div class="prow"><span>${esc(p.nom)}</span><button data-del="${esc(p.cle)}" class="${pSure===p.cle?"sure":""}">${pSure===p.cle?"Confirmer":"Libérer"}</button></div>`).join(""):'<p class="hint">Aucun nom.</p>';
+ $("plist").innerHTML=L.length?L.map(p=>{const a=pAct&&pAct.cle===p.cle?pAct.m:"",n=esc(p.nom),c=esc(p.cle);
+  return `<div class="prow${a?" on":""}"><div class="ph"><span>${n}</span><button type="button" class="pren" data-ren="${c}" aria-expanded="${a==="ren"}" aria-label="Renommer ${n}" title="Renommer">✎</button><button type="button" class="pdel" data-del="${c}" aria-expanded="${a==="del"}">Retirer</button></div>`+
+  (a==="ren"?`<form class="pact" data-f="ren" novalidate><label>Nouveau nom<input class="pnn" maxlength="40" autocomplete="off" autocapitalize="words" enterkeyhint="done" value="${n}"></label><p class="hint" data-err>Réponses, anniversaire, e-mail et rappels sont gardés ; son téléphone affichera le nouveau nom.</p><div class="pab"><button class="btn" type="submit">Renommer</button><button class="btn ghost" type="button" data-cancel>Annuler</button></div></form>`
+  :a==="del"?`<form class="pact" data-f="del" novalidate><p>Retirer <b>${n}</b> de la liste des joueurs ?</p><ul class="hint"><li>son prénom redevient libre pour quelqu'un d'autre ;</li><li>ses infos sont effacées (anniversaire, e-mail, absence régulière, rappels) ;</li><li>ses réponses restent affichées, sauf si tu coches la case.</li></ul><label class="chk"><input type="checkbox" class="prep"> Supprimer aussi ses réponses</label><p class="hint ko" data-err></p><div class="pab"><button class="btn red" type="submit">Retirer ${n}</button><button class="btn ghost" type="button" data-cancel>Annuler</button></div></form>`:"")+`</div>`}).join(""):'<p class="hint">Aucun nom.</p>';
+ const f=$("plist").querySelector(".pact");if(f){const i=f.querySelector(".pnn");if(i){i.focus();i.select()}else f.querySelector("[data-cancel]").focus()}
 }
 $("admjou").onclick=async()=>{
- closeD(xdlg);$("pprofbox").hidden=true;pSure=null;$("psearch").value="";$("prep").checked=false;$("perr").textContent="";$("plist").innerHTML='<p class="hint">Chargement…</p>';openD(pdlg);
+ closeD(xdlg);$("pprofbox").hidden=true;pAct=null;$("psearch").value="";$("perr").textContent="";$("plist").innerHTML='<p class="hint">Chargement…</p>';openD(pdlg);
  try{pList=(await api.joueurs()).map(p=>({cle:String(p.cle),nom:String(p.nom)})).sort((a,b)=>a.nom.localeCompare(b.nom,"fr"));renderPlayers()}
  catch(e){$("perr").textContent=RESEAU}
 };
-$("psearch").addEventListener("input",()=>{pSure=null;renderPlayers()});
+$("psearch").addEventListener("input",()=>{pAct=null;renderPlayers()});
 $("pprof").onclick=async()=>{
  const box=$("pprofbox");if(!box.hidden){box.hidden=true;return}
  box.hidden=false;box.innerHTML='<p class="hint">Chargement…</p>';
@@ -590,13 +630,31 @@ $("pprof").onclick=async()=>{
   const cp=$("pcopy");if(cp)cp.onclick=async()=>{try{await navigator.clipboard.writeText(mails.join(", "));toast("E-mails copiés")}catch(e){toast("Copie impossible")}}}
  catch(e){box.hidden=true;$("perr").textContent=e&&(e.code==="PGRST202"||e.code==="42883")?AERR.MAJ:RESEAU}
 };
-$("plist").addEventListener("click",async e=>{
- const b=e.target.closest("[data-del]");if(!b)return;const cle=b.dataset.del;
- if(pSure!==cle){pSure=cle;renderPlayers();return}
- pSure=null;b.disabled=true;
- try{const r=await api.adminSupprJoueur(admin,cle,$("prep").checked);
-  if(r&&r.ok){pList=pList.filter(p=>p.cle!==cle);$("perr").innerHTML='<span class="ok">Nom libéré.</span>';renderPlayers();load()}else adminErr($("perr"),r)}
- catch(err){$("perr").textContent=RESEAU}
+$("plist").addEventListener("click",e=>{
+ const r=e.target.closest("[data-ren]"),d=e.target.closest("[data-del]");
+ if(e.target.closest("[data-cancel]")){pAct=null;renderPlayers();return}
+ if(!r&&!d)return;const cle=(r||d).dataset[r?"ren":"del"],m=r?"ren":"del";
+ pAct=pAct&&pAct.cle===cle&&pAct.m===m?null:{cle,m};$("perr").textContent="";renderPlayers()
+});
+$("plist").addEventListener("input",e=>{const er=e.target.closest(".pact")&&e.target.closest(".pact").querySelector("[data-f=ren] [data-err]");if(er&&er.classList.contains("ko")){er.className="hint";er.textContent=""}});
+$("plist").addEventListener("submit",async e=>{
+ e.preventDefault();const f=e.target,p=pAct&&pList.find(x=>x.cle===pAct.cle);if(!p)return;
+ const er=f.querySelector("[data-err]"),b=f.querySelector("[type=submit]"),ko=t=>{er.className="hint ko";er.textContent=t},ok=t=>{$("perr").innerHTML='<span class="ok">'+esc(t)+'</span>'};
+ if(f.dataset.f==="ren"){const nom=normNom(f.querySelector(".pnn").value);
+  if(!nom||nom.length>40)return ko("Indique un nom (40 caractères au plus).");
+  if(nom===p.nom){pAct=null;renderPlayers();return}
+  b.disabled=true;
+  try{const r=await api.adminRenommer(admin,p.cle,nom);
+   if(r&&r.ok){const old=p.cle;p.cle=String(r.cle);p.nom=String(r.nom);pList.sort((a,b)=>a.nom.localeCompare(b.nom,"fr"));pAct=null;renderPlayers();ok("Renommé en « "+p.nom+" ».");rPlayers=null;
+    if(comptes.some(c=>c.cle===old))renLocal(old,p.cle,p.nom);else load()}
+   else{b.disabled=false;adminErr(er,r);er.className="hint ko"}}
+  catch(err){b.disabled=false;ko(err&&(err.code==="PGRST202"||err.code==="42883")?AERR.MAJ:RESEAU)}
+  return}
+ const rep=f.querySelector(".prep").checked;b.disabled=true;
+ try{const r=await api.adminSupprJoueur(admin,p.cle,rep);
+  if(r&&r.ok){pList=pList.filter(x=>x.cle!==p.cle);pAct=null;renderPlayers();ok("« "+p.nom+" » retiré"+(rep?", réponses supprimées.":", réponses gardées."));rPlayers=null;load()}
+  else{b.disabled=false;adminErr(er,r)}}
+ catch(err){b.disabled=false;ko(RESEAU)}
 });
 
 // réponses des joueurs (dans la fenêtre de la séance)
@@ -614,7 +672,7 @@ function renderResp(){
  $("rsum").innerHTML=[["all","Tous"],["y","Oui"],["n","Non"],["z","Sans réponse"]].map(([k,t])=>`<button type="button" class="f-${k}" data-f="${k}" aria-pressed="${rFilt===k}">${t} <b>${cnt[k]}</b></button>`).join("");
  const L=P.filter(p=>(!q||p.cle.indexOf(q)>=0)&&(rFilt==="all"||st(p)===rFilt||rKeep.has(p.cle)));
  $("rlist").innerHTML=L.length?L.map(p=>{const v=rStatut(p.cle),b=rBusy.has(p.cle)?" disabled":"";
-  return `<div class="rrow${v?" s-"+v:""}${b?" busy":""}"><span>${esc(p.nom)}${p.ancien?' <small class="hint">(nom libéré)</small>':""}</span><div class="seg" role="group" aria-label="Réponse de ${esc(p.nom)}"><button class="y" data-rcle="${esc(p.cle)}" data-v="y" aria-pressed="${v==="y"}"${b}>Oui</button><button class="n" data-rcle="${esc(p.cle)}" data-v="n" aria-pressed="${v==="n"}"${b}>Non</button></div></div>`}).join(""):'<p class="hint">Aucun joueur.</p>';
+  return `<div class="rrow${v?" s-"+v:""}${b?" busy":""}"><span>${esc(p.nom)}${p.ancien?' <small class="hint">(retiré)</small>':""}</span><div class="seg" role="group" aria-label="Réponse de ${esc(p.nom)}"><button class="y" data-rcle="${esc(p.cle)}" data-v="y" aria-pressed="${v==="y"}"${b}>Oui</button><button class="n" data-rcle="${esc(p.cle)}" data-v="n" aria-pressed="${v==="n"}"${b}>Non</button></div></div>`}).join(""):'<p class="hint">Aucun joueur.</p>';
 }
 $("rsearch").addEventListener("input",renderResp);
 $("rsum").addEventListener("click",e=>{const b=e.target.closest("[data-f]");if(!b)return;rFilt=b.dataset.f;rKeep.clear();renderResp()});
@@ -709,7 +767,10 @@ render();
    if(document.visibilityState==="visible")go1();
    else document.addEventListener("visibilitychange",function v(){if(document.visibilityState==="visible"){document.removeEventListener("visibilitychange",v);go1()}})}}}
 loadVac().then(()=>{if(!moved)view=moisProchain();return load()});
-comptes.slice().forEach(async c=>{try{if(!(await api.existe(c.cle)))logout(c.cle)}catch(e){}});
+// joueurs de cet appareil : nom mis à jour s'il a été renommé (même casse ou nouveau nom), retiré s'il n'existe plus
+comptes.slice().forEach(async c=>{try{const n=await api.nomDe(c.cle);
+ if(n){if(n!==c.nom)renLocal(c.cle,c.cle,n);return}
+ const r=await api.renomme(c.cle).catch(()=>null);if(r&&r.cle)renLocal(c.cle,String(r.cle),String(r.nom));else logout(c.cle)}catch(e){}});
 let liveT;
 if(sb){try{const f=()=>{clearTimeout(liveT);liveT=setTimeout(load,400)};
  sb.channel("maj").on("postgres_changes",{event:"*",schema:"public",table:"reponses"},f).on("postgres_changes",{event:"*",schema:"public",table:"seances"},f).on("postgres_changes",{event:"*",schema:"public",table:"vacances"},()=>loadVac()).subscribe()}catch(e){}}
