@@ -33,7 +33,7 @@ But : éviter de relire tout le dépôt. Lire ce fichier d'abord, puis seulement
 - RPC admin (`supabase.sql`) : `admin_connexion`, `admin_seance`, `admin_retablir`, `admin_vacances`, `admin_supprimer_joueur`, `admin_reponse`, `admin_profils` ; publiques : `joueur_profil` (écrit le profil), `anniversaires` (prénom + MM-JJ, jamais l'e-mail), `absences` (cle, prénom, jour 0-6 ; colonne `profils.absent`). Table `profils` sans aucune lecture directe ; blocage 15 min après 5 codes faux.
 
 ## Déploiement
-- Push direct sur `main` (GitHub Pages publie le site). Vérifier : `gh api "repos/ajt-volley/ajt-volley/actions/runs?per_page=3"`.
+- Push direct sur `main` (GitHub Pages publie le site, ~1 min). Après modif de `app.css`/`app.js`, incrémenter `?v=` dans `index.html` (cache navigateur). Vérifier : `gh api "repos/ajt-volley/ajt-volley/actions/runs?per_page=3"`.
 - Toute nouvelle fonction SQL va dans `supabase.sql` (idempotent) : le workflow la crée automatiquement.
 - Plusieurs fils peuvent travailler en parallèle : `git pull --rebase origin main` avant chaque push.
 - Tester en local en mode démo : copier le dépôt, vider `supabaseUrl` dans la copie de `config.js`, `python3 -m http.server`.
