@@ -71,10 +71,10 @@ Postez le lien dans le groupe WhatsApp « Volley-ball Taillan ». Sur téléphon
   « Tout oui / Tout non » répond pour toutes les séances du mois encore sans réponse. Toucher le nombre de présents affiche les noms.
 - **Partager** : envoie dans WhatsApp le nombre et les noms des présents de la prochaine séance, avec le lien.
 - **Y aller** : itinéraire Google Maps, Waze ou Plans (iPhone) vers le collège.
-- **Administrateur** : bas de page → « Accès administrateur » → code. Un bouton ✎ apparaît sur chaque ligne :
-  annuler une séance (avec motif), changer ses horaires, maintenir une séance en vacances/férié, ou « + Ajouter une séance exceptionnelle ».
-  **Modifier la réponse d'un joueur** : toucher le nombre de présents d'une séance → « ✎ Modifier les réponses » (ou ✎ → « Modifier les réponses des joueurs »),
-  puis Oui / Non en face du joueur ; toucher à nouveau le même bouton efface sa réponse. Fonctionne aussi pour une séance passée.
+- **Administrateur** : bas de page → « Accès administrateur » → code. Un bouton ✎ apparaît sur chaque ligne et ouvre **une seule fenêtre** par séance :
+  en haut l'état (« ✅ Séance 17h30 – 19h30 ») ; **Oui / Non en face de chaque joueur** (toucher à nouveau efface la réponse, enregistré tout de suite,
+  filtres Tous / Oui / Non / Sans réponse, recherche) ; « Modifier » déplie l'annulation, l'horaire et le motif. Les flèches ‹ › passent à la séance
+  précédente ou suivante (même le mois d'après) sans fermer la fenêtre. « + Ajouter une séance exceptionnelle » sous la liste. Fonctionne aussi pour une séance passée.
   Menu « Administration » : **Joueurs inscrits** (libérer un nom) et **Vacances scolaires** (« Récupérer les dates officielles » → vérifier → « Enregistrer »).
   Après 5 codes faux, l'accès est bloqué 15 minutes.
 

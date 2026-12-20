@@ -100,20 +100,26 @@
 </div></dialog>
 
 <dialog id="edlg" aria-labelledby="edt"><div class="dl">
- <h3><span id="edt">Séance</span><button class="x" data-close aria-label="Fermer">×</button></h3>
+ <h3 class="eh"><button class="nav" type="button" id="eprev" aria-label="Séance précédente">‹</button><span id="edt">Séance</span><button class="nav" type="button" id="enext" aria-label="Séance suivante">›</button><button class="x" data-close aria-label="Fermer">×</button></h3>
+ <div class="ebar" id="ebar"><span id="estate"></span><button class="mini" type="button" id="etog" aria-controls="eform" aria-expanded="false">Modifier</button></div>
  <form id="eform" novalidate>
   <label id="ejourbox">Date<input type="date" id="ejour"></label>
+  <div class="seg st" role="radiogroup" aria-label="État de la séance">
+   <label><input type="radio" name="etat" id="eon" value="on"><span>Maintenue</span></label>
+   <label><input type="radio" name="etat" id="eoff" value="off"><span>Annulée</span></label>
+  </div>
+  <div class="hrs" id="ehrs"><select id="edeb" aria-label="Heure de début"></select><span aria-hidden="true">→</span><select id="efin" aria-label="Heure de fin"></select></div>
+  <input id="enote" maxlength="60" placeholder="Motif ou précision (facultatif)" aria-label="Motif ou précision (facultatif)">
   <p class="hint" id="ecal"></p>
-  <label class="chk"><input type="radio" name="etat" id="eon" value="on"> Séance maintenue</label>
-  <label class="chk"><input type="radio" name="etat" id="eoff" value="off"> Séance annulée</label>
-  <label class="chk" id="ehabbox"><input type="checkbox" id="ehab"> Horaires habituels</label>
-  <div class="two" id="ehrs"><label>Début<select id="edeb"></select></label><label>Fin<select id="efin"></select></label></div>
-  <label>Motif ou précision (facultatif)<input id="enote" maxlength="60" placeholder="ex. gymnase indisponible, match amical"></label>
-  <button class="btn" type="submit">Enregistrer</button>
-  <button class="btn ghost" type="button" id="ereset">Revenir au calendrier normal</button>
-  <button class="btn ghost" type="button" id="eresp">Modifier les réponses des joueurs</button>
+  <div class="acts"><button class="btn" type="submit" id="esave">Enregistrer</button><button class="btn ghost" type="button" id="ereset">Calendrier normal</button></div>
  </form>
  <p class="err" id="eerr" role="alert"></p>
+ <section class="rbox" id="rbox" aria-label="Réponses des joueurs">
+  <div class="rf" id="rsum" role="group" aria-label="Filtrer les joueurs"></div>
+  <input id="rsearch" type="search" autocomplete="off" placeholder="Rechercher un joueur" aria-label="Rechercher un joueur">
+  <div class="rlist" id="rlist"></div>
+  <p class="err" id="rerr" role="alert"></p>
+ </section>
 </div></dialog>
 
 <dialog id="pdlg" aria-labelledby="pdt"><div class="dl">
@@ -122,15 +128,6 @@
  <label class="chk"><input type="checkbox" id="prep"> Supprimer aussi ses réponses</label>
  <div class="plist" id="plist"></div>
  <p class="err" id="perr" role="alert"></p>
-</div></dialog>
-
-<dialog id="rdlg" aria-labelledby="rdt"><div class="dl">
- <h3><span id="rdt">Réponses</span><button class="x" data-close aria-label="Fermer">×</button></h3>
- <p class="hint" id="rsum"></p>
- <label>Rechercher un joueur<input id="rsearch" autocomplete="off" placeholder="Nom"></label>
- <p class="hint">Touche Oui ou Non pour changer la réponse d'un joueur. Touche à nouveau le même bouton pour l'effacer. Chaque changement est enregistré tout de suite.</p>
- <div class="plist" id="rlist"></div>
- <p class="err" id="rerr" role="alert"></p>
 </div></dialog>
 
 <dialog id="vdlg" aria-labelledby="vdt"><div class="dl">
@@ -145,7 +142,7 @@
 
 <dialog id="xdlg" aria-labelledby="xdt"><div class="dl">
  <h3><span id="xdt">Administration</span><button class="x" data-close aria-label="Fermer">×</button></h3>
- <p class="hint">Touche ✎ sur une ligne pour annuler, rétablir ou changer les horaires d'une séance. Pour modifier la réponse d'un joueur : touche le nombre de présents d'une séance, puis « Modifier les réponses ».</p>
+ <p class="hint">Touche ✎ sur une séance : une seule fenêtre pour cocher Oui ou Non à la place des joueurs, annuler la séance ou changer l'horaire. Les flèches ‹ › passent à la séance précédente ou suivante.</p>
  <button class="btn ghost" type="button" id="admjou">Joueurs inscrits</button>
  <button class="btn ghost" type="button" id="admvac">Vacances scolaires</button>
  <button class="btn red" type="button" id="admquit">Quitter le mode administrateur</button>

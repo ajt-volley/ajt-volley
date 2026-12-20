@@ -1,0 +1,37 @@
+# Carte du code — Volley AJT (présences)
+
+But : éviter de relire tout le dépôt. Lire ce fichier d'abord, puis seulement les sections utiles.
+**À tenir à jour dans le même commit que toute modification** (fichier, fonction clé, flux ou règle de déploiement).
+
+## Fichiers
+| Fichier | Rôle |
+|---|---|
+| `index.html` | Structure + toutes les fenêtres `<dialog>` (CSP stricte : pas de script/style inline). |
+| `app.js` | Toute la logique (IIFE unique, sections `// ---------- nom ----------`). |
+| `app.css` | Styles ; sections `/* ---- nom ---- */`, thème clair/sombre via variables `:root`. |
+| `config.js` | Réglages du club (URL + clé publique Supabase, créneaux, lieu, vacances). **Ne jamais écraser** : modifier une ligne précise. |
+| `supabase.sql` | Schéma + fonctions RPC, idempotent (relançable entier). |
+| `.github/workflows/supabase.yml` | Relance `supabase.sql` sur la base à chaque push sur `main` touchant ce fichier (secret `SUPABASE_DB_URL`). |
+| `README.md` | Guide utilisateur/admin en français, à tenir à jour. |
+| `ballon.svg`, `icon-*.png`, `og.png`, `manifest.webmanifest` | Icônes, partage, PWA. |
+
+## app.js — repères (chercher par nom)
+- Calendrier : `feries`, `pont`, `vacOf`, `calendrier(s)` (état prévu sans modif admin), `mois()` (séances du mois affiché avec `mods`), `moisProchain`.
+- État global : `view`, `rows` (réponses du mois), `mods` (modifs admin par jour), `admin` (code en localStorage `vb_admin`), `comptes`/`actif` (joueurs du téléphone).
+- Serveur : objet `api` (deux implémentations : démo localStorage si `config.js` vide, code admin `0000` ; sinon Supabase via `rpc()`).
+- Affichage : `render()` (liste), `renderSum()` (bandeau prochaine séance, « Tout oui/non »), `load()` (charge le mois), `go(y,m)` (change de mois, renvoie la promesse de `load`).
+- Joueur : `apply(jours,v,toggle)` (Oui/Non), `openDlg` (prénom), `share` (partage WhatsApp), `mapsLinks` (itinéraire).
+- Admin : `quitAdmin`, `AERR` (messages d'erreur RPC).
+  - Fenêtre unique de séance `#edlg` : `openEdit(s)` (s=null → ajout), `eShow(s)`, `eStep(±1)` (‹ › même entre mois), `eSave`, formulaire repliable `#eform` (`eForm`), réponses `renderResp`/`rAll`/`loadPlayers`, filtres `rFilt`.
+  - `#pdlg` joueurs inscrits (`renderPlayers`), `#vdlg` vacances (`renderVac`, `loadVac`), `#xdlg` menu Administration.
+
+## Flux
+- Joueur : « Mon prénom » → Oui/Non par séance (re-toucher = effacer) → table `reponses`.
+- Admin : bas de page → code → ✎ sur une séance (ou « ✎ Modifier les réponses » dans le détail) → même fenêtre `#edlg`.
+- RPC admin (`supabase.sql`) : `admin_connexion`, `admin_seance`, `admin_retablir`, `admin_vacances`, `admin_supprimer_joueur`, `admin_reponse` ; blocage 15 min après 5 codes faux.
+
+## Déploiement
+- Push direct sur `main` (GitHub Pages publie le site). Vérifier : `gh api "repos/ajt-volley/ajt-volley/actions/runs?per_page=3"`.
+- Toute nouvelle fonction SQL va dans `supabase.sql` (idempotent) : le workflow la crée automatiquement.
+- Plusieurs fils peuvent travailler en parallèle : `git pull --rebase origin main` avant chaque push.
+- Tester en local en mode démo : copier le dépôt, vider `supabaseUrl` dans la copie de `config.js`, `python3 -m http.server`.
