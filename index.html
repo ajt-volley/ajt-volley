@@ -71,17 +71,18 @@
 <dialog id="dlg" aria-labelledby="dlgt"><div class="dl">
  <h3><span id="dlgt">Qui joue ?</span><button class="x" data-close aria-label="Fermer">×</button></h3>
  <div class="acc" id="accbox" hidden><h4>Joueurs sur ce téléphone</h4><div id="acclist"></div></div>
- <details class="prof" id="prof" hidden><summary>🎂 Anniversaire et e-mail de&nbsp;<b id="profnom"></b>&nbsp;<small>(facultatif)</small></summary>
+ <div class="prof" id="prof" hidden>
+  <div class="profh"><span>🎂 Anniversaire et e-mail <small>(facultatif)</small></span><button type="button" class="info" id="pinfo" aria-expanded="false" aria-controls="phint" aria-label="À quoi ça sert ?" title="L'anniversaire (jour et mois, sans l'année) est souhaité à la séance la plus proche. L'e-mail n'est visible que par l'administrateur. Tout vider efface tes infos.">i</button></div>
+  <p class="hint" id="phint" hidden>L'anniversaire (jour et mois, sans l'année) est souhaité à la séance la plus proche. L'e-mail n'est visible que par l'administrateur. Tout vider efface tes infos.</p>
   <form id="pform" novalidate>
    <div class="pdm"><select id="pjour" aria-label="Jour d'anniversaire"></select><select id="pmois" aria-label="Mois d'anniversaire"></select></div>
-   <label>E-mail<input id="pmail" type="email" autocomplete="email" inputmode="email" maxlength="120" placeholder="prenom@exemple.fr"></label>
-   <p class="hint">L'anniversaire (jour et mois, sans l'année) est souhaité à la séance la plus proche. L'e-mail n'est visible que par l'administrateur. Tout laisser vide efface tes infos.</p>
-   <button class="btn ghost" type="submit">Enregistrer</button>
+   <div class="pml"><input id="pmail" type="email" autocomplete="email" inputmode="email" maxlength="120" placeholder="E-mail" aria-label="E-mail"><button class="btn" type="submit" id="psave" disabled>Enregistrer</button></div>
    <p class="hint" id="perr2" role="status"></p>
   </form>
- </details>
+ </div>
+ <button class="btn ghost" type="button" id="addj" hidden>+ Ajouter un joueur sur ce téléphone</button>
  <form id="fnom" novalidate>
-  <label><span id="flbl">Ton prénom</span><input id="nnom" autocomplete="given-name" autocapitalize="words" enterkeyhint="go" maxlength="40" required></label>
+  <label><span id="flbl">Ton prénom</span><input id="nnom" placeholder="ex. Paul ou Paul B." autocomplete="given-name" autocapitalize="words" enterkeyhint="go" maxlength="40" required></label>
   <p class="hint" id="nhint">Ajoute l'initiale de ton nom si ton prénom est courant (ex. Paul B.).</p>
   <button class="btn" type="submit">Continuer</button>
  </form>

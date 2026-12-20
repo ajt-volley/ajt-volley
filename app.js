@@ -264,19 +264,20 @@ const closeD=d=>{if(d.close)d.close();else d.removeAttribute("open")};
 document.querySelectorAll("dialog").forEach(d=>{d.addEventListener("click",e=>{if(e.target===d||e.target.closest("[data-close]"))closeD(d)})});
 
 // ---------- joueurs sur ce téléphone ----------
-const dlg=$("dlg"),HINT="Ajoute l'initiale de ton nom si ton prénom est courant (ex. Paul B.).";
+const dlg=$("dlg");
 function addCompte(cle,nom){comptes=comptes.filter(c=>c.cle!==cle);comptes.push({cle,nom});actif=cle;saveComptes()}
 function logout(cle){comptes=comptes.filter(c=>c.cle!==cle);if(actif===cle)actif=comptes[0]?comptes[0].cle:"";saveComptes();render();baseMsg()}
-function renderAcc(){if($("prof"))renderProf();
+function renderAcc(){if($("prof"))renderProf();$("addj").hidden=!comptes.length||adding;
  $("accbox").hidden=!comptes.length;
  $("acclist").innerHTML=comptes.map(c=>`<div class="ac"><button class="pick" data-pick="${esc(c.cle)}" aria-current="${c.cle===actif}">${esc(c.nom)}${c.cle===actif?" · actif":""}</button><button class="out" data-out="${esc(c.cle)}">Déconnecter</button></div>`).join("");
  $("dlgt").textContent=comptes.length?"Changer de joueur":"Qui joue ?";
- $("flbl").textContent=comptes.length?"Ajouter un joueur sur ce téléphone":"Ton prénom";
+ $("flbl").textContent=comptes.length?"Prénom du joueur à ajouter":"Ton prénom";
 }
-function showPris(on,nom){$("pris").hidden=!on;$("fnom").hidden=on;
+let adding=false;
+function showPris(on,nom){$("pris").hidden=!on;$("fnom").hidden=on||(!!comptes.length&&!adding);
  if(on)$("prist").textContent="« "+nom+" » est déjà inscrit. Si c'est bien toi (nouveau téléphone, autre navigateur), continue. Sinon, choisis un autre nom, par exemple avec l'initiale de ton nom."}
 let pending=null;
-function openDlg(){renderAcc();renderProf();showPris(false);pending=null;$("nnom").value="";$("nhint").className="hint";$("nhint").textContent=HINT;$("dlgerr").textContent="";openD(dlg);
+function openDlg(){adding=false;renderAcc();renderProf();showPris(false);pending=null;$("nnom").value="";$("nhint").className="hint";$("nhint").textContent="";$("dlgerr").textContent="";openD(dlg);
  if(!comptes.length)setTimeout(()=>$("nnom").focus(),60)}
 function done(cle,nom){addCompte(cle,nom);closeD(dlg);render();baseMsg();toast("Bonjour "+nom+" !");if(after){const a=after;after=null;apply(a[0],a[1],a[2])}}
 dlg.addEventListener("close",()=>{if(!cur())after=null});
@@ -290,22 +291,32 @@ $("me").onclick=openDlg;
 // ---------- profil facultatif (anniversaire, e-mail) ----------
 $("pjour").innerHTML='<option value="">Jour</option>'+Array.from({length:31},(_,i)=>`<option value="${pad(i+1)}">${i+1}</option>`).join("");
 $("pmois").innerHTML='<option value="">Mois</option>'+MOISL.map((m,i)=>`<option value="${pad(i+1)}">${m}</option>`).join("");
+let profCle="";
 function renderProf(){
- const c=cur();$("prof").hidden=!c;if(!c)return;
- const P=D.get("vb_prof_"+c.cle,{});$("profnom").textContent=c.nom;
- $("pjour").value=P.anniv?P.anniv.slice(3):"";$("pmois").value=P.anniv?P.anniv.slice(0,2):"";$("pmail").value=P.email||"";$("perr2").textContent="";$("perr2").className="hint"}
-$("pform").addEventListener("submit",async e=>{
- e.preventDefault();const c=cur();if(!c)return;
- const j=$("pjour").value,m=$("pmois").value,mail=$("pmail").value.trim(),ok=t=>{$("perr2").className="hint ok";$("perr2").textContent=t},ko=t=>{$("perr2").className="hint ko";$("perr2").textContent=t};
- if(!!j!==!!m)return ko("Choisis le jour et le mois.");
- if(j&&+j>new Date(2024,+m,0).getDate())return ko("Cette date n'existe pas.");
- if(mail&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail))return ko("E-mail invalide.");
- const anniv=j?m+"-"+j:"",btn=$("pform").querySelector("button");btn.disabled=true;
- try{const r=await api.profil(c.cle,mail,anniv);
-  if(r&&r.ok){D.put("vb_prof_"+c.cle,{email:mail,anniv});ok(anniv||mail?"Enregistré, merci !":"Infos effacées.");annivs=annivs.filter(a=>a.nom!==c.nom);if(anniv)annivs.push({nom:c.nom,anniv});render()}
-  else ko(r&&r.erreur==="INCONNU"?"Ce prénom n'est plus inscrit.":"Données invalides.")}
- catch(err){ko(err&&(err.code==="PGRST202"||err.code==="42883")?AERR.MAJ:RESEAU)}
- btn.disabled=false});
+ const c=cur();$("prof").hidden=!c;if(!c)return;profCle=c.cle;
+ const P=D.get("vb_prof_"+c.cle,{});
+ $("pjour").value=P.anniv?P.anniv.slice(3):"";$("pmois").value=P.anniv?P.anniv.slice(0,2):"";$("pmail").value=P.email||"";
+ $("perr2").textContent="";$("perr2").className="hint";$("psave").disabled=true}
+const profDirty=()=>{$("psave").disabled=false;$("perr2").textContent=""};
+$("pform").addEventListener("input",profDirty);$("pform").addEventListener("change",profDirty);
+$("pinfo").onclick=()=>{const h=$("phint"),o=h.hidden;h.hidden=!o;$("pinfo").setAttribute("aria-expanded",String(o))};
+async function saveProf(silent){
+ const cle=profCle,c=comptes.find(x=>x.cle===cle);if(!c)return;
+ const j=$("pjour").value,m=$("pmois").value,mail=$("pmail").value.trim(),
+  ok=t=>{if(silent)toast(t);else{$("perr2").className="hint ok";$("perr2").textContent=t}},
+  ko=t=>{if(silent)toast("Anniversaire / e-mail non enregistré : "+t);else{$("perr2").className="hint ko";$("perr2").textContent=t}};
+ if(!!j!==!!m)return ko("choisis le jour et le mois.");
+ if(j&&+j>new Date(2024,+m,0).getDate())return ko("cette date n'existe pas.");
+ if(mail&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail))return ko("e-mail invalide.");
+ const anniv=j?m+"-"+j:"";$("psave").disabled=true;
+ try{const r=await api.profil(cle,mail,anniv);
+  if(r&&r.ok){D.put("vb_prof_"+cle,{email:mail,anniv});ok(anniv||mail?"Enregistré, merci !":"Infos effacées.");annivs=annivs.filter(a=>a.nom!==c.nom);if(anniv)annivs.push({nom:c.nom,anniv});render()}
+  else{$("psave").disabled=false;ko(r&&r.erreur==="INCONNU"?"prénom plus inscrit.":"données invalides.")}}
+ catch(err){$("psave").disabled=false;ko(err&&(err.code==="PGRST202"||err.code==="42883")?AERR.MAJ:RESEAU)}}
+$("pform").addEventListener("submit",e=>{e.preventDefault();saveProf(false)});
+// fermeture avec une modification non enregistrée : on enregistre quand même
+dlg.addEventListener("close",()=>{if(!$("psave").disabled&&!$("prof").hidden)saveProf(true)});
+$("addj").onclick=()=>{adding=true;$("addj").hidden=true;showPris(false);$("nnom").focus()};
 let busy=false;
 $("fnom").addEventListener("submit",async e=>{
  e.preventDefault();const nom=normNom($("nnom").value),cle=cleOf(nom);$("dlgerr").textContent="";
@@ -320,7 +331,7 @@ $("autre").onclick=()=>{showPris(false);pending=null;$("nnom").select();$("nnom"
 let chk=0,chkT;
 $("nnom").addEventListener("input",()=>{
  clearTimeout(chkT);const nom=normNom($("nnom").value),h=$("nhint"),my=++chk;
- if(!nom){h.className="hint";h.textContent=HINT;return}
+ if(!nom){h.className="hint";h.textContent="";return}
  chkT=setTimeout(async()=>{try{const pris=await api.existe(cleOf(nom));if(my!==chk)return;h.className="hint "+(pris?"ko":"ok");h.textContent=pris?"Ce nom est déjà inscrit.":"Ce nom est disponible."}catch(e){}},350);
 });
 

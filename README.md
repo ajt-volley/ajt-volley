@@ -106,7 +106,7 @@ Réglage unique :
 
 ## Anniversaire et e-mail (facultatif)
 
-Chaque joueur peut, s'il le souhaite : bouton de son prénom (en haut à droite) → **🎂 Anniversaire et e-mail** → jour + mois, e-mail → **Enregistrer**. Tout vider puis Enregistrer efface ses infos.
+Chaque joueur peut, s'il le souhaite : bouton de son prénom (en haut à droite) → **🎂 Anniversaire et e-mail** → jour + mois, e-mail → **Enregistrer** (enregistré aussi automatiquement en fermant la fenêtre). Tout vider efface ses infos. Le petit « i » affiche l'explication.
 - L'anniversaire (jour et mois, sans l'année) s'affiche 🎂 sur la séance la plus proche, dans le bouton Partager et dans les rappels WhatsApp.
 - Les e-mails ne sont lisibles que par l'administrateur : **Administration → Joueurs → 🎂 Anniversaires et e-mails** (bouton « Copier les e-mails »).
 - « Libérer » un joueur efface aussi son anniversaire et son e-mail.

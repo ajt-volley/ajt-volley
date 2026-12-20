@@ -175,9 +175,18 @@ dialog::backdrop{background:#050a16b3}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
 /* ---- profil joueur (anniversaire, e-mail) ---- */
-.prof summary{cursor:pointer;font-size:14px;font-weight:600}
-.prof form{display:grid;gap:8px;margin-top:8px}
+.prof{display:grid;gap:6px;border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.profh{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;font-weight:600}
+.profh small{color:var(--mute);font-weight:500}
+.info{flex:none;width:26px;height:26px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--mute);font-weight:700;font-style:italic;font-family:Georgia,serif;cursor:pointer}
+.info[aria-expanded="true"]{color:var(--ink);border-color:var(--ink)}
+#pform{display:grid;gap:6px}
+.pdm{display:grid;grid-template-columns:1fr 2fr;gap:6px}
+.pml{display:grid;grid-template-columns:1fr auto;gap:6px}
+.pml .btn{width:auto;min-height:44px;padding:0 14px}
+#psave:disabled{background:transparent;color:var(--mute);border:1px solid var(--line);opacity:1}
+#perr2:empty,#nhint:empty{display:none}
 .l2 .bd{color:var(--ink);font-weight:700}
 #pprofbox{display:grid;gap:6px;font-size:13px}
 #pprofbox table{width:100%;border-collapse:collapse}#pprofbox td{padding:3px 4px;border-bottom:1px solid var(--line)}
-.pdm{display:grid;grid-template-columns:1fr 2fr;gap:8px}
+
