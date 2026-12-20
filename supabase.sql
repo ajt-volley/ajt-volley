@@ -1,0 +1,196 @@
+-- Volley AJT — base de données Supabase
+-- À exécuter UNE fois : Supabase > SQL Editor > New query > coller tout le fichier > Run
+-- Peut être relancé sans risque (mise à jour). Ne contient aucun code administrateur.
+
+create extension if not exists pgcrypto with schema extensions;
+
+-- ---------- Joueurs (cle = nom en minuscules : « paul » = « Paul ») ----------
+create table if not exists public.joueurs (
+  cle   text primary key check (char_length(cle) between 1 and 40),
+  nom   text not null check (char_length(nom) between 1 and 40),
+  cree  timestamptz not null default now()
+);
+
+-- ---------- Réponses : une par joueur et par jour de séance ----------
+create table if not exists public.reponses (
+  cle     text not null check (char_length(cle) between 1 and 40),
+  nom     text not null check (char_length(nom) between 1 and 40),
+  jour    text not null check (jour ~ '^\d{4}-\d{2}-\d{2}$'),
+  statut  text not null check (statut in ('y','n')),
+  maj     timestamptz not null default now(),
+  primary key (cle, jour)
+);
+create index if not exists reponses_jour on public.reponses(jour);
+
+-- ---------- Modifications de séances par l'administrateur (une ligne par jour) ----------
+-- annulee = true : séance annulée ; false : séance maintenue/ajoutée (même en vacances ou férié)
+-- debut/fin : horaires en heures décimales (17.5 = 17h30), vides = horaires habituels
+create table if not exists public.seances (
+  jour     text primary key check (jour ~ '^\d{4}-\d{2}-\d{2}$'),
+  annulee  boolean not null default false,
+  debut    numeric(4,2),
+  fin      numeric(4,2),
+  note     text check (note is null or char_length(note) <= 60),
+  maj      timestamptz not null default now(),
+  check ((debut is null and fin is null) or
+         (debut >= 6 and fin <= 24 and debut < fin and debut * 2 = trunc(debut * 2) and fin * 2 = trunc(fin * 2)))
+);
+
+-- ---------- Vacances scolaires zone A (remplace la liste de config.js dès qu'elle n'est pas vide) ----------
+create table if not exists public.vacances (
+  debut  text primary key check (debut ~ '^\d{4}-\d{2}-\d{2}$'),
+  fin    text not null check (fin ~ '^\d{4}-\d{2}-\d{2}$'),
+  nom    text not null check (char_length(nom) between 1 and 60),
+  check (debut < fin)
+);
+
+-- ---------- Code administrateur (haché, illisible depuis la page) ----------
+create table if not exists public.admin (
+  id            int primary key default 1 check (id = 1),
+  code_hash     text not null,
+  echecs        int not null default 0,
+  bloque_jusqua timestamptz
+);
+
+alter table public.joueurs  enable row level security;
+alter table public.reponses enable row level security;
+alter table public.seances  enable row level security;
+alter table public.vacances enable row level security;
+alter table public.admin    enable row level security;   -- aucune règle : personne ne le lit depuis la page
+
+-- ---------- Droits ----------
+drop policy if exists "lecture" on public.joueurs;
+drop policy if exists "ajout"   on public.joueurs;
+create policy "lecture" on public.joueurs for select to anon, authenticated using (true);
+create policy "ajout"   on public.joueurs for insert to anon, authenticated with check (cle = lower(nom));
+
+-- Réponses : lecture par tous ; écriture uniquement pour un nom inscrit, avec son nom exact
+drop policy if exists "lecture"     on public.reponses;
+drop policy if exists "ajout"       on public.reponses;
+drop policy if exists "modif"       on public.reponses;
+drop policy if exists "suppression" on public.reponses;
+create policy "lecture" on public.reponses for select to anon, authenticated using (true);
+create policy "ajout" on public.reponses for insert to anon, authenticated
+  with check (exists (select 1 from public.joueurs j where j.cle = reponses.cle and j.nom = reponses.nom));
+create policy "modif" on public.reponses for update to anon, authenticated using (true)
+  with check (exists (select 1 from public.joueurs j where j.cle = reponses.cle and j.nom = reponses.nom));
+create policy "suppression" on public.reponses for delete to anon, authenticated using (true);
+
+drop policy if exists "lecture" on public.seances;
+create policy "lecture" on public.seances for select to anon, authenticated using (true);
+drop policy if exists "lecture" on public.vacances;
+create policy "lecture" on public.vacances for select to anon, authenticated using (true);
+
+revoke all on public.joueurs, public.reponses, public.seances, public.vacances, public.admin from anon, authenticated;
+grant select, insert on public.joueurs to anon, authenticated;
+grant select, insert, update, delete on public.reponses to anon, authenticated;
+grant select on public.seances, public.vacances to anon, authenticated;   -- écriture via les fonctions admin
+
+-- ---------- Fonctions administrateur ----------
+-- Vérifie le code (5 erreurs => blocage 15 min). Renvoie 'OK', 'CODE', 'BLOQUE' ou 'PAS_DE_CODE'.
+create or replace function public.admin_check(p_code text) returns text
+language plpgsql security definer set search_path = public, extensions as $$
+declare r admin%rowtype;
+begin
+  select * into r from admin where id = 1 for update;
+  if not found then return 'PAS_DE_CODE'; end if;
+  if r.bloque_jusqua is not null and r.bloque_jusqua > now() then return 'BLOQUE'; end if;
+  if r.code_hash <> crypt(coalesce(p_code, ''), r.code_hash) then
+    if r.echecs + 1 >= 5 then
+      update admin set echecs = 0, bloque_jusqua = now() + interval '15 minutes' where id = 1;
+      return 'BLOQUE';
+    end if;
+    update admin set echecs = r.echecs + 1 where id = 1;
+    return 'CODE';
+  end if;
+  update admin set echecs = 0, bloque_jusqua = null where id = 1;
+  return 'OK';
+end $$;
+
+create or replace function public.admin_connexion(p_code text) returns json
+language plpgsql security definer set search_path = public, extensions as $$
+declare v text := admin_check(p_code);
+begin
+  return case when v = 'OK' then json_build_object('ok', true) else json_build_object('erreur', v) end;
+end $$;
+
+drop function if exists public.admin_seance(text, text, boolean, numeric, numeric, text);
+create function public.admin_seance(p_code text, p_jour text, p_annulee boolean,
+  p_debut numeric, p_fin numeric, p_note text) returns json
+language plpgsql security definer set search_path = public, extensions as $$
+declare v text := admin_check(p_code);
+begin
+  if v <> 'OK' then return json_build_object('erreur', v); end if;
+  insert into seances(jour, annulee, debut, fin, note, maj)
+  values (p_jour, coalesce(p_annulee, false), p_debut, p_fin, nullif(btrim(p_note), ''), now())
+  on conflict (jour) do update set annulee = excluded.annulee, debut = excluded.debut, fin = excluded.fin,
+    note = excluded.note, maj = now();
+  return json_build_object('ok', true);
+exception when check_violation or invalid_text_representation then
+  return json_build_object('erreur', 'INVALIDE');
+end $$;
+
+create or replace function public.admin_retablir(p_code text, p_jour text) returns json
+language plpgsql security definer set search_path = public, extensions as $$
+declare v text := admin_check(p_code);
+begin
+  if v <> 'OK' then return json_build_object('erreur', v); end if;
+  delete from seances where jour = p_jour;
+  return json_build_object('ok', true);
+end $$;
+
+create or replace function public.admin_vacances(p_code text, p_liste jsonb) returns json
+language plpgsql security definer set search_path = public, extensions as $$
+declare v text := admin_check(p_code); e jsonb;
+begin
+  if v <> 'OK' then return json_build_object('erreur', v); end if;
+  if jsonb_typeof(p_liste) <> 'array' or jsonb_array_length(p_liste) > 100 then
+    return json_build_object('erreur', 'INVALIDE');
+  end if;
+  delete from vacances where true;
+  for e in select * from jsonb_array_elements(p_liste) loop
+    insert into vacances(debut, fin, nom) values (e->>'debut', e->>'fin', btrim(e->>'nom'));
+  end loop;
+  return json_build_object('ok', true);
+exception when check_violation or not_null_violation or unique_violation then
+  return json_build_object('erreur', 'INVALIDE');
+end $$;
+
+create or replace function public.admin_supprimer_joueur(p_code text, p_cle text, p_reponses boolean) returns json
+language plpgsql security definer set search_path = public, extensions as $$
+declare v text := admin_check(p_code);
+begin
+  if v <> 'OK' then return json_build_object('erreur', v); end if;
+  delete from joueurs where cle = p_cle;
+  if coalesce(p_reponses, false) then delete from reponses where cle = p_cle; end if;
+  return json_build_object('ok', true);
+end $$;
+
+-- Définit ou change le code administrateur : à lancer uniquement depuis le SQL Editor
+create or replace function public.definir_code_admin(p_code text) returns text
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if coalesce(p_code, '') !~ '^\S{6,40}$' then raise exception 'Le code doit faire 6 à 40 caractères, sans espace'; end if;
+  insert into admin(id, code_hash) values (1, crypt(p_code, gen_salt('bf')))
+  on conflict (id) do update set code_hash = excluded.code_hash, echecs = 0, bloque_jusqua = null;
+  return 'Code administrateur enregistré';
+end $$;
+
+revoke all on function public.admin_check(text), public.admin_connexion(text),
+  public.admin_seance(text, text, boolean, numeric, numeric, text), public.admin_retablir(text, text),
+  public.admin_vacances(text, jsonb), public.admin_supprimer_joueur(text, text, boolean),
+  public.definir_code_admin(text) from public, anon, authenticated;
+grant execute on function public.admin_connexion(text),
+  public.admin_seance(text, text, boolean, numeric, numeric, text), public.admin_retablir(text, text),
+  public.admin_vacances(text, jsonb), public.admin_supprimer_joueur(text, text, boolean)
+  to anon, authenticated;
+
+-- ---------- Mises à jour en direct sur les écrans ouverts ----------
+do $$ begin alter publication supabase_realtime add table public.reponses; exception when duplicate_object then null; end $$;
+do $$ begin alter publication supabase_realtime add table public.seances;  exception when duplicate_object then null; end $$;
+do $$ begin alter publication supabase_realtime add table public.vacances; exception when duplicate_object then null; end $$;
+
+-- ---------- Ensuite (NOUVELLE requête), en remplaçant mon-code : ----------
+--   select public.definir_code_admin('mon-code');
+-- ---------- Ménage annuel (facultatif) : réponses de plus d'un an ----------
+--   delete from public.reponses where jour < to_char(now() - interval '1 year', 'YYYY-MM-DD');

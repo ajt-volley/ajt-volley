@@ -1,0 +1,102 @@
+# Volley AJT Le Taillan — qui vient ?
+
+Page web où chaque joueur indique **Oui / Non** pour chaque séance (lundi et jeudi 17h30–19h30, Collège du Taillan-Médoc).
+Un mois tient sur un écran de téléphone. Pas de compte : chaque joueur tape son prénom une fois et son téléphone s'en souvient.
+Pas de séance pendant les vacances scolaires (zone A), les jours fériés et les ponts (lundi avant un mardi férié) : tout est calculé automatiquement.
+
+## Fichiers à envoyer (tous, à la racine du dépôt)
+
+| Fichier | Rôle |
+|---|---|
+| `index.html` | La page |
+| `app.js` | Le fonctionnement |
+| `app.css` | La mise en forme |
+| `config.js` | Vos réglages (clés Supabase, créneaux, lieu, vacances) |
+| `manifest.webmanifest` | Icône « Ajouter à l'écran d'accueil » (Android et iPhone) |
+| `icon-192.png`, `icon-512.png`, `icon-maskable.png`, `apple-touch-icon.png` | Icônes |
+| `og.png` | Image d'aperçu du lien dans WhatsApp |
+| `supabase.sql` | À exécuter dans Supabase (ne sert pas sur le site, peut rester dans le dépôt) |
+
+Sans clés Supabase, la page fonctionne en **mode démonstration** (données sur l'appareil, code admin `0000`).
+
+## 1. Base de données Supabase (gratuit, ~5 min)
+
+1. https://supabase.com → **Start your project** → créez le compte → **New project** : nom `volley-ajt`, région **Europe (Paris)** ou **Frankfurt**, mot de passe de base généré (gardez-le dans votre gestionnaire). → **Create new project**.
+2. Menu de gauche **SQL Editor** → **New query** → collez tout `supabase.sql` → **Run**.
+   Vérification : le bas de l'écran affiche `Success. No rows returned`.
+3. **New query** à nouveau, tapez (remplacez `mon-code` par votre code admin, 6 caractères minimum, sans espace) :
+   `select public.definir_code_admin('mon-code');`
+   Vérification : la réponse est `Code administrateur enregistré`.
+4. **Project Settings** (roue crantée) → **API Keys** : copiez la clé **Publishable** (ou `anon public`).
+   **Project Settings → Data API** : copiez la **Project URL**. N'utilisez jamais la clé `secret` / `service_role`.
+5. Dans `config.js`, remplacez seulement ces deux lignes :
+   ```js
+   supabaseUrl: "https://VOTRE-ID.supabase.co",
+   supabaseKey: "sb_publishable_...",
+   ```
+
+Vérification depuis un terminal (remplacez l'URL et la clé) :
+```bash
+curl -s "https://VOTRE-ID.supabase.co/rest/v1/joueurs?select=cle&limit=1" -H "apikey: sb_publishable_..."
+```
+Résultat attendu : `[]`
+
+## 2. Mise en ligne GitHub Pages (gratuit, ~5 min)
+
+1. https://github.com → **+** (en haut à droite) → **New repository** : nom `volley-ajt`, **Public** → **Create repository**.
+2. Lien **uploading an existing file** → glissez tous les fichiers du tableau ci-dessus → **Commit changes**.
+3. **Settings** → **Pages** → *Source* : **Deploy from a branch** ; *Branch* : `main` / `/ (root)` → **Save**.
+4. Après 1 à 2 minutes, l'adresse s'affiche en haut de la page **Settings → Pages** : `https://VOTRE-COMPTE.github.io/volley-ajt/`.
+5. Dans `index.html`, remplacez `ADRESSE-DU-SITE` dans la ligne `og:image` par cette adresse sans la barre finale, ex. :
+   `<meta property="og:image" content="https://VOTRE-COMPTE.github.io/volley-ajt/og.png">`
+   (sur GitHub : ouvrir `index.html` → crayon ✎ → modifier → **Commit changes**).
+
+Vérification :
+```bash
+curl -sI https://VOTRE-COMPTE.github.io/volley-ajt/ | head -1
+curl -s https://VOTRE-COMPTE.github.io/volley-ajt/config.js | grep supabaseUrl
+```
+Résultats attendus : `HTTP/2 200`, puis la ligne avec votre URL Supabase.
+Ouvrez la page : le bandeau jaune « Mode démonstration » ne doit **pas** apparaître.
+
+## 3. Partager
+
+Postez le lien dans le groupe WhatsApp « Volley-ball Taillan ». Sur téléphone, chacun peut faire
+**Partager → Sur l'écran d'accueil** (iPhone, Safari) ou **⋮ → Ajouter à l'écran d'accueil** (Android, Chrome).
+
+## Utilisation
+
+- **Joueur** : « Mon prénom » → prénom → puis **Oui / Non** sur chaque séance. Toucher à nouveau le même bouton retire la réponse.
+  « Tout oui / Tout non » répond pour toutes les séances du mois encore sans réponse. Toucher le nombre de présents affiche les noms.
+- **Partager** : envoie dans WhatsApp le nombre et les noms des présents de la prochaine séance, avec le lien.
+- **Y aller** : itinéraire Google Maps, Waze ou Plans (iPhone) vers le collège.
+- **Administrateur** : bas de page → « Accès administrateur » → code. Un bouton ✎ apparaît sur chaque ligne :
+  annuler une séance (avec motif), changer ses horaires, maintenir une séance en vacances/férié, ou « + Ajouter une séance exceptionnelle ».
+  Menu « Administration » : **Joueurs inscrits** (libérer un nom) et **Vacances scolaires** (« Récupérer les dates officielles » → vérifier → « Enregistrer »).
+  Après 5 codes faux, l'accès est bloqué 15 minutes.
+
+## Entretien
+
+- **Chaque été** : Administration → Vacances scolaires → Récupérer les dates officielles → Enregistrer.
+- **Lieu exact** : si l'itinéraire tombe à côté de l'entrée du gymnase, mettez les coordonnées GPS dans `config.js` (`lat:` et `lon:`).
+- **Changer de créneaux** : ligne `creneaux` de `config.js` (ex. `{ 1: [18, 20], 4: [17.5, 19.5] }`).
+- **Supabase gratuit** : mis en pause après 7 jours sans aucune visite (pas le cas en saison). Sinon : bouton **Restore project**.
+
+## Problèmes fréquents
+
+| Message / symptôme | Cause | Correction |
+|---|---|---|
+| Bandeau jaune « Mode démonstration » en ligne | `config.js` sans URL/clé ou pas envoyé | Remplir les 2 lignes, renvoyer `config.js` |
+| « Le service de réponses n'a pas pu se charger » | CDN jsdelivr bloqué (réseau filtrant) ou fichier modifié | Recharger sur une autre connexion (4G) ; ne pas modifier la ligne `<script … supabase.js … integrity>` |
+| « Impossible de charger les réponses » | URL/clé fausse, SQL non exécuté, projet en pause | Refaire le test `curl` (étape 1) ; relancer `supabase.sql` ; **Restore project** |
+| `relation "public.joueurs" does not exist` (curl) | `supabase.sql` pas exécuté | SQL Editor → coller → Run |
+| « Aucun code administrateur n'est encore défini » | Étape 1.3 oubliée | `select public.definir_code_admin('mon-code');` |
+| « Code administrateur incorrect » / « Trop d'essais » | Mauvais code / 5 erreurs | Réessayer ou attendre 15 min ; redéfinir le code avec la même commande |
+| Page 404 sur github.io | Pages pas activé ou fichiers dans un sous-dossier | Settings → Pages ; `index.html` doit être à la racine |
+| Aperçu WhatsApp sans image | `og:image` non remplacé, ou cache WhatsApp | Remplacer `ADRESSE-DU-SITE` ; repartager le lien avec `?v=2` à la fin |
+| « Ce nom est déjà inscrit » | Même prénom déjà pris | « C'est moi » si c'est vous, sinon ajouter l'initiale |
+
+## Limites connues
+
+- Pas de mot de passe joueur : quelqu'un qui a le lien peut répondre au nom d'un autre (via « C'est moi »). Partagez le lien uniquement dans le groupe.
+- Le code admin est mémorisé sur le téléphone de l'administrateur jusqu'à « Quitter le mode administrateur ».

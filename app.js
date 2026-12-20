@@ -1,0 +1,477 @@
+(function(){
+"use strict";
+const CFG=window.VOLLEY_CONFIG||{};
+let VACANCES=Array.isArray(CFG.vacances)?CFG.vacances.slice():[];
+const CREN={};Object.entries(CFG.creneaux||{1:[17.5,19.5],4:[17.5,19.5]}).forEach(([k,v])=>{if(Array.isArray(v)&&v[1]>v[0])CREN[+k]=[+v[0],+v[1]]});
+const LIEU=Object.assign({nom:"Collège du Taillan-Médoc",adresse:"Avenue de Soulac, 33320 Le Taillan-Médoc",lat:null,lon:null},CFG.lieu||{});
+const PONTS=CFG.ponts!==false;
+const CLUB=CFG.club||"Volley AJT";
+const JOURS=["dimanche","lundi","mardi","mercredi","jeudi","vendredi","samedi"];
+const J3=["dim.","lun.","mar.","mer.","jeu.","ven.","sam."];
+const MOIS=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
+const MOISL=["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
+const RESEAU="Problème de connexion. Réessaie.";
+const $=i=>document.getElementById(i);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad=n=>String(n).padStart(2,"0");
+const iso=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const parse=s=>{const p=String(s).split("-").map(Number);return new Date(p[0],p[1]-1,p[2])};
+const addD=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return iso(d)};
+const hh=h=>{const H=Math.floor(h),M=Math.round((h-H)*60);return H+"h"+(M?pad(M):"")};
+const hhs=h=>{const H=Math.floor(h),M=Math.round((h-H)*60);return H+"h"+pad(M)};
+const at=(d,h)=>new Date(d.getFullYear(),d.getMonth(),d.getDate(),Math.floor(h),Math.round(h%1*60));
+const normNom=n=>String(n||"").trim().replace(/\s+/g," ");
+const cleOf=n=>normNom(n).toLowerCase();
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const fmtLong=s=>{const d=parse(s);return JOURS[d.getDay()]+" "+d.getDate()+" "+MOISL[d.getMonth()]+" "+d.getFullYear()};
+const fmtCourt=s=>{const d=parse(s);return J3[d.getDay()]+" "+d.getDate()+" "+MOIS[d.getMonth()]};
+
+// ---------- jours fériés et ponts ----------
+function paques(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),
+ h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),n=h+l-7*m+114;
+ return new Date(y,Math.floor(n/31)-1,n%31+1)}
+const FER={};
+function feries(y){
+ if(FER[y])return FER[y];
+ const p=iso(paques(y)),F={};
+ F[y+"-01-01"]="Jour de l'an";F[addD(p,1)]="Lundi de Pâques";F[y+"-05-01"]="Fête du Travail";F[y+"-05-08"]="Victoire 1945";
+ F[addD(p,39)]="Ascension";F[addD(p,50)]="Lundi de Pentecôte";F[y+"-07-14"]="Fête nationale";F[y+"-08-15"]="Assomption";
+ F[y+"-11-01"]="Toussaint";F[y+"-11-11"]="Armistice";F[y+"-12-25"]="Noël";
+ return FER[y]=F}
+const ferie=s=>feries(+s.slice(0,4))[s]||null;
+function pont(s){if(!PONTS)return null;const dow=parse(s).getDay();
+ if(dow===1&&ferie(addD(s,1)))return "Pont ("+ferie(addD(s,1))+" le mardi)";
+ if(dow===5&&ferie(addD(s,-1)))return "Pont ("+ferie(addD(s,-1))+" le jeudi)";
+ return null}
+const vacOf=s=>VACANCES.find(p=>p.debut<=s&&s<p.fin)||null;
+const vacNom=v=>String(v.nom).replace(/\s*\d{4}$/,"");
+
+// état prévu par le calendrier (sans modification de l'administrateur)
+function calendrier(s){
+ const dow=parse(s).getDay(),r=CREN[dow]||null;
+ if(!r)return {on:false,r:null,kind:"none",why:"Pas de séance habituelle le "+JOURS[dow]};
+ const f=ferie(s);if(f)return {on:false,r,kind:"fer",why:"Férié · "+f};
+ const p=pont(s);if(p)return {on:false,r,kind:"pont",why:p};
+ const v=vacOf(s);if(v)return {on:false,r,kind:"vac",why:"Vacances · "+v.nom,v};
+ return {on:true,r,kind:"ok",why:""}}
+
+// ---------- état ----------
+const now0=new Date();
+let view={y:now0.getFullYear(),m:now0.getMonth()},rows=[],mods={},ready=false,sb=null,open=new Set();
+let admin=store.get("vb_admin")||"";
+let comptes=[];try{comptes=JSON.parse(store.get("vb_comptes")||"[]").filter(c=>c&&c.cle&&c.nom).map(c=>({cle:String(c.cle),nom:String(c.nom)}))}catch(e){}
+let actif=store.get("vb_actif")||"";
+const cur=()=>comptes.find(c=>c.cle===actif)||null;
+const saveComptes=()=>{store.set("vb_comptes",JSON.stringify(comptes));store.set("vb_actif",actif)};
+
+// ---------- serveur : Supabase, ou démonstration locale ----------
+const configured=!!(CFG.supabaseUrl&&CFG.supabaseKey);
+const demo=!configured;
+const D={get(k,d){try{const v=JSON.parse(store.get(k)||"null");return v==null?d:v}catch(e){return d}},put(k,v){store.set(k,JSON.stringify(v))}};
+const A=code=>code==="0000";
+const api=demo?{
+ async existe(cle){return !!D.get("vb_demo_noms",{})[cle]},
+ async creer(cle,nom){const N=D.get("vb_demo_noms",{});if(N[cle])return false;N[cle]=nom;D.put("vb_demo_noms",N);return true},
+ async nomDe(cle){return D.get("vb_demo_noms",{})[cle]||null},
+ async load(a,b){return D.get("vb_demo_rep",[]).filter(r=>r.jour>=a&&r.jour<b)},
+ async seances(a,b){return D.get("vb_demo_seances",[]).filter(r=>r.jour>=a&&r.jour<b)},
+ async put(list){let R=D.get("vb_demo_rep",[]);list.forEach(x=>{R=R.filter(r=>!(r.cle===x.cle&&r.jour===x.jour));if(x.statut)R.push(x)});D.put("vb_demo_rep",R)},
+ async adminLogin(code){return A(code)?{ok:true}:{erreur:"CODE"}},
+ async adminSet(code,jour,annulee,debut,fin,note){if(!A(code))return {erreur:"CODE"};const L=D.get("vb_demo_seances",[]).filter(r=>r.jour!==jour);L.push({jour,annulee,debut,fin,note});D.put("vb_demo_seances",L);return {ok:true}},
+ async adminReset(code,jour){if(!A(code))return {erreur:"CODE"};D.put("vb_demo_seances",D.get("vb_demo_seances",[]).filter(r=>r.jour!==jour));return {ok:true}},
+ async vacances(){return D.get("vb_demo_vac",[])},
+ async adminVacances(code,liste){if(!A(code))return {erreur:"CODE"};D.put("vb_demo_vac",liste);return {ok:true}},
+ async joueurs(){return Object.entries(D.get("vb_demo_noms",{})).map(([cle,nom])=>({cle,nom}))},
+ async adminSupprJoueur(code,cle,rep){if(!A(code))return {erreur:"CODE"};const N=D.get("vb_demo_noms",{});delete N[cle];D.put("vb_demo_noms",N);if(rep)D.put("vb_demo_rep",D.get("vb_demo_rep",[]).filter(r=>r.cle!==cle));return {ok:true}}
+}:{
+ async existe(cle){const {data,error}=await sb.from("joueurs").select("cle").eq("cle",cle).limit(1);if(error)throw error;return data.length>0},
+ async creer(cle,nom){const {error}=await sb.from("joueurs").insert({cle,nom});if(!error)return true;if(error.code==="23505")return false;throw error},
+ async nomDe(cle){const {data,error}=await sb.from("joueurs").select("nom").eq("cle",cle).limit(1);if(error)throw error;return data[0]?data[0].nom:null},
+ async load(a,b){const {data,error}=await sb.from("reponses").select("cle,nom,jour,statut").gte("jour",a).lt("jour",b);if(error)throw error;return data},
+ async seances(a,b){const {data,error}=await sb.from("seances").select("jour,annulee,debut,fin,note").gte("jour",a).lt("jour",b);if(error)throw error;return data},
+ async put(list){
+  const up=list.filter(x=>x.statut),del=list.filter(x=>!x.statut);
+  if(up.length){const {error}=await sb.from("reponses").upsert(up.map(x=>Object.assign({},x,{maj:new Date().toISOString()})),{onConflict:"cle,jour"});if(error)throw error}
+  for(const x of del){const {error}=await sb.from("reponses").delete().eq("cle",x.cle).eq("jour",x.jour);if(error)throw error}},
+ async adminLogin(code){return rpc("admin_connexion",{p_code:code})},
+ async adminSet(code,jour,annulee,debut,fin,note){return rpc("admin_seance",{p_code:code,p_jour:jour,p_annulee:annulee,p_debut:debut,p_fin:fin,p_note:note})},
+ async adminReset(code,jour){return rpc("admin_retablir",{p_code:code,p_jour:jour})},
+ async vacances(){const {data,error}=await sb.from("vacances").select("nom,debut,fin").order("debut");if(error)throw error;return data},
+ async adminVacances(code,liste){return rpc("admin_vacances",{p_code:code,p_liste:liste})},
+ async joueurs(){const {data,error}=await sb.from("joueurs").select("cle,nom").order("nom").limit(1000);if(error)throw error;return data},
+ async adminSupprJoueur(code,cle,rep){return rpc("admin_supprimer_joueur",{p_code:code,p_cle:cle,p_reponses:rep})}
+};
+async function rpc(f,args){const {data,error}=await sb.rpc(f,args);if(error)throw error;return data}
+
+// ---------- séances du mois ----------
+function mois(){
+ const {y,m}=view,n=new Date(y,m+1,0).getDate(),out=[];
+ for(let j=1;j<=n;j++){
+  const d=new Date(y,m,j),s=iso(d),o=mods[s],c=calendrier(s);
+  if(!o&&c.kind==="none")continue;
+  let on=c.on,r=c.r,why=c.why,kind=c.kind,tag="";
+  if(o){
+   if(o.annulee){on=false;kind="ann";why="Annulée"+(o.note?" · "+o.note:"")}
+   else{on=true;kind="ok";if(o.debut!=null&&o.fin!=null)r=[o.debut,o.fin];
+    if(!c.on)tag=c.kind==="none"?"en plus":"maintenue";
+    else if(c.r&&r&&(r[0]!==c.r[0]||r[1]!==c.r[1]))tag=hh(r[0])+"–"+hh(r[1]);
+    if(o.note)tag=tag?tag+" · "+o.note:o.note}
+  }
+  if(on&&!r){on=false;kind="ann";why="Horaires manquants"}
+  out.push({d,s,on,r,kind,why,tag,v:c.v||null,mod:!!o,end:at(d,r?r[1]:24),start:at(d,r?r[0]:0)});
+ }
+ return out}
+
+// mois de la prochaine séance prévue par le calendrier (avant chargement des modifications)
+function moisProchain(){
+ const d=new Date();d.setHours(0,0,0,0);
+ for(let i=0;i<200;i++){const s=iso(d),c=calendrier(s);if(c.on&&at(d,c.r[1])>new Date())return {y:d.getFullYear(),m:d.getMonth()};d.setDate(d.getDate()+1)}
+ return {y:now0.getFullYear(),m:now0.getMonth()}}
+
+// ---------- affichage ----------
+function renderMe(){
+ const c=cur(),b=$("me");
+ b.textContent=c?c.nom+" ▾":"Mon prénom";
+ b.className="pill"+(c?"":" none");
+ b.setAttribute("aria-label",c?"Joueur : "+c.nom+". Changer de joueur":"Indiquer mon prénom");
+ document.body.classList.toggle("adm",!!admin);
+ $("addbtn").hidden=!admin;
+ $("admbtn").textContent=admin?"Administration":"Accès administrateur";
+}
+const byDay=()=>{const by={};rows.forEach(r=>(by[r.jour]=by[r.jour]||[]).push(r));Object.values(by).forEach(L=>L.sort((p,q)=>p.nom.localeCompare(q.nom,"fr")));return by};
+
+function render(){
+ renderMe();
+ $("mt").textContent=MOISL[view.m].replace(/^./,c=>c.toUpperCase())+" "+view.y;
+ const L=mois(),now=new Date(),me=cur(),myCle=me?me.cle:"",by=byDay();
+ const nextS=L.find(x=>x.on&&x.end>now);
+ const items=[];let i=0;
+ while(i<L.length){
+  const x=L[i];
+  if(!x.on&&x.kind==="vac"&&!x.mod){
+   let j=i;while(j+1<L.length&&!L[j+1].on&&L[j+1].kind==="vac"&&!L[j+1].mod&&L[j+1].v===x.v)j++;
+   items.push({vac:x.v,first:x,last:L[j],n:j-i+1});i=j+1;continue}
+  items.push(x);i++}
+ const html=items.map(x=>{
+  if(x.vac){
+   const v=x.vac,rep=parse(v.fin),last=addD(v.fin,-1);
+   return `<li class="row off vac"><div class="offt">🏖️ <b>Vacances de ${esc(vacNom(v))}</b> · reprise ${esc(J3[rep.getDay()]+" "+rep.getDate()+" "+MOIS[rep.getMonth()])}</div><button class="ed admin-only" data-edit="${x.first.s}" aria-label="Modifier une séance de ces vacances">✎</button></li>`}
+  const dt=`<div class="dt"><span>${J3[x.d.getDay()]}</span><b>${x.d.getDate()}</b></div>`;
+  const ed=`<button class="ed admin-only" data-edit="${x.s}" aria-label="Modifier la séance du ${esc(fmtLong(x.s))}">✎</button>`;
+  if(!x.on)return `<li class="row off">${dt}<div class="offt">${x.kind==="ann"?"❌ ":""}${esc(x.why)}</div><span></span>${ed}</li>`;
+  const list=by[x.s]||[],yes=list.filter(r=>r.statut==="y"),no=list.filter(r=>r.statut==="n");
+  const v=myCle?((list.find(r=>r.cle===myCle)||{}).statut||""):"";
+  const past=x.end<now,lock=!ready||past,isOpen=open.has(x.s);
+  const names=yes.map(r=>r.nom).join(", ");
+  return `<li class="row${v?" s-"+v:""}${past?" past":""}${x===nextS?" next":""}" data-s="${x.s}">${dt}
+   <button class="mid" data-open="${x.s}" aria-expanded="${isOpen}" aria-label="${yes.length} présent${yes.length>1?"s":""}, ${no.length} absent${no.length>1?"s":""} le ${esc(fmtLong(x.s))}. Voir les noms">
+    <span class="l1"><b>${ready?yes.length:"…"}</b> présent${yes.length>1?"s":""}${no.length?` <span class="ab">· ${no.length} absent${no.length>1?"s":""}</span>`:""}${x.tag?`<span class="tag">${esc(x.tag)}</span>`:""}</span>
+    <span class="l2">${esc(names)}</span>
+   </button>
+   <div class="seg" role="group" aria-label="Ma présence le ${esc(fmtLong(x.s))}">
+    <button class="y" data-k="${x.s}" data-v="y" aria-pressed="${v==="y"}"${lock?" disabled":""}>Oui</button>
+    <button class="n" data-k="${x.s}" data-v="n" aria-pressed="${v==="n"}"${lock?" disabled":""}>Non</button>
+   </div>${ed}
+   ${isOpen?`<div class="who">${yes.map(r=>`<span class="chip${r.cle===myCle?" me":""}">${esc(r.nom)}</span>`).join("")}${no.map(r=>`<span class="chip no">${esc(r.nom)}</span>`).join("")}${list.length?"":'<span class="info">Aucune réponse pour l\'instant.</span>'}${x.r?`<span class="info">${esc(hhs(x.r[0])+" – "+hhs(x.r[1])+" · "+LIEU.nom)}</span>`:""}</div>`:""}
+  </li>`}).join("");
+ const foc=document.activeElement&&document.activeElement.closest&&document.activeElement.closest("#list")?[document.activeElement.dataset.k||document.activeElement.dataset.open,document.activeElement.dataset.v||""]:null;
+ $("list").innerHTML=html||`<li class="empty">Aucune séance prévue ce mois-ci.</li>`;
+ if(foc){const el=$("list").querySelector(foc[1]?`[data-k="${foc[0]}"][data-v="${foc[1]}"]`:`[data-open="${foc[0]}"]`);if(el)el.focus()}
+ renderSum(L,by,nextS,myCle,now);
+}
+
+function renderSum(L,by,nextS,myCle,now){
+ const s=$("sum"),parts=[];
+ if(nextS){const n=(by[nextS.s]||[]).filter(r=>r.statut==="y").length;
+  parts.push(`<span>Prochaine : <b>${esc(fmtCourt(nextS.s))}</b> · <b>${ready?n:"…"}</b> ✓</span><span class="sp"></span><button class="mini wa" id="share" data-s="${nextS.s}">Partager</button>`)}
+ else parts.push(`<span>Plus de séance à venir ce mois-ci.</span><span class="sp"></span>`);
+ s.innerHTML=parts.join("");
+ const todo=ready&&myCle?L.filter(x=>x.on&&x.end>now&&!(by[x.s]||[]).some(r=>r.cle===myCle)):[];
+ const t2=$("todo");if(t2)t2.remove();
+ if(todo.length>1)s.insertAdjacentHTML("afterend",`<div class="sum" id="todo"><span><b>${todo.length}</b> sans réponse de ta part</span><span class="sp"></span><button class="mini y" data-allv="y">Tout oui</button><button class="mini n" data-allv="n">Tout non</button></div>`);
+}
+
+function renderCal(){$("cal").innerHTML=VACANCES.map(p=>`<tr><td>${esc(p.nom)}</td><td>${esc(fmtCourt(p.debut))} ${esc(p.debut.slice(0,4))}</td><td>${esc(fmtCourt(p.fin))}</td></tr>`).join("")}
+
+let msgT;
+function msg(t,cls){const m=$("msg");m.textContent=t;m.className=cls||""}
+function baseMsg(){
+ if(demo)msg("Mode démonstration : les réponses restent sur cet appareil (code admin : 0000).","demo");
+ else if(!cur())msg("Touche « Mon prénom » en haut pour répondre.");
+ else msg("");
+}
+function toast(t){const el=document.createElement("div");el.className="toast";el.setAttribute("role","status");el.textContent=t;document.body.appendChild(el);setTimeout(()=>el.remove(),2600)}
+
+// ---------- chargement ----------
+let seq=0;
+function bornes(){return [iso(new Date(view.y,view.m,1)),iso(new Date(view.y,view.m+1,1))]}
+async function load(){
+ const my=++seq,[a,b]=bornes();
+ try{
+  const res=await Promise.all([api.load(a,b),api.seances(a,b).catch(()=>null)]);if(my!==seq)return;
+  if(res[1]){mods={};res[1].forEach(x=>{if(!x||!x.jour)return;const n=v=>v==null||v===""||isNaN(+v)?null:+v;
+   mods[String(x.jour)]={annulee:!!x.annulee,debut:n(x.debut),fin:n(x.fin),note:x.note?String(x.note):""}})}
+  const seen=new Set();rows=res[0].map(x=>({cle:String(x.cle),nom:String(x.nom),jour:String(x.jour),statut:x.statut==="n"?"n":"y"})).filter(r=>{const k=r.cle+"|"+r.jour;if(seen.has(k))return false;seen.add(k);return true});
+  ready=true;baseMsg();render()}
+ catch(e){if(my===seq){msg("Impossible de charger les réponses. Vérifie ta connexion.","err");}}
+}
+
+// ---------- réponses ----------
+let after=null;
+async function apply(jours,v,toggle){
+ const c=cur();if(!c){after=[jours,v,toggle];openDlg();return}
+ const liste=[];
+ jours.forEach(j=>{
+  const old=rows.find(r=>r.cle===c.cle&&r.jour===j);
+  const st=toggle&&old&&old.statut===v?null:v;
+  rows=rows.filter(r=>!(r.cle===c.cle&&r.jour===j));
+  if(st)rows.push({cle:c.cle,nom:c.nom,jour:j,statut:st});
+  liste.push({cle:c.cle,nom:c.nom,jour:j,statut:st});
+ });
+ render();
+ try{await api.put(liste);baseMsg();if(jours.length>1)toast(jours.length+" réponses enregistrées")}
+ catch(e){msg("Ta réponse n'a pas pu être enregistrée. Réessaie.","err");load()}
+}
+
+// ---------- fenêtres ----------
+const openD=d=>{if(d.showModal)d.showModal();else d.setAttribute("open","")};
+const closeD=d=>{if(d.close)d.close();else d.removeAttribute("open")};
+document.querySelectorAll("dialog").forEach(d=>{d.addEventListener("click",e=>{if(e.target===d||e.target.closest("[data-close]"))closeD(d)})});
+
+// ---------- joueurs sur ce téléphone ----------
+const dlg=$("dlg"),HINT="Ajoute l'initiale de ton nom si ton prénom est courant (ex. Paul B.).";
+function addCompte(cle,nom){comptes=comptes.filter(c=>c.cle!==cle);comptes.push({cle,nom});actif=cle;saveComptes()}
+function logout(cle){comptes=comptes.filter(c=>c.cle!==cle);if(actif===cle)actif=comptes[0]?comptes[0].cle:"";saveComptes();render();baseMsg()}
+function renderAcc(){
+ $("accbox").hidden=!comptes.length;
+ $("acclist").innerHTML=comptes.map(c=>`<div class="ac"><button class="pick" data-pick="${esc(c.cle)}" aria-current="${c.cle===actif}">${esc(c.nom)}${c.cle===actif?" · actif":""}</button><button class="out" data-out="${esc(c.cle)}">Déconnecter</button></div>`).join("");
+ $("dlgt").textContent=comptes.length?"Changer de joueur":"Qui joue ?";
+ $("flbl").textContent=comptes.length?"Ajouter un joueur sur ce téléphone":"Ton prénom";
+}
+function showPris(on,nom){$("pris").hidden=!on;$("fnom").hidden=on;
+ if(on)$("prist").textContent="« "+nom+" » est déjà inscrit. Si c'est bien toi (nouveau téléphone, autre navigateur), continue. Sinon, choisis un autre nom, par exemple avec l'initiale de ton nom."}
+let pending=null;
+function openDlg(){renderAcc();showPris(false);pending=null;$("nnom").value="";$("nhint").className="hint";$("nhint").textContent=HINT;$("dlgerr").textContent="";openD(dlg);
+ if(!comptes.length)setTimeout(()=>$("nnom").focus(),60)}
+function done(cle,nom){addCompte(cle,nom);closeD(dlg);render();baseMsg();toast("Bonjour "+nom+" !");if(after){const a=after;after=null;apply(a[0],a[1],a[2])}}
+dlg.addEventListener("close",()=>{if(!cur())after=null});
+$("acclist").addEventListener("click",e=>{
+ const p=e.target.closest("[data-pick]"),o=e.target.closest("[data-out]");
+ if(p){actif=p.dataset.pick;saveComptes();closeD(dlg);render();baseMsg()}
+ if(o){logout(o.dataset.out);renderAcc()}
+});
+$("me").onclick=openDlg;
+let busy=false;
+$("fnom").addEventListener("submit",async e=>{
+ e.preventDefault();const nom=normNom($("nnom").value),cle=cleOf(nom);$("dlgerr").textContent="";
+ if(!nom||nom.length>40){$("dlgerr").textContent="Indique un prénom (40 caractères au plus).";return}
+ if(busy)return;busy=true;
+ try{if(await api.creer(cle,nom))done(cle,nom);else{pending={cle,nom:(await api.nomDe(cle))||nom};showPris(true,pending.nom);$("cmoi").focus()}}
+ catch(err){$("dlgerr").textContent=RESEAU}
+ finally{busy=false}
+});
+$("cmoi").onclick=()=>{if(pending)done(pending.cle,pending.nom)};
+$("autre").onclick=()=>{showPris(false);pending=null;$("nnom").select();$("nnom").focus()};
+let chk=0,chkT;
+$("nnom").addEventListener("input",()=>{
+ clearTimeout(chkT);const nom=normNom($("nnom").value),h=$("nhint"),my=++chk;
+ if(!nom){h.className="hint";h.textContent=HINT;return}
+ chkT=setTimeout(async()=>{try{const pris=await api.existe(cleOf(nom));if(my!==chk)return;h.className="hint "+(pris?"ko":"ok");h.textContent=pris?"Ce nom est déjà inscrit.":"Ce nom est disponible."}catch(e){}},350);
+});
+
+// ---------- itinéraire (Android, iPhone, ordinateur) ----------
+const ua=navigator.userAgent||"",isIOS=/iPad|iPhone|iPod/.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1),isAndroid=/Android/i.test(ua);
+const dest=LIEU.lat!=null&&LIEU.lon!=null?LIEU.lat+","+LIEU.lon:LIEU.nom+", "+LIEU.adresse;
+const ICO='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8z"/></svg>';
+function mapsLinks(){
+ const q=encodeURIComponent(dest);
+ const g={t:"Google Maps",u:"https://www.google.com/maps/dir/?api=1&destination="+q};
+ const w={t:"Waze",u:LIEU.lat!=null&&LIEU.lon!=null?"https://waze.com/ul?ll="+q+"&navigate=yes":"https://waze.com/ul?q="+q+"&navigate=yes"};
+ const ap={t:"Plans (Apple)",u:"https://maps.apple.com/?daddr="+q+"&dirflg=d"};
+ const an={t:"Choisir une appli GPS",u:"geo:0,0?q="+q};
+ return isIOS?[ap,g,w]:isAndroid?[g,w,an]:[g,w,ap]}
+$("lieunom").textContent=LIEU.nom;
+$("club").textContent=CLUB;
+const hab=Object.keys(CREN).map(Number).sort((a,b)=>((a+6)%7)-((b+6)%7));
+const memes=hab.every(d=>CREN[d][0]===CREN[hab[0]][0]&&CREN[d][1]===CREN[hab[0]][1]);
+$("horaires").textContent=hab.length?(memes?hab.map(d=>J3[d]).join(" & ")+" "+hh(CREN[hab[0]][0])+"–"+hh(CREN[hab[0]][1]):hab.map(d=>J3[d]+" "+hh(CREN[d][0])+"–"+hh(CREN[d][1])).join(" · ")):"";
+$("go").onclick=()=>{
+ $("madr").textContent=LIEU.nom+" — "+LIEU.adresse;
+ $("maps").innerHTML=mapsLinks().map((l,i)=>`<a class="btn${i?" ghost":""}" href="${esc(l.u)}" target="_blank" rel="noopener">${ICO}${esc(l.t)}</a>`).join("");
+ openD($("mdlg"))};
+
+// ---------- partage WhatsApp ----------
+async function share(s){
+ const x=mois().find(y=>y.s===s);if(!x)return;
+ const yes=(byDay()[s]||[]).filter(r=>r.statut==="y").map(r=>r.nom);
+ const url=location.href.split("#")[0].split("?")[0];
+ const txt="🏐 "+CLUB+" · "+fmtLong(s).replace(/^./,c=>c.toUpperCase())+(x.r?" · "+hhs(x.r[0])+"–"+hhs(x.r[1]):"")+"\n✅ "+yes.length+" présent"+(yes.length>1?"s":"")+(yes.length?" : "+yes.join(", "):"")+"\nRéponds ici 👉 "+url;
+ if(navigator.share){try{await navigator.share({text:txt});return}catch(e){if(e&&e.name==="AbortError")return}}
+ window.open("https://wa.me/?text="+encodeURIComponent(txt),"_blank","noopener");
+}
+
+// ---------- clics dans la liste ----------
+$("list").addEventListener("click",e=>{
+ const b=e.target.closest("button");if(!b||b.disabled)return;
+ if(b.dataset.edit){openEdit(b.dataset.edit);return}
+ if(b.dataset.open){const s=b.dataset.open;open.has(s)?open.delete(s):open.add(s);render();return}
+ if(b.dataset.k)apply([b.dataset.k],b.dataset.v,true);
+});
+document.addEventListener("click",e=>{
+ const b=e.target.closest("button");if(!b)return;
+ if(b.id==="share")share(b.dataset.s);
+ if(b.dataset.allv){const now=new Date(),c=cur(),by=byDay();if(!c){openDlg();return}
+  const L=mois().filter(x=>x.on&&x.end>now&&!(by[x.s]||[]).some(r=>r.cle===c.cle)).map(x=>x.s);if(L.length)apply(L,b.dataset.allv,false)}
+});
+let moved=false;
+const go=(y,m)=>{moved=true;const d=new Date(y,m,1);view={y:d.getFullYear(),m:d.getMonth()};rows=[];mods={};ready=false;open.clear();render();load()};
+$("prev").onclick=()=>go(view.y,view.m-1);
+$("next").onclick=()=>go(view.y,view.m+1);
+$("today").onclick=()=>{const p=moisProchain();go(p.y,p.m)};
+document.addEventListener("keydown",e=>{if(e.target.matches("input,select,textarea")||document.querySelector("dialog[open]"))return;if(e.key==="ArrowLeft")$("prev").click();if(e.key==="ArrowRight")$("next").click()});
+// balayage gauche/droite pour changer de mois
+let tx=null,ty=0;
+$("list").addEventListener("touchstart",e=>{const t=e.touches[0];tx=t.clientX;ty=t.clientY},{passive:true});
+$("list").addEventListener("touchend",e=>{if(tx==null)return;const t=e.changedTouches[0],dx=t.clientX-tx,dy=t.clientY-ty;tx=null;if(Math.abs(dx)>70&&Math.abs(dx)>2*Math.abs(dy))(dx<0?$("next"):$("prev")).click()},{passive:true});
+
+// ---------- administrateur ----------
+const AERR={CODE:"Code administrateur incorrect.",BLOQUE:"Trop d'essais incorrects. Réessaie dans 15 minutes.",PAS_DE_CODE:"Aucun code administrateur n'est encore défini dans Supabase.",INVALIDE:"Données invalides."};
+const adlg=$("adlg"),edlg=$("edlg"),pdlg=$("pdlg"),vdlg=$("vdlg"),xdlg=$("xdlg");
+function quitAdmin(){admin="";store.set("vb_admin","");closeD(xdlg);render();baseMsg()}
+$("admbtn").onclick=()=>{if(admin){openD(xdlg);return}$("acode").value="";$("aerr").textContent="";openD(adlg);setTimeout(()=>$("acode").focus(),60)};
+$("admquit").onclick=quitAdmin;
+$("aform").addEventListener("submit",async e=>{
+ e.preventDefault();const code=$("acode").value.trim();if(!code)return;
+ try{const r=await api.adminLogin(code);if(r&&r.ok){admin=code;store.set("vb_admin",code);closeD(adlg);render();baseMsg();toast("Mode admin activé")}else $("aerr").textContent=AERR[r&&r.erreur]||"Erreur."}
+ catch(err){$("aerr").textContent=RESEAU}
+});
+const HOURS=[];for(let h=8;h<=23.5;h+=0.5)HOURS.push(h);
+$("edeb").innerHTML=HOURS.slice(0,-1).map(h=>`<option value="${h}">${hhs(h)}</option>`).join("");
+$("efin").innerHTML=HOURS.slice(1).map(h=>`<option value="${h}">${hhs(h)}</option>`).join("");
+let eDay=null;
+function eSync(){
+ const s=$("ejour").value||eDay;if(!s)return;
+ const c=calendrier(s),on=$("eon").checked;
+ $("ecal").textContent="Calendrier normal : "+(c.on?"séance "+hhs(c.r[0])+" – "+hhs(c.r[1]):c.why)+".";
+ if(!c.r){$("ehab").checked=false}
+ $("ehabbox").hidden=!on||!c.r;$("ehrs").hidden=!on||$("ehab").checked;
+ if($("ehab").checked&&c.r){$("edeb").value=c.r[0];$("efin").value=c.r[1]}
+}
+function openEdit(s){
+ const add=!s;eDay=s;
+ $("ejourbox").hidden=!add;
+ if(add){const d=new Date();d.setDate(d.getDate()+1);s=iso(new Date(Math.max(d,new Date(view.y,view.m,1))));$("ejour").value=s}else $("ejour").value=s;
+ const o=mods[s],c=calendrier(s);
+ $("edt").textContent=add?"Ajouter une séance":"Séance du "+fmtCourt(s);
+ const on=o?!o.annulee:(add?true:c.on);
+ $("eon").checked=on;$("eoff").checked=!on;
+ const custom=o&&!o.annulee&&o.debut!=null;
+ $("ehab").checked=!custom&&!!c.r;
+ if(custom){$("edeb").value=o.debut;$("efin").value=o.fin}else if(!c.r){$("edeb").value=17.5;$("efin").value=19.5}
+ $("enote").value=o&&o.note||"";
+ $("ereset").hidden=add||!o;$("eerr").textContent="";
+ eSync();openD(edlg);
+}
+["eon","eoff","ehab"].forEach(i=>$(i).addEventListener("change",eSync));
+$("ejour").addEventListener("change",()=>{eDay=null;$("ehab").checked=true;eSync()});
+async function adminCall(fn,el){
+ try{const r=await fn();if(r&&r.ok){closeD(edlg);await load();return true}
+  el.textContent=AERR[r&&r.erreur]||"Erreur.";if(r&&r.erreur==="CODE")quitAdmin()}
+ catch(err){el.textContent=RESEAU}
+ return false}
+$("addbtn").onclick=()=>openEdit(null);
+$("eform").addEventListener("submit",e=>{
+ e.preventDefault();
+ const s=$("ejour").value||eDay;if(!/^\d{4}-\d{2}-\d{2}$/.test(s||"")){$("eerr").textContent="Choisis une date.";return}
+ const c=calendrier(s),on=$("eon").checked,note=$("enote").value.trim().slice(0,60);
+ let deb=null,fin=null;
+ if(on&&(!$("ehab").checked||!c.r)){deb=+$("edeb").value;fin=+$("efin").value;if(!(fin>deb)){$("eerr").textContent="L'heure de fin doit être après l'heure de début.";return}}
+ if(on&&c.r&&deb===c.r[0]&&fin===c.r[1]){deb=null;fin=null}
+ if(on===c.on&&deb==null&&!note){adminCall(()=>api.adminReset(admin,s),$("eerr"));return}
+ if(!on&&!c.on&&!note){adminCall(()=>api.adminReset(admin,s),$("eerr"));return}
+ adminCall(()=>api.adminSet(admin,s,!on,deb,fin,note||null),$("eerr"));
+});
+$("ereset").onclick=()=>{const s=$("ejour").value||eDay;if(s)adminCall(()=>api.adminReset(admin,s),$("eerr"))};
+
+// joueurs
+let pList=[],pSure=null;
+function adminErr(el,r){el.textContent=AERR[r&&r.erreur]||"Erreur.";if(r&&r.erreur==="CODE")quitAdmin()}
+function renderPlayers(){
+ const q=cleOf($("psearch").value),L=pList.filter(p=>!q||p.cle.indexOf(q)>=0);
+ $("pdt").textContent="Joueurs ("+pList.length+")";
+ $("plist").innerHTML=L.length?L.map(p=>`<div class="prow"><span>${esc(p.nom)}</span><button data-del="${esc(p.cle)}" class="${pSure===p.cle?"sure":""}">${pSure===p.cle?"Confirmer":"Libérer"}</button></div>`).join(""):'<p class="hint">Aucun nom.</p>';
+}
+$("admjou").onclick=async()=>{
+ closeD(xdlg);pSure=null;$("psearch").value="";$("prep").checked=false;$("perr").textContent="";$("plist").innerHTML='<p class="hint">Chargement…</p>';openD(pdlg);
+ try{pList=(await api.joueurs()).map(p=>({cle:String(p.cle),nom:String(p.nom)})).sort((a,b)=>a.nom.localeCompare(b.nom,"fr"));renderPlayers()}
+ catch(e){$("perr").textContent=RESEAU}
+};
+$("psearch").addEventListener("input",()=>{pSure=null;renderPlayers()});
+$("plist").addEventListener("click",async e=>{
+ const b=e.target.closest("[data-del]");if(!b)return;const cle=b.dataset.del;
+ if(pSure!==cle){pSure=cle;renderPlayers();return}
+ pSure=null;b.disabled=true;
+ try{const r=await api.adminSupprJoueur(admin,cle,$("prep").checked);
+  if(r&&r.ok){pList=pList.filter(p=>p.cle!==cle);$("perr").innerHTML='<span class="ok">Nom libéré.</span>';renderPlayers();load()}else adminErr($("perr"),r)}
+ catch(err){$("perr").textContent=RESEAU}
+});
+
+// vacances
+let vRows=[];
+const vValid=r=>/^\d{4}-\d{2}-\d{2}$/.test(r.debut)&&/^\d{4}-\d{2}-\d{2}$/.test(r.fin)&&r.debut<r.fin&&r.nom;
+function vRead(){vRows=[].slice.call(document.querySelectorAll("#vlist .vrow")).map(el=>({nom:el.querySelector(".vn").value.trim(),debut:el.querySelector(".vb").value,fin:el.querySelector(".vf").value}))}
+function renderVac(){
+ $("vlist").innerHTML=vRows.map((r,i)=>`<div class="vrow"><input class="vn" id="vn${i}" value="${esc(r.nom)}" placeholder="Nom (ex. Noël 2027)" maxlength="60" aria-label="Nom de la période"><button class="del" data-vdel="${i}" aria-label="Supprimer la période">×</button><div class="vd"><label><small>Du</small><input type="date" class="vb" value="${esc(r.debut)}"></label><label><small>Reprise</small><input type="date" class="vf" value="${esc(r.fin)}"></label></div></div>`).join("")||'<p class="hint">Aucune période.</p>';
+}
+$("admvac").onclick=()=>{closeD(xdlg);vRows=VACANCES.map(p=>({nom:p.nom,debut:p.debut,fin:p.fin}));$("verr").textContent="";renderVac();openD(vdlg)};
+$("vlist").addEventListener("click",e=>{const b=e.target.closest("[data-vdel]");if(!b)return;vRead();vRows.splice(+b.dataset.vdel,1);renderVac()});
+$("vadd").onclick=()=>{vRead();vRows.push({nom:"",debut:"",fin:""});renderVac();$("vn"+(vRows.length-1)).focus()};
+const parisDay=ts=>{const f=new Intl.DateTimeFormat("fr-CA",{timeZone:"Europe/Paris",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(ts)),g=t=>f.find(x=>x.type===t).value;return g("year")+"-"+g("month")+"-"+g("day")};
+$("vofficiel").onclick=async()=>{
+ const b=$("vofficiel");b.disabled=true;$("verr").textContent="Récupération…";
+ try{
+  const since=addD(iso(new Date()),-200);
+  const url="https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-calendrier-scolaire/records?where="+encodeURIComponent('zones="Zone A" and end_date>="'+since+'"')+"&select=description,start_date,end_date&limit=100";
+  const res=await fetch(url);if(!res.ok)throw new Error(res.status);
+  const data=await res.json(),per={};
+  (data.results||[]).forEach(r=>{
+   const desc=String(r.description||"");if(!r.start_date)return;
+   const nom=/toussaint/i.test(desc)?"Toussaint":/no[eë]l/i.test(desc)?"Noël":/hiver/i.test(desc)?"Hiver":/printemps/i.test(desc)?"Printemps":/ascension/i.test(desc)?"Pont de l'Ascension":/[ée]t[ée]/i.test(desc)?"Été":null;
+   if(!nom)return;
+   const debut=parisDay(r.start_date);let fin=r.end_date?parisDay(r.end_date):debut,note="";
+   if(fin<=debut){if(nom==="Été"){fin=debut.slice(0,4)+"-09-01";note=" (reprise à vérifier)"}else{fin=debut;do{fin=addD(fin,1)}while(parse(fin).getDay()!==1)}}
+   const k=nom+debut.slice(0,4),c=per[k];
+   if(!c||fin>c.fin)per[k]={nom:nom+" "+debut.slice(0,4)+note,debut,fin};
+  });
+  const off=Object.values(per).sort((a,b)=>a.debut.localeCompare(b.debut));
+  if(!off.length)throw new Error("vide");
+  vRows=off;renderVac();$("verr").innerHTML='<span class="ok">'+off.length+" périodes récupérées. Vérifie-les puis touche « Enregistrer le calendrier ».</span>";
+ }catch(e){$("verr").textContent="Impossible de récupérer les dates officielles. Saisis-les à la main (education.gouv.fr)."}
+ b.disabled=false;
+};
+$("vsave").onclick=async()=>{
+ vRead();const L=vRows.filter(r=>r.nom||r.debut||r.fin);
+ const bad=L.find(r=>!vValid(r));if(bad){$("verr").textContent="Chaque période doit avoir un nom, un premier jour et une reprise après le premier jour"+(bad.nom?" (« "+bad.nom+" »).":".");return}
+ const deb=L.map(r=>r.debut);if(new Set(deb).size!==deb.length){$("verr").textContent="Deux périodes commencent le même jour.";return}
+ L.sort((a,b)=>a.debut.localeCompare(b.debut));
+ try{const r=await api.adminVacances(admin,L);
+  if(r&&r.ok){VACANCES=L;renderCal();render();closeD(vdlg);toast("Calendrier enregistré")}else adminErr($("verr"),r)}
+ catch(err){$("verr").textContent=RESEAU}
+};
+async function loadVac(){try{const L=await api.vacances();if(Array.isArray(L)&&L.length){VACANCES=L.map(p=>({nom:String(p.nom),debut:String(p.debut),fin:String(p.fin)}));renderCal();render()}}catch(e){}}
+
+// ---------- démarrage ----------
+renderCal();
+if(actif&&!cur())actif=comptes[0]?comptes[0].cle:"";
+view=moisProchain();
+if(configured&&!window.supabase){render();msg("Le service de réponses n'a pas pu se charger. Vérifie ta connexion puis recharge la page.","err");return}
+if(configured)sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseKey);
+render();
+loadVac().then(()=>{if(!moved)view=moisProchain();return load()});
+comptes.slice().forEach(async c=>{try{if(!(await api.existe(c.cle)))logout(c.cle)}catch(e){}});
+let liveT;
+if(sb){try{const f=()=>{clearTimeout(liveT);liveT=setTimeout(load,400)};
+ sb.channel("maj").on("postgres_changes",{event:"*",schema:"public",table:"reponses"},f).on("postgres_changes",{event:"*",schema:"public",table:"seances"},f).on("postgres_changes",{event:"*",schema:"public",table:"vacances"},()=>loadVac()).subscribe()}catch(e){}}
+setInterval(()=>{if(!document.hidden)load()},60000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});
+})();

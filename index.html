@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://data.education.gouv.fr; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Volley AJT Le Taillan — qui vient ?</title>
+<meta name="description" content="Séances de volley AJT au Collège du Taillan-Médoc, lundi et jeudi 17h30–19h30 : indique en un geste si tu viens.">
+<meta name="theme-color" content="#0b3d91">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:title" content="Volley AJT Le Taillan — qui vient ?">
+<meta property="og:description" content="Lundi et jeudi 17h30–19h30 au Collège du Taillan-Médoc. Touche Oui ou Non pour chaque séance.">
+<!-- Remplacez ADRESSE-DU-SITE par l'adresse publique (ex. https://moncompte.github.io/volley-ajt/) -->
+<meta property="og:image" content="ADRESSE-DU-SITE/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Volley AJT">
+<link rel="stylesheet" href="app.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous" defer></script>
+<script src="config.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<header>
+ <div class="wrap">
+  <div class="top">
+   <h1><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5" fill="#ffc21a"/><path d="M12 1.5c-1.6 3.4-1.6 7 0 10.5m0 0c3.8.3 7-1 9.6-3.6M12 12c-2.1 3.1-5.2 4.9-9 5.3M7.3 2.6c2.9 1.6 4.7 4.8 4.7 9.4m0 0c-4 1.7-6.9 1.4-9.9-.6M12 12c3.4 1.9 5.3 5.1 5.4 8.9" fill="none" stroke="#062a66" stroke-width="1.5" stroke-linecap="round"/></svg><span id="club">Volley AJT</span><small>Le Taillan</small></h1>
+   <button id="go" class="go" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8z"/></svg><span class="t">Y aller</span></button>
+   <button id="me" class="pill none" aria-haspopup="dialog">Mon prénom</button>
+  </div>
+  <div class="lieu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span id="lieunom">Collège du Taillan-Médoc</span><span class="sep">·</span><span id="horaires">lun./jeu. 17h30–19h30</span></div>
+ </div>
+</header>
+<main class="wrap">
+ <div class="mbar">
+  <button id="prev" class="nb" aria-label="Mois précédent">‹</button>
+  <h2 id="mt" aria-live="polite">Mois</h2>
+  <button id="next" class="nb" aria-label="Mois suivant">›</button>
+  <button id="today" class="tb">Aujourd'hui</button>
+ </div>
+ <div id="sum" class="sum"></div>
+ <div id="msg" role="status">Chargement…</div>
+ <ol id="list" class="list" aria-label="Séances du mois"></ol>
+ <button id="addbtn" class="addbtn" hidden>+ Ajouter une séance exceptionnelle</button>
+ <footer>
+  <details>
+   <summary>Comment ça marche ?</summary>
+   <p>1. Touche <b>Mon prénom</b> (en haut) et indique ton prénom, une seule fois : ton téléphone s'en souvient.</p>
+   <p>2. Pour chaque séance, touche <b>Oui</b> ou <b>Non</b>. Touche à nouveau le même bouton pour retirer ta réponse. Tu peux changer d'avis jusqu'à la fin de la séance.</p>
+   <p>3. Touche le nombre de présents pour voir qui vient. Le liseré à gauche montre ta réponse : vert = oui, rouge = non, rien = pas encore répondu.</p>
+   <p>Pas de séance pendant les vacances scolaires (zone A), les jours fériés et les ponts. Plusieurs joueurs sur le même téléphone (ex. parent et enfant) : touche ton prénom puis « Ajouter un joueur ».</p>
+  </details>
+  <details>
+   <summary>Calendrier pris en compte</summary>
+   <table><thead><tr><th>Vacances zone A</th><th>Du</th><th>Reprise</th></tr></thead><tbody id="cal"></tbody></table>
+   <p>Jours fériés et ponts (lundi avant un mardi férié) calculés automatiquement. L'administrateur peut annuler, déplacer ou ajouter une séance.</p>
+  </details>
+  <button class="lnk" id="admbtn">Accès administrateur</button>
+ </footer>
+</main>
+
+<dialog id="dlg" aria-labelledby="dlgt"><div class="dl">
+ <h3><span id="dlgt">Qui joue ?</span><button class="x" data-close aria-label="Fermer">×</button></h3>
+ <div class="acc" id="accbox" hidden><h4>Joueurs sur ce téléphone</h4><div id="acclist"></div></div>
+ <form id="fnom" novalidate>
+  <label><span id="flbl">Ton prénom</span><input id="nnom" autocomplete="given-name" autocapitalize="words" enterkeyhint="go" maxlength="40" required></label>
+  <p class="hint" id="nhint">Ajoute l'initiale de ton nom si ton prénom est courant (ex. Paul B.).</p>
+  <button class="btn" type="submit">Continuer</button>
+ </form>
+ <div class="pris" id="pris" hidden>
+  <p id="prist"></p>
+  <button class="btn" id="cmoi" type="button">C'est moi, continuer</button>
+  <button class="btn ghost" id="autre" type="button">Choisir un autre nom</button>
+ </div>
+ <p class="err" id="dlgerr" role="alert"></p>
+</div></dialog>
+
+<dialog id="mdlg" aria-labelledby="mdt"><div class="dl">
+ <h3><span id="mdt">Itinéraire</span><button class="x" data-close aria-label="Fermer">×</button></h3>
+ <p class="hint" id="madr"></p>
+ <div class="maps" id="maps"></div>
+</div></dialog>
+
+<dialog id="adlg" aria-labelledby="adt"><div class="dl">
+ <h3><span id="adt">Accès administrateur</span><button class="x" data-close aria-label="Fermer">×</button></h3>
+ <form id="aform" novalidate>
+  <label>Code administrateur<input id="acode" type="password" autocomplete="current-password" maxlength="40" required></label>
+  <button class="btn" type="submit">Se connecter</button>
+ </form>
+ <p class="err" id="aerr" role="alert"></p>
+</div></dialog>
+
+<dialog id="edlg" aria-labelledby="edt"><div class="dl">
+ <h3><span id="edt">Séance</span><button class="x" data-close aria-label="Fermer">×</button></h3>
+ <form id="eform" novalidate>
+  <label id="ejourbox">Date<input type="date" id="ejour"></label>
+  <p class="hint" id="ecal"></p>
+  <label class="chk"><input type="radio" name="etat" id="eon" value="on"> Séance maintenue</label>
+  <label class="chk"><input type="radio" name="etat" id="eoff" value="off"> Séance annulée</label>
+  <label class="chk" id="ehabbox"><input type="checkbox" id="ehab"> Horaires habituels</label>
+  <div class="two" id="ehrs"><label>Début<select id="edeb"></select></label><label>Fin<select id="efin"></select></label></div>
+  <label>Motif ou précision (facultatif)<input id="enote" maxlength="60" placeholder="ex. gymnase indisponible, match amical"></label>
+  <button class="btn" type="submit">Enregistrer</button>
+  <button class="btn ghost" type="button" id="ereset">Revenir au calendrier normal</button>
+ </form>
+ <p class="err" id="eerr" role="alert"></p>
+</div></dialog>
+
+<dialog id="pdlg" aria-labelledby="pdt"><div class="dl">
+ <h3><span id="pdt">Joueurs</span><button class="x" data-close aria-label="Fermer">×</button></h3>
+ <label>Rechercher<input id="psearch" autocomplete="off" placeholder="Nom"></label>
+ <label class="chk"><input type="checkbox" id="prep"> Supprimer aussi ses réponses</label>
+ <div class="plist" id="plist"></div>
+ <p class="err" id="perr" role="alert"></p>
+</div></dialog>
+
+<dialog id="vdlg" aria-labelledby="vdt"><div class="dl">
+ <h3><span id="vdt">Vacances zone A</span><button class="x" data-close aria-label="Fermer">×</button></h3>
+ <p class="hint">Du = 1er jour de vacances (samedi). Reprise = jour de la reprise des cours (séance normale ce jour-là).</p>
+ <button class="btn ghost" type="button" id="vofficiel">Récupérer les dates officielles</button>
+ <div class="vlist" id="vlist"></div>
+ <button class="btn ghost" type="button" id="vadd">+ Ajouter une période</button>
+ <button class="btn" type="button" id="vsave">Enregistrer le calendrier</button>
+ <p class="err" id="verr" role="alert"></p>
+</div></dialog>
+
+<dialog id="xdlg" aria-labelledby="xdt"><div class="dl">
+ <h3><span id="xdt">Administration</span><button class="x" data-close aria-label="Fermer">×</button></h3>
+ <p class="hint">Touche ✎ sur une ligne pour annuler, rétablir ou changer les horaires d'une séance.</p>
+ <button class="btn ghost" type="button" id="admjou">Joueurs inscrits</button>
+ <button class="btn ghost" type="button" id="admvac">Vacances scolaires</button>
+ <button class="btn red" type="button" id="admquit">Quitter le mode administrateur</button>
+</div></dialog>
+</body>
+</html>
