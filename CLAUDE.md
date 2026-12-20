@@ -12,7 +12,7 @@ But : éviter de relire tout le dépôt. Lire ce fichier d'abord, puis seulement
 | `config.js` | Réglages du club (URL + clé publique Supabase, créneaux, lieu, vacances). **Ne jamais écraser** : modifier une ligne précise. |
 | `supabase.sql` | Schéma + fonctions RPC, idempotent (relançable entier). |
 | `.github/workflows/supabase.yml` | Relance `supabase.sql` sur la base à chaque push sur `main` touchant ce fichier (secret `SUPABASE_DB_URL`). |
-| `.github/workflows/relances.yml` + `scripts/relance.mjs` | Relances WhatsApp des sans-réponse (soir de la séance précédente 20h30, veille 18h30, J 12h15, J 16h15 Paris ; crons doublés été/hiver, le script garde le bon via `github.event.schedule`). Calendrier recopié d'`app.js` (à garder aligné). Envoi CallMeBot sur le WhatsApp de l'admin (secrets `CALLMEBOT_PHONE`, `CALLMEBOT_APIKEY`), sinon résumé du run. Habitués = réponse dans les 60 j. Textes amicaux dans `PHRASES`. |
+| `.github/workflows/relances.yml` + `scripts/relance.mjs` | Relances WhatsApp des sans-réponse (soir de la séance précédente 20h30, veille 18h30, J 12h15, J 16h15 Paris ; crons doublés été/hiver, le script garde le bon via `github.event.schedule`). Calendrier recopié d'`app.js` (à garder aligné). Envoi CallMeBot sur le WhatsApp de l'admin (secrets `CALLMEBOT_PHONE`, `CALLMEBOT_APIKEY`), sinon résumé du run. Habitués = réponse dans les 60 j. Textes amicaux dans `PHRASES`. Pas de relance si ≥ `ASSEZ` (8) oui. |
 | `README.md` | Guide utilisateur/admin en français, à tenir à jour. |
 | `ballon.svg`, `icon-*.png`, `og.png`, `manifest.webmanifest` | Icônes, partage, PWA. |
 

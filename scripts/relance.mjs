@@ -9,6 +9,7 @@ const ROOT = new URL("..", import.meta.url);
 const SITE = process.env.SITE_URL || "https://ajt-volley.github.io/ajt-volley/";
 const HABITUE_JOURS = 60;          // un joueur sans aucune réponse depuis 60 jours n'est plus cité
 const MAX_NOMS = 25;
+const ASSEZ = 8;                   // 8 « oui » ou plus : pas de relance
 
 // ---------- réglages (config.js) ----------
 const ctx = { window: {} };
@@ -189,6 +190,7 @@ async function main() {
     .map(j => j.nom).sort((a, b) => a.localeCompare(b, "fr"));
   const oui = rep.filter(x => x.statut === "y").length, non = rep.filter(x => x.statut === "n").length;
 
+  if (oui >= ASSEZ) { resume([`Séance du ${jour} : déjà ${oui} oui (seuil ${ASSEZ}). Pas de relance.`]); return; }
   if (!sans.length) { resume([`Séance du ${jour} : tout le monde a répondu (${oui} oui, ${non} non). Pas de relance.`]); return; }
   const texte = composer({ ton: c.ton, jour, r, oui, non, sans });
   const ok = await envoyer(texte);
