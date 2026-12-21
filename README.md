@@ -122,6 +122,10 @@ Chaque joueur peut, s'il le souhaite : bouton de son prénom (en haut à droite)
 Chaque joueur peut activer, dans « Mon prénom », **🔔 Rappel sur ce téléphone**. Si ni lui (ni les autres personnes de ce téléphone) n'a répondu, une notification arrive **le soir de la séance précédente (20h30), la veille (18h30) et le midi du jour J (12h15)** :
 - **Android** : boutons **✅ Oui, je viens / ❌ Non** directement dans la notification, réponse enregistrée sans ouvrir la page.
 - **iPhone (iOS 16.4 ou plus)** : seulement si le site est installé sur l'écran d'accueil (Safari → Partager → Sur l'écran d'accueil) ; toucher la notification ouvre la page.
+
+Notifications bloquées ? Il y a 3 autorisations : le téléphone autorise le navigateur, le navigateur autorise le site, puis l'interrupteur du site. Toucher l'interrupteur affiche le chemin exact selon le navigateur détecté (Chrome, Brave, Samsung Internet, Firefox, Safari…) ; au retour sur la page, le rappel s'active tout seul. Sur Android, Chrome est conseillé, sans être imposé.
+
+**Installer l'appli** : petit lien « 📲 Installer l'appli » sous la liste des séances pour un joueur connecté (× = masqué 30 jours), et en bas de « Mon prénom ». Installation native quand le navigateur le permet, sinon les 2-3 gestes pour ce navigateur.
 - Pastille sur l'icône de l'appli tant que la prochaine séance attend ta réponse (Android, iPhone, ordinateur).
 - **Appui long sur l'icône** (Android) : « Oui, je viens » / « Non, pas cette fois » pour la prochaine séance ; ces deux raccourcis peuvent être glissés sur l'écran d'accueil comme des boutons.
 

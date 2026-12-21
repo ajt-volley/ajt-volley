@@ -270,15 +270,13 @@ dialog::backdrop{background:#050a16b3}
 @keyframes nflash{0%,40%{border-color:#c5221f;box-shadow:0 0 0 3px rgba(197,34,31,.25)}100%{border-color:var(--line);box-shadow:none}}
 @media (prefers-reduced-motion:reduce){.dl .notifb.flash{animation:none;border-color:#c5221f}}
 /* ---- installation et aide guidée ---- */
-.inst{display:flex;align-items:center;gap:10px;margin:4px 0 8px;border:1px solid var(--line);border-radius:12px;padding:8px 4px 8px 12px;background:var(--card)}
+.inst{display:flex;align-items:center;justify-content:center;gap:2px;margin:6px 0 0}
 .inst[hidden]{display:none}
-.inst>span{display:grid;gap:2px;flex:1;min-width:0;font-size:14px}
-.inst small{color:var(--mute);font-size:12.5px}
-.inst .mini{flex:none}
-.inst .x{font-size:24px;min-width:40px}
+.inst .lnk,.instl{font-size:13px}
+.inst .x{font-size:20px;min-width:36px;min-height:36px}
+.instl[hidden]{display:none}
 .lienb[hidden]{display:none}
 .dl .steps{margin:0;padding:0;list-style:none;counter-reset:st;display:grid;gap:10px}
 .dl .steps li{counter-increment:st;display:grid;grid-template-columns:26px 1fr;gap:10px;align-items:start;font-size:15px;line-height:1.4}
 .dl .steps li::before{content:counter(st);width:26px;height:26px;border-radius:50%;background:var(--pri);color:#fff;font-weight:700;font-size:13px;display:grid;place-items:center}
 .dl #hnote[hidden]{display:none}
-.inst .mini{background:var(--pri);border-color:var(--pri);color:#fff;min-height:36px}
