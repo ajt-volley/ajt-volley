@@ -22,7 +22,7 @@ const hhs=h=>{const H=Math.floor(h),M=Math.round((h-H)*60);return H+"h"+pad(M)};
 const at=(d,h)=>new Date(d.getFullYear(),d.getMonth(),d.getDate(),Math.floor(h),Math.round(h%1*60));
 const normNom=n=>String(n||"").trim().replace(/\s+/g," ");
 const cleOf=n=>normNom(n).toLowerCase();
-const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 const fmtLong=s=>{const d=parse(s);return JOURS[d.getDay()]+" "+d.getDate()+" "+MOISL[d.getMonth()]+" "+d.getFullYear()};
 const fmtCourt=s=>{const d=parse(s);return J3[d.getDay()]+" "+d.getDate()+" "+MOIS[d.getMonth()]};
 
@@ -80,7 +80,7 @@ const saveComptes=()=>{store.set("vb_comptes",JSON.stringify(comptes));store.set
 // ---------- serveur : Supabase, ou démonstration locale ----------
 const configured=!!(CFG.supabaseUrl&&CFG.supabaseKey);
 const demo=!configured;
-const D={get(k,d){try{const v=JSON.parse(store.get(k)||"null");return v==null?d:v}catch(e){return d}},put(k,v){store.set(k,JSON.stringify(v))}};
+const D={get(k,d){try{const v=JSON.parse(store.get(k)||"null");return v==null?d:v}catch(e){return d}},put(k,v){store.set(k,JSON.stringify(v))},del(k){store.del(k)}};
 const A=code=>code==="0000";
 const uuid=()=>crypto.randomUUID?crypto.randomUUID():"10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
 const secCle=j=>{const S=D.get("vb_demo_sec",{});return Object.keys(S).find(k=>S[k]===j)||null};
@@ -110,7 +110,7 @@ const api=demo?{
  async absences(){const N=D.get("vb_demo_noms",{});return Object.entries(D.get("vb_demo_prof",{})).filter(([c,p])=>p.absent!=null&&N[c]).map(([c,p])=>({cle:c,nom:N[c],jour:p.absent}))},
  async anniversaires(){const N=D.get("vb_demo_noms",{});return Object.entries(D.get("vb_demo_prof",{})).filter(([c,p])=>p.anniv&&N[c]).map(([c,p])=>({nom:N[c],anniv:p.anniv}))},
  async adminProfils(code){if(!A(code))return {erreur:"CODE"};const N=D.get("vb_demo_noms",{});return {ok:true,liste:Object.entries(D.get("vb_demo_prof",{})).filter(([c])=>N[c]).map(([c,p])=>({nom:N[c],email:p.email,anniv:p.anniv}))}},
- async adminSupprJoueur(code,cle,rep){if(!A(code))return {erreur:"CODE"};const N=D.get("vb_demo_noms",{}),S=D.get("vb_demo_sec",{});delete N[cle];delete S[cle];D.put("vb_demo_noms",N);D.put("vb_demo_sec",S);if(rep)D.put("vb_demo_rep",D.get("vb_demo_rep",[]).filter(r=>r.cle!==cle));return {ok:true}},
+ async adminSupprJoueur(code,cle,rep){if(!A(code))return {erreur:"CODE"};const N=D.get("vb_demo_noms",{}),S=D.get("vb_demo_sec",{});delete N[cle];delete S[cle];D.put("vb_demo_noms",N);D.put("vb_demo_sec",S);const P=D.get("vb_demo_prof",{});delete P[cle];D.put("vb_demo_prof",P);if(rep)D.put("vb_demo_rep",D.get("vb_demo_rep",[]).filter(r=>r.cle!==cle));return {ok:true}},
  async renommer(j,nom){const c=secCle(j);return c?this._ren(c,nom):{erreur:"JETON"}},
  async _ren(cle,nom){nom=normNom(nom);const c=cleOf(nom),N=D.get("vb_demo_noms",{});if(!nom||nom.length>40)return {erreur:"INVALIDE"};if(!N[cle])return {erreur:"INCONNU"};if(c!==cle&&N[c])return {erreur:"PRIS"};
   delete N[cle];N[c]=nom;D.put("vb_demo_noms",N);const S=D.get("vb_demo_sec",{});if(c!==cle){S[c]=S[cle];delete S[cle];D.put("vb_demo_sec",S)}
@@ -326,7 +326,7 @@ function cleDe(c){if(c.j)return Promise.resolve(c.j);
   if(r&&r.ok){const j=String(r.jeton);if(k){k.j=j;const J=jetLoc();J[k.cle]=j;D.put("vb_jet",J);saveComptes()}return j}
   delete migr[c.cle];if(k&&!k.j&&r&&r.erreur==="DEJA")perdu(k,"DEJA");return ""},e=>{delete migr[c.cle];throw e}))}
 // clé refusée (changée par l'admin, joueur retiré) ou déjà remise à un autre appareil : on retire ce joueur de l'appareil
-function perdu(c,why){const J=jetLoc();delete J[c.cle];D.put("vb_jet",J);logout(c.cle);
+function perdu(c,why){const J=jetLoc();delete J[c.cle];D.put("vb_jet",J);if(why==="JETON")D.del("vb_prof_"+c.cle);logout(c.cle);
  toast(why==="DEJA"?c.nom+" répond déjà depuis un autre appareil. Pour répondre aussi ici, ouvre ton lien perso (touche ton prénom, puis 🔗, sur l'autre appareil) ou demande-le à l'admin."
   :"Cet appareil n'est plus reconnu pour "+c.nom+". Demande ton lien perso à l'admin.","err",10000)}
 function logout(cle){comptes=comptes.filter(c=>c.cle!==cle);if(actif===cle)actif=comptes[0]?comptes[0].cle:"";saveComptes();render();baseMsg()}
@@ -438,7 +438,8 @@ $("fnom").addEventListener("submit",async e=>{
  try{const k=jetLoc()[cle],m=k&&await api.lien(k);
   if(m&&m.ok){done(String(m.cle),String(m.nom),k);return}
   const r=await api.inscrire(nom);
-  if(r&&r.ok)done(String(r.cle),String(r.nom),String(r.jeton));
+  // nouvelle inscription (ex. après « Retirer » par l'admin) : on oublie le profil gardé sur l'appareil
+  if(r&&r.ok){D.del("vb_prof_"+String(r.cle));if(k){const J=jetLoc();delete J[cle];D.put("vb_jet",J)}done(String(r.cle),String(r.nom),String(r.jeton))}
   else if(r&&r.erreur==="PRIS"){showPris(true,(await api.nomDe(cle))||nom);$("autre").focus()}
   else $("dlgerr").textContent=AERR[r&&r.erreur]||"Erreur."}
  catch(err){$("dlgerr").textContent=err&&(err.code==="PGRST202"||err.code==="42883")?AERR.MAJ:RESEAU}
