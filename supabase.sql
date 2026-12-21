@@ -90,6 +90,28 @@ alter table public.joueurs add column if not exists secret uuid not null default
 alter table public.joueurs add column if not exists remis  boolean not null default false;
 create unique index if not exists joueurs_secret on public.joueurs(secret);
 
+-- ---------- Notifications sur le téléphone (rappel aux sans-réponse, boutons Oui / Non) ----------
+-- Un abonnement par téléphone et par joueur ; jeton = clé de la notification, qui ne sert qu'à répondre.
+-- Supprimé avec le joueur, suit un renommage (clé étrangère en cascade).
+create table if not exists public.push_abos (
+  endpoint text not null check (char_length(endpoint) between 20 and 800),
+  cle      text not null references public.joueurs(cle) on update cascade on delete cascade,
+  p256dh   text not null check (char_length(p256dh) between 20 and 200),
+  auth     text not null check (char_length(auth) between 8 and 64),
+  jeton    uuid not null default gen_random_uuid(),
+  cree     timestamptz not null default now(),
+  primary key (endpoint, cle)
+);
+create unique index if not exists push_abos_jeton on public.push_abos(jeton);
+-- Clés VAPID du site (créées une fois par le workflow « Mise à jour Supabase ») : seule la publique sort, via push_cle().
+create table if not exists public.push_vapid (
+  id    int primary key default 1 check (id = 1),
+  pub   text not null,
+  priv  text not null
+);
+alter table public.push_abos  enable row level security;   -- aucune règle : accès uniquement par les fonctions
+alter table public.push_vapid enable row level security;
+
 -- ---------- Droits ----------
 drop policy if exists "lecture" on public.joueurs;
 drop policy if exists "ajout"   on public.joueurs;
@@ -107,7 +129,8 @@ create policy "lecture" on public.seances for select to anon, authenticated usin
 drop policy if exists "lecture" on public.vacances;
 create policy "lecture" on public.vacances for select to anon, authenticated using (true);
 
-revoke all on public.joueurs, public.reponses, public.seances, public.vacances, public.admin, public.profils, public.renoms from anon, authenticated;
+revoke all on public.joueurs, public.reponses, public.seances, public.vacances, public.admin, public.profils, public.renoms,
+  public.push_abos, public.push_vapid from anon, authenticated;
 grant select (cle, nom, cree) on public.joueurs to anon, authenticated;   -- jamais la clé secrète
 grant select on public.reponses to anon, authenticated;   -- écriture via repondre()
 grant select on public.seances, public.vacances to anon, authenticated;   -- écriture via les fonctions admin
@@ -393,6 +416,7 @@ begin
   update joueurs set secret = case when coalesce(p_nouveau, false) then gen_random_uuid() else secret end, remis = true
     where cle = p_cle returning secret into s;
   if s is null then return json_build_object('erreur', 'INCONNU'); end if;
+  if coalesce(p_nouveau, false) then delete from push_abos where cle = p_cle; end if;
   return json_build_object('ok', true, 'jeton', s);
 end $$;
 
@@ -428,6 +452,53 @@ begin
   return 'Code administrateur enregistré';
 end $$;
 
+-- ---------- Notifications push ----------
+create or replace function public.push_cle() returns text
+language sql stable security definer set search_path = public as $$ select pub from push_vapid where id = 1 $$;
+
+-- Abonne ce téléphone (endpoint du navigateur) pour le joueur désigné par sa clé secrète.
+create or replace function public.push_abonner(p_jeton uuid, p_endpoint text, p_p256dh text, p_auth text) returns json
+language plpgsql security definer set search_path = public as $$
+declare c text;
+begin
+  select cle into c from joueurs where secret = p_jeton;
+  if c is null then return json_build_object('erreur', 'JETON'); end if;
+  if coalesce(p_endpoint, '') !~ '^https://[A-Za-z0-9._~:/?#@!$&()*+,;=%-]+$' or char_length(p_endpoint) not between 20 and 800
+     or coalesce(p_p256dh, '') !~ '^[A-Za-z0-9_=-]{20,200}$' or coalesce(p_auth, '') !~ '^[A-Za-z0-9_=-]{8,64}$' then
+    return json_build_object('erreur', 'INVALIDE');
+  end if;
+  insert into push_abos(endpoint, cle, p256dh, auth) values (p_endpoint, c, p_p256dh, p_auth)
+  on conflict (endpoint, cle) do update set p256dh = excluded.p256dh, auth = excluded.auth;
+  -- 10 téléphones au plus par joueur : les plus anciens sautent
+  delete from push_abos where cle = c and endpoint not in (select endpoint from push_abos where cle = c order by cree desc limit 10);
+  return json_build_object('ok', true);
+end $$;
+
+create or replace function public.push_retirer(p_jeton uuid, p_endpoint text) returns json
+language plpgsql security definer set search_path = public as $$
+declare c text;
+begin
+  select cle into c from joueurs where secret = p_jeton;
+  if c is null then return json_build_object('erreur', 'JETON'); end if;
+  delete from push_abos where cle = c and endpoint = p_endpoint;
+  return json_build_object('ok', true);
+end $$;
+
+-- Bouton Oui / Non d'une notification : jeton de l'abonnement + séance (hier à +45 j).
+create or replace function public.reponse_push(p_jeton uuid, p_jour text, p_statut text) returns json
+language plpgsql security definer set search_path = public as $$
+declare c text; n text; d date; aj date := (now() at time zone 'Europe/Paris')::date;
+begin
+  select a.cle, j.nom into c, n from push_abos a join joueurs j on j.cle = a.cle where a.jeton = p_jeton;
+  if c is null then return json_build_object('erreur', 'INCONNU'); end if;
+  if coalesce(p_jour, '') !~ '^\d{4}-\d{2}-\d{2}$' or coalesce(p_statut, '') not in ('y', 'n') then return json_build_object('erreur', 'INVALIDE'); end if;
+  begin d := p_jour::date; exception when others then return json_build_object('erreur', 'INVALIDE'); end;
+  if d < aj - 1 or d > aj + 45 then return json_build_object('erreur', 'DATE'); end if;
+  insert into reponses(cle, nom, jour, statut, maj) values (c, n, p_jour, p_statut, now())
+  on conflict (cle, jour) do update set statut = excluded.statut, nom = excluded.nom, maj = now();
+  return json_build_object('ok', true, 'nom', n, 'statut', p_statut);
+end $$;
+
 revoke all on function public.admin_check(text), public.admin_connexion(text),
   public.admin_seance(text, text, boolean, numeric, numeric, text), public.admin_retablir(text, text),
   public.admin_vacances(text, jsonb), public.admin_supprimer_joueur(text, text, boolean),
@@ -435,14 +506,17 @@ revoke all on function public.admin_check(text), public.admin_connexion(text),
   public.admin_renommer_joueur(text, text, text), public.renommer_joueur(uuid, text), public.nouveau_nom(text),
   public.joueur_profil(uuid, text, text, smallint, boolean), public.rappel_stop(uuid), public.reponse_mail(uuid, text, text), public.anniversaires(), public.absences(),
   public.inscrire(text), public.lien_perso(uuid), public.cle_existante(text), public.repondre(uuid, jsonb), public.admin_lien(text, text, boolean),
-  public.renommer(text, text), public.definir_code_admin(text) from public, anon, authenticated;
+  public.renommer(text, text), public.definir_code_admin(text),
+  public.push_cle(), public.push_abonner(uuid, text, text, text), public.push_retirer(uuid, text), public.reponse_push(uuid, text, text)
+  from public, anon, authenticated;
 grant execute on function public.admin_connexion(text),
   public.admin_seance(text, text, boolean, numeric, numeric, text), public.admin_retablir(text, text),
   public.admin_vacances(text, jsonb), public.admin_supprimer_joueur(text, text, boolean),
   public.admin_reponse(text, text, text, text), public.admin_profils(text),
   public.admin_renommer_joueur(text, text, text), public.renommer_joueur(uuid, text), public.nouveau_nom(text),
   public.joueur_profil(uuid, text, text, smallint, boolean), public.rappel_stop(uuid), public.reponse_mail(uuid, text, text), public.anniversaires(), public.absences(),
-  public.inscrire(text), public.lien_perso(uuid), public.cle_existante(text), public.repondre(uuid, jsonb), public.admin_lien(text, text, boolean)
+  public.inscrire(text), public.lien_perso(uuid), public.cle_existante(text), public.repondre(uuid, jsonb), public.admin_lien(text, text, boolean),
+  public.push_cle(), public.push_abonner(uuid, text, text, text), public.push_retirer(uuid, text), public.reponse_push(uuid, text, text)
   to anon, authenticated;
 
 -- ---------- Mises à jour en direct sur les écrans ouverts ----------

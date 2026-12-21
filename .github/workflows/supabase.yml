@@ -5,7 +5,7 @@ name: Mise à jour Supabase
 on:
   push:
     branches: [main]
-    paths: [supabase.sql]
+    paths: [supabase.sql, scripts/vapid.mjs]
   workflow_dispatch:
 
 concurrency:
@@ -29,3 +29,10 @@ jobs:
         env:
           DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: psql "$DB_URL" -v ON_ERROR_STOP=1 --single-transaction -f supabase.sql
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Clés des notifications (créées une seule fois)
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: node scripts/vapid.mjs

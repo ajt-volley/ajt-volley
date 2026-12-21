@@ -7,6 +7,8 @@
 # Rappels e-mail personnels (20h30 soir de séance + 18h30 veille) aux sans-réponse qui les ont acceptés :
 #   SMTP_USER (adresse Gmail d'envoi)   SMTP_PASS (mot de passe d'application Gmail)   SUPABASE_DB_URL (déjà créé)
 # Lancement manuel « mail » = e-mail d'essai envoyé à SMTP_USER.
+# Notifications sur le téléphone (20h30 soir de séance, 18h30 veille, 12h15 jour J) aux sans-réponse qui les ont activées :
+#   aucun secret de plus (clés VAPID dans la base). Lancement manuel « push » = notification d'essai.
 name: Relances WhatsApp
 
 on:
@@ -22,9 +24,9 @@ on:
   workflow_dispatch:
     inputs:
       relance:
-        description: "test = message Telegram d'essai ; mail = e-mail d'essai ; auto = vraie relance (Telegram seulement)"
+        description: "test = message Telegram d'essai ; mail = e-mail d'essai ; push = notification d'essai (téléphones activés depuis moins de 2 h) ; auto = vraie relance (Telegram seulement)"
         type: choice
-        options: [test, mail, auto, apres, veille, midi, dernier]
+        options: [test, mail, push, auto, apres, veille, midi, dernier]
         default: test
 
 concurrency:
@@ -44,8 +46,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Installer l'envoi d'e-mails
-        run: npm install --no-save --no-package-lock --no-audit --no-fund nodemailer@7.0.13
+      - name: Installer l'envoi d'e-mails et de notifications
+        run: npm install --no-save --no-package-lock --no-audit --no-fund nodemailer@7.0.13 web-push@3.6.7
       - name: Relancer les non-répondants
         env:
           CRON: ${{ github.event.schedule }}

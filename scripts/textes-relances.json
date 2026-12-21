@@ -65,5 +65,22 @@
     "stop": "Ne plus recevoir ces rappels"
   },
 
+  "push": {
+    "_aide": "Notifications sur le téléphone (soir de la séance précédente, veille, midi du jour J), seulement aux sans-réponse qui les ont activées. Court : 1 titre + 1 ligne. Variables : {prenom}, {jour} (lundi), {date}, {heures}, {oui}, {non}. oui/non = boutons de la notification (Android).",
+    "titre": {
+      "apres":  "🏐 {prenom}, tu viens {jour} ?",
+      "veille": "🏐 Volley demain {heures} : tu viens ?",
+      "midi":   "🏐 Volley ce soir {heures} : tu viens ?"
+    },
+    "corps": "Pour l'instant : {oui} oui · {non} non. Un geste pour répondre 🙂",
+    "oui": "✅ Oui, je viens",
+    "non": "❌ Non",
+    "fait": {
+      "y": "✅ C'est noté, à {jour} !",
+      "n": "👌 C'est noté, à une prochaine !"
+    },
+    "essai": "🔔 Essai : les notifications marchent !"
+  },
+
   "anniversaireSeul": "🎂 Demain ({date}) on fête l'anniversaire de {noms} ! 🎉 Pensez au gâteau 😄"
 }

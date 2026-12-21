@@ -104,6 +104,7 @@ const api=demo?{
  async joueurs(){return Object.entries(D.get("vb_demo_noms",{})).map(([cle,nom])=>({cle,nom}))},
  async profil(j,email,anniv,absent,rappel){const cle=secCle(j);if(!cle)return {erreur:"JETON"};const P=D.get("vb_demo_prof",{});if(!email&&!anniv&&absent==null)delete P[cle];else P[cle]={email,anniv,absent,rappel:!!email&&(rappel==null?!!(P[cle]||{}).rappel:rappel)};D.put("vb_demo_prof",P);return {ok:true}},
  async rappelStop(){return {erreur:"INCONNU"}},
+ async pushCle(){return null},async pushAbo(){return {ok:true}},async pushRetire(){return {ok:true}},
  async repMail(j,jour,statut){const N=D.get("vb_demo_noms",{}),c=Object.keys(N)[0];if(!c)return {erreur:"INCONNU"};if(statut)this._put([{cle:c,nom:N[c],jour,statut}]);
   const r=D.get("vb_demo_rep",[]).find(x=>x.cle===c&&x.jour===jour);return {ok:true,cle:c,nom:N[c],statut:r?r.statut:null}},
  async absences(){const N=D.get("vb_demo_noms",{});return Object.entries(D.get("vb_demo_prof",{})).filter(([c,p])=>p.absent!=null&&N[c]).map(([c,p])=>({cle:c,nom:N[c],jour:p.absent}))},
@@ -146,6 +147,9 @@ const api=demo?{
  async adminReponse(code,cle,jour,statut){return rpc("admin_reponse",{p_code:code,p_cle:cle,p_jour:jour,p_statut:statut||null})},
  async profil(j,email,anniv,absent,rappel){return rpc("joueur_profil",{p_jeton:j,p_email:email||null,p_anniv:anniv||null,p_absent:absent==null?null:absent,p_rappel:rappel==null?null:rappel})},
  async rappelStop(jeton){return rpc("rappel_stop",{p_jeton:jeton})},
+ async pushCle(){return rpc("push_cle",{})},
+ async pushAbo(j,s){return rpc("push_abonner",{p_jeton:j,p_endpoint:s.endpoint,p_p256dh:s.keys.p256dh,p_auth:s.keys.auth})},
+ async pushRetire(j,ep){return rpc("push_retirer",{p_jeton:j,p_endpoint:ep})},
  async repMail(jeton,jour,statut){return rpc("reponse_mail",{p_jeton:jeton,p_jour:jour,p_statut:statut||null})},
  async absences(){return rpc("absences",{})},
  async anniversaires(){return rpc("anniversaires",{})},
@@ -246,6 +250,7 @@ function renderSum(L,by,nextS,myCle,now,avant){
  s.innerHTML=parts.join("");
  const todo=ready&&myCle?L.filter(x=>x.on&&x.end>now&&!absJ(myCle,x.s)&&!(by[x.s]||[]).some(r=>r.cle===myCle)):[];
  const t2=$("todo");if(t2)t2.remove();
+ pastille(ready&&myCle&&nextS?((by[nextS.s]||[]).some(r=>r.cle===myCle)||absJ(myCle,nextS.s)?0:1):null);
  if(todo.length>1)s.insertAdjacentHTML("afterend",`<div class="sum" id="todo"><span><b>${todo.length}</b> sans réponse de ta part</span><span class="sp"></span><button class="mini y" data-allv="y">Tout oui</button><button class="mini n" data-allv="n">Tout non</button></div>`);
 }
 
@@ -270,7 +275,7 @@ async function load(){
   if(res[1]){mods={};res[1].forEach(x=>{if(!x||!x.jour)return;const n=v=>v==null||v===""||isNaN(+v)?null:+v;
    mods[String(x.jour)]={annulee:!!x.annulee,debut:n(x.debut),fin:n(x.fin),note:x.note?String(x.note):""}})}
   const seen=new Set();rows=res[0].map(x=>({cle:String(x.cle),nom:String(x.nom),jour:String(x.jour),statut:x.statut==="n"?"n":"y"})).filter(r=>{const k=r.cle+"|"+r.jour;if(seen.has(k))return false;seen.add(k);return true});
-  ready=true;baseMsg();render();if(rDay)renderResp();toNext();
+  ready=true;baseMsg();render();if(rDay)renderResp();toNext();if(actQ)raccourci();
   api.joueurs().then(J=>{jAll=J},()=>{});
   api.anniversaires().then(A=>{annivs=Array.isArray(A)?A:[];render()},()=>{});
   api.absences().then(A=>{absR=Array.isArray(A)?A.map(a=>({cle:String(a.cle),nom:String(a.nom),jour:+a.jour})):[];render();if(rDay)renderResp()},()=>{})}
@@ -333,7 +338,7 @@ function renLocal(old,cle,nom){
  if(actif===old)actif=cle;if(profCle===old)profCle=cle;
  if(old!==cle){const P=D.get("vb_prof_"+old,null);if(P)D.put("vb_prof_"+cle,P)}
  saveComptes();render();baseMsg();load()}
-function renderAcc(){if($("prof"))renderProf();$("addrow").hidden=!comptes.length||adding;renderAccList()}
+function renderAcc(){if($("prof"))renderProf();renderNotif();$("addrow").hidden=!comptes.length||adding;renderAccList()}
 function renderAccList(){
  $("accbox").hidden=!comptes.length;
  $("acclist").innerHTML=comptes.map(c=>`<div class="ac"><button class="pick" data-pick="${esc(c.cle)}" aria-current="${c.cle===actif}"><span class="ck" aria-hidden="true">${c.cle===actif?"✓":""}</span>${esc(c.nom)}${c.cle===actif?' <small>· en cours</small>':""}</button><button class="out" data-out="${esc(c.cle)}" aria-label="Retirer ${esc(c.nom)} de cet appareil" title="Retirer de cet appareil (ses réponses sont gardées)">×</button></div>`).join("");
@@ -346,12 +351,12 @@ function showPris(on,nom){$("pris").hidden=!on;$("fnom").hidden=on||(!!comptes.l
  if(on)$("prist").innerHTML="<b>« "+esc(nom)+" » est déjà pris.</b><br>Ce n'est pas toi ? Ajoute l'initiale de ton nom, par exemple « "+esc(nom)+" M. ».<br>C'est toi ? Ouvre ton <b>lien perso</b> (touche ton prénom, puis 🔗, sur ton autre appareil) ou demande-le à l'admin."}
 function openDlg(){adding=false;renderAcc();renderProf();showPris(false);$("nnom").value="";$("nhint").className="hint";$("nhint").textContent="";$("dlgerr").textContent="";openD(dlg);
  if(!comptes.length)setTimeout(()=>$("nnom").focus(),60)}
-function done(cle,nom,j){const autre=comptes.some(c=>c.cle!==cle);addCompte(cle,nom,j);closeD(dlg);render();baseMsg();toast(autre?"C'est au tour de "+nom+" ! Pour changer de personne, touche le prénom en haut.":"Bonjour "+nom+" !");if(after){const a=after;after=null;apply(a[0],a[1],a[2])}}
+function done(cle,nom,j){const autre=comptes.some(c=>c.cle!==cle);addCompte(cle,nom,j);pushSync(true);closeD(dlg);render();baseMsg();toast(autre?"C'est au tour de "+nom+" ! Pour changer de personne, touche le prénom en haut.":"Bonjour "+nom+" !");if(after){const a=after;after=null;apply(a[0],a[1],a[2])}}
 dlg.addEventListener("close",()=>{if(!cur())after=null});
 $("acclist").addEventListener("click",e=>{
  const p=e.target.closest("[data-pick]"),o=e.target.closest("[data-out]");
  if(p){actif=p.dataset.pick;saveComptes();closeD(dlg);render();baseMsg()}
- if(o){logout(o.dataset.out);renderAcc();showPris(false)}
+ if(o){pushQuitte(o.dataset.out);logout(o.dataset.out);renderAcc();showPris(false)}
 });
 $("me").onclick=openDlg;
 
@@ -782,6 +787,61 @@ $("vsave").onclick=async()=>{
  catch(err){$("verr").textContent=RESEAU}
 };
 async function loadVac(){try{const L=await api.vacances();if(Array.isArray(L)&&L.length){VACANCES=L.map(p=>({nom:String(p.nom),debut:String(p.debut),fin:String(p.fin)}));renderCal();render()}}catch(e){}}
+
+
+// ---------- notifications, pastille et raccourcis de l'icône ----------
+// Service worker (sw.js) : affiche les rappels envoyés par scripts/relance.mjs, boutons Oui / Non (Android)
+// qui répondent sans ouvrir la page (RPC reponse_push). Réglage par téléphone (vb_push), pour tous ses joueurs.
+const SW="serviceWorker" in navigator,PUSH=SW&&"PushManager" in window&&"Notification" in window;
+const installee=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
+if(SW){navigator.serviceWorker.register("sw.js").then(()=>pushSync()).catch(()=>{});
+ navigator.serviceWorker.addEventListener("message",e=>{if(e.data&&e.data.type==="maj")load()})}
+const b64u=t=>{const r=atob((t+"=".repeat((4-t.length%4)%4)).replace(/-/g,"+").replace(/_/g,"/"));return Uint8Array.from(r,c=>c.charCodeAt(0))};
+const pushVeut=()=>store.get("vb_push")==="1"&&PUSH&&Notification.permission==="granted";
+function pastille(n){if(n==null||!navigator.setAppBadge)return;try{(n?navigator.setAppBadge(n):navigator.clearAppBadge()).catch(()=>{})}catch(e){}}
+async function pushSub(creer){const reg=await navigator.serviceWorker.ready;let s=await reg.pushManager.getSubscription();
+ if(!s&&creer){const k=await api.pushCle();if(!k)throw new Error("CLE");s=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(String(k))})}
+ return s}
+async function pushInscrire(s,liste){let n=0;const js=s.toJSON();
+ for(const c of liste){try{const j=await cleDe(c);if(j){const r=await api.pushAbo(j,js);if(r&&r.ok)n++}}catch(e){}}
+ return n}
+// réinscrit ce téléphone une fois par jour (ou tout de suite si force) : suit les nouveaux joueurs et un endpoint renouvelé
+async function pushSync(force){if(!pushVeut()||!comptes.length)return;
+ try{const s=await pushSub(true),jr=iso(new Date());
+  if(force||s.endpoint!==store.get("vb_push_ep")||store.get("vb_push_le")!==jr){if(await pushInscrire(s,comptes)){store.set("vb_push_ep",s.endpoint);store.set("vb_push_le",jr)}}}catch(e){}}
+function pushQuitte(cle){if(!pushVeut())return;const c=comptes.find(x=>x.cle===cle),j=c&&(c.j||jetLoc()[cle]);
+ if(j)pushSub(false).then(s=>s&&api.pushRetire(j,s.endpoint)).catch(()=>{})}
+async function pushOn(){
+ if(Notification.permission!=="granted"){const p=await Notification.requestPermission();
+  if(p!=="granted"){toast(p==="denied"?"Notifications bloquées : autorise-les pour ce site dans les réglages du téléphone, puis réessaie.":"Notifications non autorisées.","err",8000);return}}
+ try{const s=await pushSub(true);if(!await pushInscrire(s,comptes))throw new Error("ABO");
+  store.set("vb_push","1");store.set("vb_push_ep",s.endpoint);store.set("vb_push_le",iso(new Date()));
+  (await navigator.serviceWorker.ready).showNotification("🔔 C'est activé !",{body:"Si tu n'as pas répondu à une séance, un rappel arrivera ici avec les boutons Oui / Non.",icon:"icon-192.png",badge:"badge.png",tag:"volley",lang:"fr"}).catch(()=>{});
+  toast("Rappels activés sur ce téléphone 🔔")}
+ catch(e){toast(e&&e.message==="CLE"?"Les notifications ne sont pas encore prêtes. Réessaie dans quelques minutes.":"Activation impossible : vérifie ta connexion et réessaie.","err",7000)}}
+async function pushOff(){store.set("vb_push","0");
+ try{const s=await pushSub(false);if(s){for(const c of comptes){try{const j=await cleDe(c);if(j)await api.pushRetire(j,s.endpoint)}catch(e){}}await s.unsubscribe()}}catch(e){}
+ toast("Plus de rappels sur ce téléphone.")}
+function renderNotif(){const row=$("notifrow"),cb=$("notif"),t=$("notifs");if(!row)return;
+ row.hidden=!comptes.length||!SW;if(row.hidden)return;
+ const ios=isIOS&&!installee;
+ cb.disabled=demo||ios||!PUSH||(PUSH&&Notification.permission==="denied"&&!pushVeut());cb.checked=pushVeut();
+ t.textContent=demo?"Indisponible en mode démonstration"
+  :ios?"Sur iPhone : installe d'abord l'appli (Partager → Sur l'écran d'accueil), puis ouvre-la depuis son icône"
+  :!PUSH?"Ce navigateur ne gère pas les notifications"
+  :Notification.permission==="denied"?"Bloquées : autorise les notifications pour ce site dans les réglages du téléphone"
+  :cb.checked?"Activé : notification avec Oui / Non si tu n'as pas répondu"+(comptes.length>1?" (pour chaque personne)":"")
+  :"Une notification avec Oui / Non si tu n'as pas répondu"}
+if($("notif"))$("notif").onchange=async e=>{const cb=e.target;cb.disabled=true;$("notifs").textContent="Un instant…";
+ try{if(cb.checked)await pushOn();else await pushOff()}finally{renderNotif()}};
+// appui long sur l'icône (Android) : « Oui, je viens » / « Non » → ?act=y|n, réponse à la prochaine séance
+let actQ=null;
+{const q=new URLSearchParams(location.search),a=q.get("act");if(a==="y"||a==="n"){actQ=a;history.replaceState(null,"",location.pathname+location.hash)}}
+function raccourci(){const a=actQ;actQ=null;const now=new Date(),x=mois().find(z=>z.on&&z.end>now);
+ if(!x){toast("Pas de séance à venir ce mois-ci.","err",5000);return}
+ const c=cur(),ok=()=>toast((a==="y"?"✅ Oui":"❌ Non")+" pour "+fmtLong(x.s).replace(/ \d{4}$/,""),"",5000);
+ if(!c){after=[[x.s],a,false];openDlg();return}
+ if(!rows.some(r=>r.cle===c.cle&&r.jour===x.s&&r.statut===a))apply([x.s],a,false);ok()}
 
 // ---------- démarrage ----------
 renderCal();

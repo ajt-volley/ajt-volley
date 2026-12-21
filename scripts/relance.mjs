@@ -6,6 +6,7 @@
 // Rappels e-mail personnels (soir de la séance précédente + veille) aux joueurs sans réponse qui les ont
 // acceptés dans leur profil : envoi Gmail SMTP (secrets SMTP_USER, SMTP_PASS = mot de passe d'application),
 // adresses lues avec SUPABASE_DB_URL (table profils illisible avec la clé publique).
+// Notifications sur le téléphone (soir de séance, veille, midi du jour J) aux sans-réponse abonnés, boutons Oui / Non.
 import fs from "node:fs";
 import vm from "node:vm";
 import { execFileSync } from "node:child_process";
@@ -262,6 +263,58 @@ async function rappelsMail({ ton, jour, r, oui, non, sansJ }) {
   return [`E-mails de rappel : ${ok} envoyé(s) sur ${liste.length} abonné(s) sans réponse.` + (ko.length ? ` Échecs : ${ko.join(" ; ")}` : "")];
 }
 
+// ---------- notifications sur le téléphone (web push, boutons Oui / Non) ----------
+// Abonnements et clés VAPID lus avec SUPABASE_DB_URL (tables illisibles avec la clé publique).
+// Envoi avec la bibliothèque web-push (installée par le workflow) ; abonnement expiré (404/410) = supprimé.
+function sqlJson(q) {
+  let out;
+  try { out = execFileSync("psql", [process.env.SUPABASE_DB_URL, "-At", "-v", "ON_ERROR_STOP=1", "-c", q], { encoding: "utf8", timeout: 60000, stdio: ["ignore", "pipe", "pipe"] }); }
+  catch (e) { throw new Error("lecture des notifications impossible : " + String(e.stderr || "psql").trim().split("\n")[0]); }
+  return JSON.parse(out.trim() || "null");
+}
+const lit = t => "'" + String(t).replace(/'/g, "''") + "'";
+
+export function composerPush({ ton, jour, r, oui, non, prenom, jeton }) {
+  const P = T.push, v = { prenom, jour: JOURS[dow(jour)], date: dateLongue(jour), heures: `${hhs(r[0])}–${hhs(r[1])}`, oui, non };
+  return { titre: remplir(P.titre[ton] || P.titre.veille, v), corps: remplir(P.corps, v), jour, k: jeton,
+    oui: P.oui, non: P.non, fy: remplir(P.fait.y, v), fn: remplir(P.fait.n, v) };
+}
+
+async function pousser(liste, charge, ttl) {
+  if (!liste.length) return { ok: 0, ko: [], morts: 0 };
+  const cles = sqlJson("select json_build_object('pub', pub, 'priv', priv) from push_vapid where id = 1");
+  if (!cles) return { ok: 0, ko: ["clés VAPID pas encore créées (workflow « Mise à jour Supabase »)"], morts: 0 };
+  const wp = (await import("web-push")).default;
+  const opts = { vapidDetails: { subject: SITE, publicKey: cles.pub, privateKey: cles.priv }, TTL: Math.max(600, Math.min(ttl, 4 * 86400)), urgency: "high" };
+  let ok = 0, morts = 0; const ko = [];
+  for (const a of liste) {
+    try {
+      await wp.sendNotification({ endpoint: a.endpoint, keys: { p256dh: a.p256dh, auth: a.auth } }, JSON.stringify(charge(a)), { ...opts, topic: "s" + String(a.jeton).replace(/-/g, "").slice(0, 20) });
+      ok++;
+    } catch (e) {
+      if (e.statusCode === 404 || e.statusCode === 410) {   // téléphone désabonné ou appli désinstallée
+        morts++;
+        try { sqlJson(`delete from push_abos where endpoint = ${lit(a.endpoint)} returning null`); } catch (x) {}
+      } else ko.push(`${a.cle} (${e.statusCode || ""} ${String(e.body || e.message).slice(0, 120)})`);
+    }
+  }
+  return { ok, ko, morts };
+}
+
+const abosPush = filtre => sqlJson(`select coalesce(json_agg(json_build_object('endpoint', endpoint, 'cle', cle, 'p256dh', p256dh, 'auth', auth, 'jeton', jeton)), '[]') from push_abos ${filtre || ""}`);
+
+// Rappels push aux sans-réponse (soir de la séance précédente, veille, midi du jour J).
+async function rappelsPush({ ton, jour, r, oui, non, sansJ }) {
+  if (!["apres", "veille", "midi"].includes(ton) || !sansJ.length) return [];
+  if (!process.env.SUPABASE_DB_URL) return ["Notifications : secret SUPABASE_DB_URL absent."];
+  const parCle = new Map(sansJ.map(j => [j.cle, j.nom]));
+  const liste = abosPush().filter(a => parCle.has(a.cle));
+  const fin = parse(jour).getTime() + r[1] * 3600e3 - 2 * 3600e3;   // ~ fin de séance (heure de Paris, à 1-2 h près)
+  const res = await pousser(liste, a => composerPush({ ton, jour, r, oui, non, prenom: parCle.get(a.cle), jeton: a.jeton }), Math.round((fin - Date.now()) / 1000));
+  if (res.ko.length && !res.ok) console.error("::error::Notifications refusées : " + res.ko.join(" ; "));
+  return [`Notifications : ${res.ok} envoyée(s) sur ${liste.length} téléphone(s) sans réponse` + (res.morts ? `, ${res.morts} abonnement(s) expiré(s) retiré(s)` : "") + "." + (res.ko.length ? ` Échecs : ${res.ko.join(" ; ")}` : "")];
+}
+
 function resume(lignes) {
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lignes.join("\n") + "\n");
   console.log(lignes.join("\n"));
@@ -278,6 +331,15 @@ async function main() {
     let n = "?";
     if (process.env.SUPABASE_DB_URL) { try { n = abonnes().length; } catch (e) { n = "lecture impossible (" + e.message.split("\n")[0] + ")"; } }
     resume([`### E-mail d'essai envoyé ✅ (voir la boîte de réception de l'adresse ci-dessus)`, "", `Joueurs abonnés aux rappels e-mail : ${n}`]); return;
+  }
+  if (process.env.FORCER === "push") {   // lancement manuel « push » : notification d'essai aux téléphones activés depuis moins de 2 h
+    if (!process.env.SUPABASE_DB_URL) throw new Error("Secret SUPABASE_DB_URL absent.");
+    const liste = abosPush("where cree > now() - interval '2 hours'"), total = abosPush().length;
+    const res = await pousser(liste, () => ({ titre: T.push.essai, corps: CLUB }), 3600);
+    resume([`### Notifications d'essai : ${res.ok} envoyée(s) sur ${liste.length} téléphone(s) activé(s) depuis moins de 2 h`, "",
+      `Téléphones abonnés en tout : ${total}`, ...(res.ko.length ? ["Échecs : " + res.ko.join(" ; ")] : [])]);
+    if (res.ko.length && !res.ok) process.exitCode = 1;
+    return;
   }
   if (process.env.FORCER === "test") {   // lancement manuel « test » : vérifie seulement l'envoi
     const ok = await envoyer("✅ Test des relances volley : ça marche ! Touche le bouton ci-dessous pour vérifier l'ouverture de WhatsApp.");
@@ -329,6 +391,9 @@ async function main() {
     // e-mails personnels d'abord : un souci Telegram ne doit pas les bloquer
     let lm = [];
     if (!c.test) { try { lm = await rappelsMail({ ton: c.ton, jour, r, oui, non, sansJ }); } catch (e) { console.error("::error::E-mails : " + e.message); lm = ["E-mails : erreur " + e.message]; } }
+    if (lm.length) resume(lm);
+    lm = [];
+    if (!c.test) { try { lm = await rappelsPush({ ton: c.ton, jour, r, oui, non, sansJ }); } catch (e) { console.error("::error::Notifications : " + e.message); lm = ["Notifications : erreur " + e.message]; } }
     if (lm.length) resume(lm);
   }
   const ok = await envoyer(texte);

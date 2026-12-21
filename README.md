@@ -12,7 +12,9 @@ Pas de séance pendant les vacances scolaires (zone A), les jours fériés et le
 | `app.js` | Le fonctionnement |
 | `app.css` | La mise en forme |
 | `config.js` | Vos réglages (clés Supabase, créneaux, lieu, vacances) |
-| `manifest.webmanifest` | Icône « Ajouter à l'écran d'accueil » (Android et iPhone) |
+| `manifest.webmanifest` | Icône « Ajouter à l'écran d'accueil » (Android et iPhone) + raccourcis Oui / Non (appui long sur l'icône, Android) |
+| `sw.js` | Notifications de rappel avec boutons Oui / Non, pastille sur l'icône |
+| `badge.png`, `raccourci-oui.png`, `raccourci-non.png` | Petite icône des notifications, icônes des raccourcis |
 | `ballon.svg` | Ballon de volley de l'en-tête et icône d'onglet |
 | `icon-192.png`, `icon-512.png`, `icon-maskable.png`, `apple-touch-icon.png` | Icônes (écran d'accueil) |
 | `og.png` | Image d'aperçu du lien dans WhatsApp |
@@ -114,6 +116,16 @@ Chaque joueur peut, s'il le souhaite : bouton de son prénom (en haut à droite)
 - « Retirer » un joueur (confirmation détaillée) libère son prénom et efface son anniversaire, son e-mail et ses rappels ; ses réponses restent, sauf case « Supprimer aussi ses réponses » cochée.
 - ✎ Renommer (admin dans Joueurs inscrits, ou le joueur via ✎ à côté de son prénom dans « Infos ») : ex. « Carlos » → « Carlos L. » ; réponses, anniversaire, e-mail et rappels gardés, nom déjà pris refusé. Les téléphones restés sur l'ancien nom passent seuls au nouveau.
 - Case **M'envoyer un rappel par e-mail si je n'ai pas répondu** : visible (en petit) dès qu'un e-mail est saisi, **cochée par défaut** pour un nouvel e-mail : rappel de service aux membres de l'association (intérêt légitime), décochable à tout moment et lien d'arrêt dans chaque e-mail ; un refus déjà enregistré est respecté. Voir « Rappels e-mail » ci-dessous.
+
+## Notifications sur le téléphone (gratuit, rien à configurer)
+
+Chaque joueur peut activer, dans « Mon prénom », **🔔 Rappel sur ce téléphone**. Si ni lui (ni les autres personnes de ce téléphone) n'a répondu, une notification arrive **le soir de la séance précédente (20h30), la veille (18h30) et le midi du jour J (12h15)** :
+- **Android** : boutons **✅ Oui, je viens / ❌ Non** directement dans la notification, réponse enregistrée sans ouvrir la page.
+- **iPhone (iOS 16.4 ou plus)** : seulement si le site est installé sur l'écran d'accueil (Safari → Partager → Sur l'écran d'accueil) ; toucher la notification ouvre la page.
+- Pastille sur l'icône de l'appli tant que la prochaine séance attend ta réponse (Android, iPhone, ordinateur).
+- **Appui long sur l'icône** (Android) : « Oui, je viens » / « Non, pas cette fois » pour la prochaine séance ; ces deux raccourcis peuvent être glissés sur l'écran d'accueil comme des boutons.
+
+Mêmes règles que les relances : rien dès 8 oui, rien pour un « Jamais le lundi/jeudi », ni pendant vacances / férié / annulation. Les clés d'envoi (VAPID) sont créées automatiquement dans la base par le workflow « Mise à jour Supabase » : aucun secret à ajouter. Essai : **Actions → Relances WhatsApp → Run workflow → `push`** (envoie une notification d'essai aux téléphones activés depuis moins de 2 h). Textes : bloc `"push"` de `scripts/textes-relances.json`. Un vrai widget d'écran d'accueil (comme la météo) n'est pas possible pour un site installé sur Android ou iPhone : il faudrait une appli publiée sur les stores.
 
 ## Rappels e-mail personnels (Gmail, gratuit)
 
