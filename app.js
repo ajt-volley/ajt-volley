@@ -72,7 +72,7 @@ function annivDe(s){
 const now0=new Date();
 let jAll=null,annivs=[],absR=[],view={y:now0.getFullYear(),m:now0.getMonth()},rows=[],mods={},ready=false,sb=null,open=new Set();
 let admin=store.get("vb_admin")||"";
-let comptes=[];try{comptes=JSON.parse(store.get("vb_comptes")||"[]").filter(c=>c&&c.cle&&c.nom).map(c=>({cle:String(c.cle),nom:String(c.nom)}))}catch(e){}
+let comptes=[];try{comptes=JSON.parse(store.get("vb_comptes")||"[]").filter(c=>c&&c.cle&&c.nom).map(c=>({cle:String(c.cle),nom:String(c.nom),j:c.j?String(c.j):""}))}catch(e){}
 let actif=store.get("vb_actif")||"";
 const cur=()=>comptes.find(c=>c.cle===actif)||null;
 const saveComptes=()=>{store.set("vb_comptes",JSON.stringify(comptes));store.set("vb_actif",actif)};
@@ -82,49 +82,57 @@ const configured=!!(CFG.supabaseUrl&&CFG.supabaseKey);
 const demo=!configured;
 const D={get(k,d){try{const v=JSON.parse(store.get(k)||"null");return v==null?d:v}catch(e){return d}},put(k,v){store.set(k,JSON.stringify(v))}};
 const A=code=>code==="0000";
+const uuid=()=>crypto.randomUUID?crypto.randomUUID():"10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
+const secCle=j=>{const S=D.get("vb_demo_sec",{});return Object.keys(S).find(k=>S[k]===j)||null};
 const api=demo?{
  async existe(cle){return !!D.get("vb_demo_noms",{})[cle]},
- async creer(cle,nom){const N=D.get("vb_demo_noms",{});if(N[cle])return false;N[cle]=nom;D.put("vb_demo_noms",N);return true},
+ async inscrire(nom){nom=normNom(nom);const cle=cleOf(nom),N=D.get("vb_demo_noms",{}),S=D.get("vb_demo_sec",{});if(!nom||nom.length>40)return {erreur:"INVALIDE"};if(N[cle])return {erreur:"PRIS"};
+  N[cle]=nom;S[cle]=uuid();D.put("vb_demo_noms",N);D.put("vb_demo_sec",S);return {ok:true,cle,nom,jeton:S[cle]}},
+ async lien(j){const c=secCle(j),N=D.get("vb_demo_noms",{});return c&&N[c]?{ok:true,cle:c,nom:N[c]}:{erreur:"JETON"}},
+ async migre(cle){const S=D.get("vb_demo_sec",{});if(!D.get("vb_demo_noms",{})[cle])return {erreur:"INCONNU"};if(S[cle])return {erreur:"DEJA"};S[cle]=uuid();D.put("vb_demo_sec",S);return {ok:true,jeton:S[cle]}},
+ async adminLien(code,cle,nouveau){if(!A(code))return {erreur:"CODE"};const S=D.get("vb_demo_sec",{});if(!D.get("vb_demo_noms",{})[cle])return {erreur:"INCONNU"};if(nouveau||!S[cle])S[cle]=uuid();D.put("vb_demo_sec",S);return {ok:true,jeton:S[cle]}},
  async nomDe(cle){return D.get("vb_demo_noms",{})[cle]||null},
  async load(a,b){return D.get("vb_demo_rep",[]).filter(r=>r.jour>=a&&r.jour<b)},
  async seances(a,b){return D.get("vb_demo_seances",[]).filter(r=>r.jour>=a&&r.jour<b)},
- async put(list){let R=D.get("vb_demo_rep",[]);list.forEach(x=>{R=R.filter(r=>!(r.cle===x.cle&&r.jour===x.jour));if(x.statut)R.push(x)});D.put("vb_demo_rep",R)},
+ _put(list){let R=D.get("vb_demo_rep",[]);list.forEach(x=>{R=R.filter(r=>!(r.cle===x.cle&&r.jour===x.jour));if(x.statut)R.push(x)});D.put("vb_demo_rep",R)},
+ async put(j,list){const c=secCle(j),n=c&&D.get("vb_demo_noms",{})[c];if(!n)return {erreur:"JETON"};this._put(list.map(x=>({cle:c,nom:n,jour:x.jour,statut:x.statut})));return {ok:true}},
  async adminLogin(code){return A(code)?{ok:true}:{erreur:"CODE"}},
  async adminSet(code,jour,annulee,debut,fin,note){if(!A(code))return {erreur:"CODE"};const L=D.get("vb_demo_seances",[]).filter(r=>r.jour!==jour);L.push({jour,annulee,debut,fin,note});D.put("vb_demo_seances",L);return {ok:true}},
  async adminReset(code,jour){if(!A(code))return {erreur:"CODE"};D.put("vb_demo_seances",D.get("vb_demo_seances",[]).filter(r=>r.jour!==jour));return {ok:true}},
  async vacances(){return D.get("vb_demo_vac",[])},
  async adminVacances(code,liste){if(!A(code))return {erreur:"CODE"};D.put("vb_demo_vac",liste);return {ok:true}},
  async joueurs(){return Object.entries(D.get("vb_demo_noms",{})).map(([cle,nom])=>({cle,nom}))},
- async profil(cle,email,anniv,absent,rappel){const P=D.get("vb_demo_prof",{});if(!email&&!anniv&&absent==null)delete P[cle];else P[cle]={email,anniv,absent,rappel:!!email&&(rappel==null?!!(P[cle]||{}).rappel:rappel)};D.put("vb_demo_prof",P);return {ok:true}},
+ async profil(j,email,anniv,absent,rappel){const cle=secCle(j);if(!cle)return {erreur:"JETON"};const P=D.get("vb_demo_prof",{});if(!email&&!anniv&&absent==null)delete P[cle];else P[cle]={email,anniv,absent,rappel:!!email&&(rappel==null?!!(P[cle]||{}).rappel:rappel)};D.put("vb_demo_prof",P);return {ok:true}},
  async rappelStop(){return {erreur:"INCONNU"}},
- async repMail(j,jour,statut){const N=D.get("vb_demo_noms",{}),c=Object.keys(N)[0];if(!c)return {erreur:"INCONNU"};if(statut)await this.put([{cle:c,nom:N[c],jour,statut}]);
+ async repMail(j,jour,statut){const N=D.get("vb_demo_noms",{}),c=Object.keys(N)[0];if(!c)return {erreur:"INCONNU"};if(statut)this._put([{cle:c,nom:N[c],jour,statut}]);
   const r=D.get("vb_demo_rep",[]).find(x=>x.cle===c&&x.jour===jour);return {ok:true,cle:c,nom:N[c],statut:r?r.statut:null}},
  async absences(){const N=D.get("vb_demo_noms",{});return Object.entries(D.get("vb_demo_prof",{})).filter(([c,p])=>p.absent!=null&&N[c]).map(([c,p])=>({cle:c,nom:N[c],jour:p.absent}))},
  async anniversaires(){const N=D.get("vb_demo_noms",{});return Object.entries(D.get("vb_demo_prof",{})).filter(([c,p])=>p.anniv&&N[c]).map(([c,p])=>({nom:N[c],anniv:p.anniv}))},
  async adminProfils(code){if(!A(code))return {erreur:"CODE"};const N=D.get("vb_demo_noms",{});return {ok:true,liste:Object.entries(D.get("vb_demo_prof",{})).filter(([c])=>N[c]).map(([c,p])=>({nom:N[c],email:p.email,anniv:p.anniv}))}},
- async adminSupprJoueur(code,cle,rep){if(!A(code))return {erreur:"CODE"};const N=D.get("vb_demo_noms",{});delete N[cle];D.put("vb_demo_noms",N);if(rep)D.put("vb_demo_rep",D.get("vb_demo_rep",[]).filter(r=>r.cle!==cle));return {ok:true}},
- async renommer(cle,nom){nom=normNom(nom);const c=cleOf(nom),N=D.get("vb_demo_noms",{});if(!nom||nom.length>40)return {erreur:"INVALIDE"};if(!N[cle])return {erreur:"INCONNU"};if(c!==cle&&N[c])return {erreur:"PRIS"};
-  delete N[cle];N[c]=nom;D.put("vb_demo_noms",N);
+ async adminSupprJoueur(code,cle,rep){if(!A(code))return {erreur:"CODE"};const N=D.get("vb_demo_noms",{}),S=D.get("vb_demo_sec",{});delete N[cle];delete S[cle];D.put("vb_demo_noms",N);D.put("vb_demo_sec",S);if(rep)D.put("vb_demo_rep",D.get("vb_demo_rep",[]).filter(r=>r.cle!==cle));return {ok:true}},
+ async renommer(j,nom){const c=secCle(j);return c?this._ren(c,nom):{erreur:"JETON"}},
+ async _ren(cle,nom){nom=normNom(nom);const c=cleOf(nom),N=D.get("vb_demo_noms",{});if(!nom||nom.length>40)return {erreur:"INVALIDE"};if(!N[cle])return {erreur:"INCONNU"};if(c!==cle&&N[c])return {erreur:"PRIS"};
+  delete N[cle];N[c]=nom;D.put("vb_demo_noms",N);const S=D.get("vb_demo_sec",{});if(c!==cle){S[c]=S[cle];delete S[cle];D.put("vb_demo_sec",S)}
   const js=new Set(D.get("vb_demo_rep",[]).filter(r=>r.cle===cle).map(r=>r.jour));
   D.put("vb_demo_rep",D.get("vb_demo_rep",[]).filter(r=>!(c!==cle&&r.cle===c&&js.has(r.jour))).map(r=>r.cle===cle?Object.assign(r,{cle:c,nom}):r));
   if(c!==cle){const P=D.get("vb_demo_prof",{});if(P[cle])P[c]=P[cle];else delete P[c];delete P[cle];D.put("vb_demo_prof",P);
    const M=D.get("vb_demo_renoms",{});delete M[c];for(const k in M)if(M[k]===cle)M[k]=c;M[cle]=c;D.put("vb_demo_renoms",M)}
   return {ok:true,cle:c,nom}},
- async adminRenommer(code,cle,nom){return A(code)?this.renommer(cle,nom):{erreur:"CODE"}},
+ async adminRenommer(code,cle,nom){return A(code)?this._ren(cle,nom):{erreur:"CODE"}},
  async renomme(cle){const c=D.get("vb_demo_renoms",{})[cle],n=c&&D.get("vb_demo_noms",{})[c];return n?{cle:c,nom:n}:null},
  async adminReponse(code,cle,jour,statut){if(!A(code))return {erreur:"CODE"};let R=D.get("vb_demo_rep",[]);const old=R.find(r=>r.cle===cle&&r.jour===jour);
   const nom=D.get("vb_demo_noms",{})[cle]||(old&&old.nom)||(R.find(r=>r.cle===cle)||{}).nom;if(statut&&!nom)return {erreur:"INCONNU"};
   R=R.filter(r=>!(r.cle===cle&&r.jour===jour));if(statut)R.push({cle,nom,jour,statut});D.put("vb_demo_rep",R);return {ok:true}}
 }:{
  async existe(cle){const {data,error}=await sb.from("joueurs").select("cle").eq("cle",cle).limit(1);if(error)throw error;return data.length>0},
- async creer(cle,nom){const {error}=await sb.from("joueurs").insert({cle,nom});if(!error)return true;if(error.code==="23505")return false;throw error},
+ async inscrire(nom){return rpc("inscrire",{p_nom:nom})},
+ async lien(j){return rpc("lien_perso",{p_jeton:j})},
+ async migre(cle){return rpc("cle_existante",{p_cle:cle})},
+ async adminLien(code,cle,nouveau){return rpc("admin_lien",{p_code:code,p_cle:cle,p_nouveau:!!nouveau})},
  async nomDe(cle){const {data,error}=await sb.from("joueurs").select("nom").eq("cle",cle).limit(1);if(error)throw error;return data[0]?data[0].nom:null},
  async load(a,b){const {data,error}=await sb.from("reponses").select("cle,nom,jour,statut").gte("jour",a).lt("jour",b);if(error)throw error;return data},
  async seances(a,b){const {data,error}=await sb.from("seances").select("jour,annulee,debut,fin,note").gte("jour",a).lt("jour",b);if(error)throw error;return data},
- async put(list){
-  const up=list.filter(x=>x.statut),del=list.filter(x=>!x.statut);
-  if(up.length){const {error}=await sb.from("reponses").upsert(up.map(x=>Object.assign({},x,{maj:new Date().toISOString()})),{onConflict:"cle,jour"});if(error)throw error}
-  for(const x of del){const {error}=await sb.from("reponses").delete().eq("cle",x.cle).eq("jour",x.jour);if(error)throw error}},
+ async put(j,list){return rpc("repondre",{p_jeton:j,p_liste:list.map(x=>({jour:x.jour,statut:x.statut||null}))})},
  async adminLogin(code){return rpc("admin_connexion",{p_code:code})},
  async adminSet(code,jour,annulee,debut,fin,note){return rpc("admin_seance",{p_code:code,p_jour:jour,p_annulee:annulee,p_debut:debut,p_fin:fin,p_note:note})},
  async adminReset(code,jour){return rpc("admin_retablir",{p_code:code,p_jour:jour})},
@@ -132,11 +140,11 @@ const api=demo?{
  async adminVacances(code,liste){return rpc("admin_vacances",{p_code:code,p_liste:liste})},
  async joueurs(){const {data,error}=await sb.from("joueurs").select("cle,nom,cree").order("nom").limit(1000);if(error)throw error;return data},
  async adminSupprJoueur(code,cle,rep){return rpc("admin_supprimer_joueur",{p_code:code,p_cle:cle,p_reponses:rep})},
- async renommer(cle,nom){return rpc("renommer_joueur",{p_cle:cle,p_nom:nom})},
+ async renommer(j,nom){return rpc("renommer_joueur",{p_jeton:j,p_nom:nom})},
  async adminRenommer(code,cle,nom){return rpc("admin_renommer_joueur",{p_code:code,p_cle:cle,p_nom:nom})},
  async renomme(cle){return rpc("nouveau_nom",{p_cle:cle})},
  async adminReponse(code,cle,jour,statut){return rpc("admin_reponse",{p_code:code,p_cle:cle,p_jour:jour,p_statut:statut||null})},
- async profil(cle,email,anniv,absent,rappel){return rpc("joueur_profil",{p_cle:cle,p_email:email||null,p_anniv:anniv||null,p_absent:absent==null?null:absent,p_rappel:rappel==null?null:rappel})},
+ async profil(j,email,anniv,absent,rappel){return rpc("joueur_profil",{p_jeton:j,p_email:email||null,p_anniv:anniv||null,p_absent:absent==null?null:absent,p_rappel:rappel==null?null:rappel})},
  async rappelStop(jeton){return rpc("rappel_stop",{p_jeton:jeton})},
  async repMail(jeton,jour,statut){return rpc("reponse_mail",{p_jeton:jeton,p_jour:jour,p_statut:statut||null})},
  async absences(){return rpc("absences",{})},
@@ -289,7 +297,10 @@ async function apply(jours,v,toggle){
   liste.push({cle:c.cle,nom:c.nom,jour:j,statut:st});
  });
  render();
- try{await api.put(liste);baseMsg();if(jours.length>1)toast(jours.length+" réponses enregistrées")}
+ try{const j=await cleDe(c);if(!j){load();return}
+  const r=await api.put(j,liste);
+  if(r&&r.ok){baseMsg();if(jours.length>1)toast(jours.length+" réponses enregistrées")}
+  else{if(r&&r.erreur==="JETON")perdu(c,"JETON");else toast("Réponse non enregistrée.","err");load()}}
  catch(e){msg("Ta réponse n'a pas pu être enregistrée. Réessaie.","err");toast("Réponse non enregistrée : vérifie ta connexion.","err");load()}
 }
 
@@ -300,12 +311,25 @@ document.querySelectorAll("dialog").forEach(d=>{d.addEventListener("click",e=>{i
 
 // ---------- joueurs sur cet appareil ----------
 const dlg=$("dlg");
-function addCompte(cle,nom){comptes=comptes.filter(c=>c.cle!==cle);comptes.push({cle,nom});actif=cle;saveComptes()}
+function addCompte(cle,nom,j){comptes=comptes.filter(c=>c.cle!==cle);comptes.push({cle,nom,j});actif=cle;const J=jetLoc();J[cle]=j;D.put("vb_jet",J);saveComptes()}
+// clé secrète de chaque joueur de l'appareil, gardée même après × : retaper son prénom ici suffit pour revenir
+const jetLoc=()=>D.get("vb_jet",{});
+// appareils connectés avant les clés secrètes : récupèrent une fois celle de leur joueur (le 1er appareil seulement)
+const migr={};
+function cleDe(c){if(c.j)return Promise.resolve(c.j);
+ return migr[c.cle]||(migr[c.cle]=api.migre(c.cle).then(r=>{const k=comptes.find(x=>x.cle===c.cle);
+  if(r&&r.ok){const j=String(r.jeton);if(k){k.j=j;const J=jetLoc();J[k.cle]=j;D.put("vb_jet",J);saveComptes()}return j}
+  delete migr[c.cle];if(k&&!k.j&&r&&r.erreur==="DEJA")perdu(k,"DEJA");return ""},e=>{delete migr[c.cle];throw e}))}
+// clé refusée (changée par l'admin, joueur retiré) ou déjà remise à un autre appareil : on retire ce joueur de l'appareil
+function perdu(c,why){const J=jetLoc();delete J[c.cle];D.put("vb_jet",J);logout(c.cle);
+ toast(why==="DEJA"?c.nom+" répond déjà depuis un autre appareil. Pour répondre aussi ici, ouvre ton lien perso (touche ton prénom, puis 🔗, sur l'autre appareil) ou demande-le à l'admin."
+  :"Cet appareil n'est plus reconnu pour "+c.nom+". Demande ton lien perso à l'admin.","err",10000)}
 function logout(cle){comptes=comptes.filter(c=>c.cle!==cle);if(actif===cle)actif=comptes[0]?comptes[0].cle:"";saveComptes();render();baseMsg()}
 // renommage (par le joueur, l'admin ou détecté au démarrage) : met à jour les joueurs de cet appareil
 function renLocal(old,cle,nom){
  if(!comptes.some(c=>c.cle===old))return;
- comptes=comptes.filter(c=>c.cle!==cle||c.cle===old).map(c=>c.cle===old?{cle,nom}:c);
+ comptes=comptes.filter(c=>c.cle!==cle||c.cle===old).map(c=>c.cle===old?{cle,nom,j:c.j}:c);
+ if(old!==cle){const J=jetLoc();if(J[old]){J[cle]=J[old];delete J[old];D.put("vb_jet",J)}}
  if(actif===old)actif=cle;if(profCle===old)profCle=cle;
  if(old!==cle){const P=D.get("vb_prof_"+old,null);if(P)D.put("vb_prof_"+cle,P)}
  saveComptes();render();baseMsg();load()}
@@ -317,17 +341,17 @@ function renderAccList(){
  $("flbl").textContent=comptes.length?"Prénom de l'autre personne":"Ton prénom";
 }
 let adding=false;
-function showPris(on,nom){$("pris").hidden=!on;$("fnom").hidden=on||(!!comptes.length&&!adding);
- if(on)$("prist").textContent="« "+nom+" » est déjà inscrit. Si c'est bien toi (autre appareil ou navigateur), continue. Sinon, choisis un autre nom, par exemple avec l'initiale de ton nom."}
-let pending=null;
-function openDlg(){adding=false;renderAcc();renderProf();showPris(false);pending=null;$("nnom").value="";$("nhint").className="hint";$("nhint").textContent="";$("dlgerr").textContent="";openD(dlg);
+let prisNom="";
+function showPris(on,nom){$("pris").hidden=!on;$("fnom").hidden=on||(!!comptes.length&&!adding);prisNom=nom||"";
+ if(on)$("prist").innerHTML="<b>« "+esc(nom)+" » est déjà pris.</b><br>Ce n'est pas toi ? Ajoute l'initiale de ton nom, par exemple « "+esc(nom)+" M. ».<br>C'est toi ? Ouvre ton <b>lien perso</b> (touche ton prénom, puis 🔗, sur ton autre appareil) ou demande-le à l'admin."}
+function openDlg(){adding=false;renderAcc();renderProf();showPris(false);$("nnom").value="";$("nhint").className="hint";$("nhint").textContent="";$("dlgerr").textContent="";openD(dlg);
  if(!comptes.length)setTimeout(()=>$("nnom").focus(),60)}
-function done(cle,nom){const autre=comptes.some(c=>c.cle!==cle);addCompte(cle,nom);closeD(dlg);render();baseMsg();toast(autre?"C'est au tour de "+nom+" ! Pour changer de personne, touche le prénom en haut.":"Bonjour "+nom+" !");if(after){const a=after;after=null;apply(a[0],a[1],a[2])}}
+function done(cle,nom,j){const autre=comptes.some(c=>c.cle!==cle);addCompte(cle,nom,j);closeD(dlg);render();baseMsg();toast(autre?"C'est au tour de "+nom+" ! Pour changer de personne, touche le prénom en haut.":"Bonjour "+nom+" !");if(after){const a=after;after=null;apply(a[0],a[1],a[2])}}
 dlg.addEventListener("close",()=>{if(!cur())after=null});
 $("acclist").addEventListener("click",e=>{
  const p=e.target.closest("[data-pick]"),o=e.target.closest("[data-out]");
  if(p){actif=p.dataset.pick;saveComptes();closeD(dlg);render();baseMsg()}
- if(o){logout(o.dataset.out);renderAcc()}
+ if(o){logout(o.dataset.out);renderAcc();showPris(false)}
 });
 $("me").onclick=openDlg;
 
@@ -346,7 +370,17 @@ function renderProf(){
  const P=D.get("vb_prof_"+c.cle,{});$("profnom").textContent=c.nom;
  $("pjour").value=P.anniv?P.anniv.slice(3):"";$("pmois").value=P.anniv?P.anniv.slice(0,2):"";$("pmail").value=P.email||"";$("pabs").value=P.absent==null?"":String(P.absent);
  rapInit=!!(P.email&&P.rappel);rapSaved=!!P.email;$("prap").checked=rapInit||!P.email;rapShow();
- $("perr2").textContent="";$("perr2").className="hint";$("psave").disabled=true;renShow(false)}
+ $("perr2").textContent="";$("perr2").className="hint";$("psave").disabled=true;renShow(false);lienShow(false)}
+// lien perso : ouvrir son compte sur un autre appareil (ordinateur, tablette…)
+const lienDe=j=>siteUrl()+"?moi="+j;
+async function copier(t,ok){try{await navigator.clipboard.writeText(t);toast(ok)}catch(e){toast("Copie impossible : appuie longuement sur le lien pour le copier.","err",5000)}}
+function lienShow(on){$("lienbox").hidden=!on;$("plien").setAttribute("aria-expanded",String(on));if(on){const c=cur();$("lienurl").value=c&&c.j?lienDe(c.j):"Chargement…";
+ if(c&&!c.j)cleDe(c).then(j=>{if(j&&!$("lienbox").hidden)$("lienurl").value=lienDe(j)},()=>{$("lienurl").value=RESEAU})}}
+$("plien").onclick=()=>lienShow($("lienbox").hidden);
+$("lshare").onclick=async()=>{const c=cur();if(!c||!c.j)return;const u=lienDe(c.j),t="Mon lien perso "+CLUB+" (à ne donner à personne) :";
+ if(navigator.share){try{await navigator.share({title:CLUB,text:t,url:u})}catch(e){}return}
+ window.open("https://wa.me/?text="+encodeURIComponent(t+" "+u),"_blank","noopener")};
+$("lcopy").onclick=()=>{const c=cur();if(c&&c.j)copier(lienDe(c.j),"Lien copié : ouvre-le sur ton autre appareil.")};
 const profDirty=()=>{$("psave").disabled=false;$("perr2").textContent=""};
 $("pform").addEventListener("input",profDirty);$("pform").addEventListener("change",profDirty);
 $("pinfo").onclick=()=>{const h=$("phint"),o=h.hidden;h.hidden=!o;$("pinfo").setAttribute("aria-expanded",String(o))};
@@ -359,9 +393,10 @@ async function saveProf(silent){
  if(j&&+j>new Date(2024,+m,0).getDate())return ko("cette date n'existe pas.");
  if(mail&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail))return ko("e-mail invalide.");
  const anniv=j?m+"-"+j:"",rappel=!!mail&&$("prap").checked;$("psave").disabled=true;
- try{const r=await api.profil(cle,mail,anniv,absent,!mail?false:rappel!==rapInit?rappel:null);
+ try{const j=await cleDe(c);if(!j){$("psave").disabled=false;return}
+  const r=await api.profil(j,mail,anniv,absent,!mail?false:rappel!==rapInit?rappel:null);
   if(r&&r.ok){D.put("vb_prof_"+cle,{email:mail,anniv,absent,rappel});if(cle===profCle){rapInit=rappel;rapSaved=!!mail}ok(anniv||mail||absent!=null?"Enregistré, merci !":"Infos effacées.");annivs=annivs.filter(a=>a.nom!==c.nom);if(anniv)annivs.push({nom:c.nom,anniv});absR=absR.filter(a=>a.cle!==cle);if(absent!=null)absR.push({cle,nom:c.nom,jour:absent});render()}
-  else{$("psave").disabled=false;ko(r&&r.erreur==="INCONNU"?"prénom plus inscrit.":"données invalides.")}}
+  else{$("psave").disabled=false;if(r&&r.erreur==="JETON")perdu(c,"JETON");else ko("données invalides.")}}
  catch(err){$("psave").disabled=false;ko(err&&(err.code==="PGRST202"||err.code==="42883")?AERR.MAJ:RESEAU)}}
 $("pform").addEventListener("submit",e=>{e.preventDefault();saveProf(false)});
 // fermeture avec une modification non enregistrée : on enregistre quand même
@@ -377,9 +412,9 @@ $("rnform").addEventListener("submit",async e=>{
  if(!nom||nom.length>40)return ko("Indique un prénom (40 caractères au plus).");
  if(nom===c.nom)return renShow(false);
  b.disabled=true;
- try{const r=await api.renommer(c.cle,nom);
+ try{const j=await cleDe(c);if(!j)return;const r=await api.renommer(j,nom);
   if(r&&r.ok){renLocal(c.cle,String(r.cle),String(r.nom));renShow(false);$("profnom").textContent=r.nom;renderAccList();toast("C'est fait : ton nom est maintenant « "+r.nom+" ».")}
-  else ko(AERR[r&&r.erreur]||"Erreur.")}
+  else if(r&&r.erreur==="JETON")perdu(c,"JETON");else ko(AERR[r&&r.erreur]||"Erreur.")}
  catch(err){ko(err&&(err.code==="PGRST202"||err.code==="42883")?AERR.MAJ:RESEAU)}
  finally{b.disabled=false}});
 $("addrow").onclick=()=>{adding=true;$("addrow").hidden=true;showPris(false);$("nnom").focus()};
@@ -388,17 +423,21 @@ $("fnom").addEventListener("submit",async e=>{
  e.preventDefault();const nom=normNom($("nnom").value),cle=cleOf(nom);$("dlgerr").textContent="";
  if(!nom||nom.length>40){$("dlgerr").textContent="Indique un prénom (40 caractères au plus).";return}
  if(busy)return;busy=true;
- try{if(await api.creer(cle,nom))done(cle,nom);else{pending={cle,nom:(await api.nomDe(cle))||nom};showPris(true,pending.nom);$("cmoi").focus()}}
- catch(err){$("dlgerr").textContent=RESEAU}
+ try{const k=jetLoc()[cle],m=k&&await api.lien(k);
+  if(m&&m.ok){done(String(m.cle),String(m.nom),k);return}
+  const r=await api.inscrire(nom);
+  if(r&&r.ok)done(String(r.cle),String(r.nom),String(r.jeton));
+  else if(r&&r.erreur==="PRIS"){showPris(true,(await api.nomDe(cle))||nom);$("autre").focus()}
+  else $("dlgerr").textContent=AERR[r&&r.erreur]||"Erreur."}
+ catch(err){$("dlgerr").textContent=err&&(err.code==="PGRST202"||err.code==="42883")?AERR.MAJ:RESEAU}
  finally{busy=false}
 });
-$("cmoi").onclick=()=>{if(pending)done(pending.cle,pending.nom)};
-$("autre").onclick=()=>{showPris(false);pending=null;$("nnom").select();$("nnom").focus()};
+$("autre").onclick=()=>{const n=prisNom;showPris(false);$("nnom").value=n+" ";$("nhint").className="hint";$("nhint").textContent="Ajoute l'initiale de ton nom, puis Continuer.";$("nnom").focus()};
 let chk=0,chkT;
 $("nnom").addEventListener("input",()=>{
  clearTimeout(chkT);const nom=normNom($("nnom").value),h=$("nhint"),my=++chk;
  if(!nom){h.className="hint";h.textContent="";return}
- chkT=setTimeout(async()=>{try{const pris=await api.existe(cleOf(nom));if(my!==chk)return;h.className="hint "+(pris?"ko":"ok");h.textContent=pris?"Ce nom est déjà inscrit.":"Ce nom est disponible."}catch(e){}},350);
+ chkT=setTimeout(async()=>{try{const pris=await api.existe(cleOf(nom));if(my!==chk)return;const moi=pris&&jetLoc()[cleOf(nom)];h.className="hint "+(pris&&!moi?"ko":"ok");h.textContent=moi?"C'est toi : touche Continuer.":pris?"Déjà pris : ajoute l'initiale de ton nom (ex. « "+nom+" M. »).":"Ce nom est disponible."}catch(e){}},350);
 });
 
 // ---------- itinéraire (Android, iPhone, ordinateur) ----------
@@ -468,7 +507,7 @@ $("list").addEventListener("touchstart",e=>{const t=e.touches[0];tx=t.clientX;ty
 $("list").addEventListener("touchend",e=>{if(tx==null)return;const t=e.changedTouches[0],dx=t.clientX-tx,dy=t.clientY-ty;tx=null;if(Math.abs(dx)>70&&Math.abs(dx)>2*Math.abs(dy))(dx<0?$("next"):$("prev")).click()},{passive:true});
 
 // ---------- administrateur ----------
-const AERR={CODE:"Code administrateur incorrect.",BLOQUE:"Trop d'essais incorrects. Réessaie dans 15 minutes.",PAS_DE_CODE:"Aucun code administrateur n'est encore défini dans Supabase.",INVALIDE:"Données invalides.",INCONNU:"Ce joueur n'est plus inscrit.",PRIS:"Ce nom est déjà pris : ajoute par exemple l'initiale du nom de famille (ex. Carlos L.).",MAJ:"Fonction absente de la base : exécute la mise à jour SQL (voir README)."};
+const AERR={CODE:"Code administrateur incorrect.",BLOQUE:"Trop d'essais incorrects. Réessaie dans 15 minutes.",PAS_DE_CODE:"Aucun code administrateur n'est encore défini dans Supabase.",INVALIDE:"Données invalides.",INCONNU:"Ce joueur n'est plus inscrit.",JETON:"Cet appareil n'est plus reconnu : demande ton lien perso à l'admin.",PRIS:"Ce nom est déjà pris : ajoute par exemple l'initiale du nom de famille (ex. Carlos L.).",MAJ:"Fonction absente de la base : exécute la mise à jour SQL (voir README)."};
 const adlg=$("adlg"),edlg=$("edlg"),pdlg=$("pdlg"),vdlg=$("vdlg"),xdlg=$("xdlg");
 function quitAdmin(){admin="";store.set("vb_admin","");closeD(xdlg);render();baseMsg()}
 $("admbtn").onclick=()=>{if(admin){openD(xdlg);return}$("acode").value="";$("aerr").textContent="";openD(adlg);setTimeout(()=>$("acode").focus(),60)};
@@ -604,16 +643,17 @@ $("wcopy").onclick=async()=>{const t=$("wtxt").value.trim();if(!t)return;
  try{await navigator.clipboard.writeText(t);toast("Message copié : colle-le dans le groupe")}catch(e){$("wtxt").select();toast("Sélectionné : copie-le avec ton téléphone","err")}};
 
 // joueurs
-let pList=[],pAct=null;   // pAct = {cle, m:"ren"|"del"} : panneau ouvert sous un joueur
+let pList=[],pAct=null,pLink="",pNew=false;   // pAct = {cle, m:"ren"|"del"|"lien"} : panneau ouvert sous un joueur
 function adminErr(el,r){el.textContent=AERR[r&&r.erreur]||"Erreur.";if(r&&r.erreur==="CODE")quitAdmin()}
 function renderPlayers(){
  const q=cleOf($("psearch").value),L=pList.filter(p=>!q||p.cle.indexOf(q)>=0);
  $("pdt").textContent="Joueurs ("+pList.length+")";
  $("plist").innerHTML=L.length?L.map(p=>{const a=pAct&&pAct.cle===p.cle?pAct.m:"",n=esc(p.nom),c=esc(p.cle);
-  return `<div class="prow${a?" on":""}"><div class="ph"><span>${n}</span><button type="button" class="pren" data-ren="${c}" aria-expanded="${a==="ren"}" aria-label="Renommer ${n}" title="Renommer">✎</button><button type="button" class="pdel" data-del="${c}" aria-expanded="${a==="del"}">Retirer</button></div>`+
+  return `<div class="prow${a?" on":""}"><div class="ph"><span>${n}</span><button type="button" class="pren" data-lien="${c}" aria-expanded="${a==="lien"}" aria-label="Lien perso de ${n}" title="Lien perso (à lui renvoyer)">🔗</button><button type="button" class="pren" data-ren="${c}" aria-expanded="${a==="ren"}" aria-label="Renommer ${n}" title="Renommer">✎</button><button type="button" class="pdel" data-del="${c}" aria-expanded="${a==="del"}">Retirer</button></div>`+
   (a==="ren"?`<form class="pact" data-f="ren" novalidate><label>Nouveau nom<input class="pnn" maxlength="40" autocomplete="off" autocapitalize="words" enterkeyhint="done" value="${n}"></label><p class="hint" data-err>Réponses, anniversaire, e-mail et rappels sont gardés ; son téléphone affichera le nouveau nom.</p><div class="pab"><button class="btn" type="submit">Renommer</button><button class="btn ghost" type="button" data-cancel>Annuler</button></div></form>`
-  :a==="del"?`<form class="pact" data-f="del" novalidate><p>Retirer <b>${n}</b> de la liste des joueurs ?</p><ul class="hint"><li>son prénom redevient libre pour quelqu'un d'autre ;</li><li>ses infos sont effacées (anniversaire, e-mail, absence régulière, rappels) ;</li><li>ses réponses restent affichées, sauf si tu coches la case.</li></ul><label class="chk"><input type="checkbox" class="prep"> Supprimer aussi ses réponses</label><p class="hint ko" data-err></p><div class="pab"><button class="btn red" type="submit">Retirer ${n}</button><button class="btn ghost" type="button" data-cancel>Annuler</button></div></form>`:"")+`</div>`}).join(""):'<p class="hint">Aucun nom.</p>';
- const f=$("plist").querySelector(".pact");if(f){const i=f.querySelector(".pnn");if(i){i.focus();i.select()}else f.querySelector("[data-cancel]").focus()}
+  :a==="del"?`<form class="pact" data-f="del" novalidate><p>Retirer <b>${n}</b> de la liste des joueurs ?</p><ul class="hint"><li>son prénom redevient libre pour quelqu'un d'autre ;</li><li>ses infos sont effacées (anniversaire, e-mail, absence régulière, rappels) ;</li><li>ses réponses restent affichées, sauf si tu coches la case.</li></ul><label class="chk"><input type="checkbox" class="prep"> Supprimer aussi ses réponses</label><p class="hint ko" data-err></p><div class="pab"><button class="btn red" type="submit">Retirer ${n}</button><button class="btn ghost" type="button" data-cancel>Annuler</button></div></form>`
+  :a==="lien"?`<div class="pact" data-f="lien"><p>Lien perso de <b>${n}</b> : envoie-le-lui <b>en privé</b> (jamais dans le groupe). En l'ouvrant, son appareil répond en son nom.</p><input class="plink" readonly value="${esc(pLink||"Chargement…")}" aria-label="Lien perso de ${n}"><div class="pab"><button class="btn" type="button" data-lcopy${pLink?"":" disabled"}>Copier</button><button class="btn ghost" type="button" data-lwa${pLink?"":" disabled"}>WhatsApp</button></div><button class="lnk" type="button" data-lnew>${pNew?"Confirmer : nouveau lien (l'ancien et ses appareils déjà connectés ne marcheront plus)":"Lien perdu ou donné par erreur ? Changer le lien"}</button><p class="hint ko" data-err></p></div>`:"")+`</div>`}).join(""):'<p class="hint">Aucun nom.</p>';
+ const f=$("plist").querySelector(".pact");if(f){const i=f.querySelector(".pnn"),x=f.querySelector("[data-cancel]");if(i){i.focus();i.select()}else if(x)x.focus()}
 }
 $("admjou").onclick=async()=>{
  closeD(xdlg);$("pprofbox").hidden=true;pAct=null;$("psearch").value="";$("perr").textContent="";$("plist").innerHTML='<p class="hint">Chargement…</p>';openD(pdlg);
@@ -631,8 +671,17 @@ $("pprof").onclick=async()=>{
  catch(e){box.hidden=true;$("perr").textContent=e&&(e.code==="PGRST202"||e.code==="42883")?AERR.MAJ:RESEAU}
 };
 $("plist").addEventListener("click",e=>{
- const r=e.target.closest("[data-ren]"),d=e.target.closest("[data-del]");
+ const r=e.target.closest("[data-ren]"),d=e.target.closest("[data-del]"),l=e.target.closest("[data-lien]"),nw=e.target.closest("[data-lnew]");
  if(e.target.closest("[data-cancel]")){pAct=null;renderPlayers();return}
+ if(e.target.closest("[data-lcopy]")&&pLink){copier(pLink,"Lien copié : envoie-le en privé.");return}
+ if(e.target.closest("[data-lwa]")&&pLink){const p=pList.find(x=>x.cle===pAct.cle);window.open("https://wa.me/?text="+encodeURIComponent("Bonjour "+(p?p.nom:"")+" ! Ton lien perso pour répondre aux séances de volley (ne le partage pas) : "+pLink),"_blank","noopener");return}
+ if(l||nw){const cle=l?l.dataset.lien:pAct.cle;
+  if(l&&pAct&&pAct.cle===cle&&pAct.m==="lien"){pAct=null;renderPlayers();return}
+  if(nw&&!pNew){pNew=true;renderPlayers();return}
+  const neuf=!!nw;pAct={cle,m:"lien"};if(!neuf)pLink="";pNew=false;$("perr").textContent="";renderPlayers();
+  api.adminLien(admin,cle,neuf).then(x=>{if(!pAct||pAct.cle!==cle)return;if(x&&x.ok){pLink=lienDe(String(x.jeton));renderPlayers();if(neuf)toast("Nouveau lien créé : envoie-le-lui.")}else{renderPlayers();adminErr($("plist").querySelector("[data-f=lien] [data-err]")||$("perr"),x)}},
+   err=>{const el=$("plist").querySelector("[data-f=lien] [data-err]");if(el)el.textContent=err&&(err.code==="PGRST202"||err.code==="42883")?AERR.MAJ:RESEAU});
+  return}
  if(!r&&!d)return;const cle=(r||d).dataset[r?"ren":"del"],m=r?"ren":"del";
  pAct=pAct&&pAct.cle===cle&&pAct.m===m?null:{cle,m};$("perr").textContent="";renderPlayers()
 });
@@ -766,11 +815,19 @@ render();
   else{const auto=(rv==="y"||rv==="n")&&!navigator.webdriver,go1=()=>send(auto?rv:null);
    if(document.visibilityState==="visible")go1();
    else document.addEventListener("visibilitychange",function v(){if(document.visibilityState==="visible"){document.removeEventListener("visibilitychange",v);go1()}})}}}
+// lien perso ouvert sur un autre appareil : ?moi=<clé secrète>
+{const q=new URLSearchParams(location.search),j=q.get("moi");
+ if(j){history.replaceState(null,"",location.pathname+location.hash);
+  if(!/^[0-9a-f-]{36}$/i.test(j))toast("Lien perso incomplet : recopie-le en entier.","err",6000);
+  else api.lien(j).then(r=>{if(r&&r.ok){addCompte(String(r.cle),String(r.nom),j);render();baseMsg();toast("C'est bon : sur cet appareil, tu réponds pour "+r.nom+".","",6000)}
+   else toast("Ce lien perso n'est plus valable : demande le nouveau à l'admin.","err",8000)}).catch(()=>toast(RESEAU,"err",6000))}}
 loadVac().then(()=>{if(!moved)view=moisProchain();return load()});
 // joueurs de cet appareil : nom mis à jour s'il a été renommé (même casse ou nouveau nom), retiré s'il n'existe plus
+// puis récupère sa clé secrète s'il a été connecté avant les clés (migration, invisible pour le joueur)
+const migre1=cle=>{const k=comptes.find(x=>x.cle===cle);if(k&&!k.j)cleDe(k).catch(()=>{})};
 comptes.slice().forEach(async c=>{try{const n=await api.nomDe(c.cle);
- if(n){if(n!==c.nom)renLocal(c.cle,c.cle,n);return}
- const r=await api.renomme(c.cle).catch(()=>null);if(r&&r.cle)renLocal(c.cle,String(r.cle),String(r.nom));else logout(c.cle)}catch(e){}});
+ if(n){if(n!==c.nom)renLocal(c.cle,c.cle,n);migre1(c.cle);return}
+ const r=await api.renomme(c.cle).catch(()=>null);if(r&&r.cle){renLocal(c.cle,String(r.cle),String(r.nom));migre1(String(r.cle))}else logout(c.cle)}catch(e){}});
 let liveT;
 if(sb){try{const f=()=>{clearTimeout(liveT);liveT=setTimeout(load,400)};
  sb.channel("maj").on("postgres_changes",{event:"*",schema:"public",table:"reponses"},f).on("postgres_changes",{event:"*",schema:"public",table:"seances"},f).on("postgres_changes",{event:"*",schema:"public",table:"vacances"},()=>loadVac()).subscribe()}catch(e){}}

@@ -69,14 +69,14 @@ Postez le lien dans le groupe WhatsApp « Volley-ball Taillan ». Sur téléphon
 
 - **Joueur** : « Mon prénom » → prénom → puis **Oui / Non** sur chaque séance. Toucher à nouveau le même bouton retire la réponse.
   « Tout oui / Tout non » répond pour toutes les séances du mois encore sans réponse. Toucher le nombre de présents affiche les noms. Les séances déjà passées du mois sont regroupées sur une ligne « ▸ N séances passées » (la toucher pour les revoir).
-  Plusieurs personnes sur un téléphone : toucher son prénom → « + Une autre personne ». L'aide « Comment ça marche ? » en bas de page reprend tout cela pour les joueurs.
+  Plusieurs personnes sur un téléphone : toucher son prénom → « + Une autre personne ». Un prénom déjà pris est refusé (ajouter l'initiale : « Isabelle M. ») : personne ne peut répondre à la place d'un autre. Autre appareil (PC, tablette) : toucher son prénom → **🔗 Mon lien perso**, l'envoyer à soi-même et l'ouvrir sur l'autre appareil. L'aide « Comment ça marche ? » en bas de page reprend tout cela pour les joueurs.
 - **Partager** : envoie dans WhatsApp le nombre et les noms des présents de la prochaine séance, avec le lien.
 - **Y aller** : itinéraire Google Maps, Waze ou Plans (iPhone) vers le collège.
 - **Administrateur** : bas de page → « Accès administrateur » → code. Un bouton ✎ apparaît sur chaque ligne et ouvre **une seule fenêtre** par séance :
   en haut l'état (« ✅ Séance 17h30 – 19h30 ») ; **Oui / Non en face de chaque joueur** (toucher à nouveau efface la réponse, enregistré tout de suite,
   filtres Tous / Oui / Non / Sans réponse, recherche) ; « Modifier » déplie l'annulation, l'horaire et le motif. Les flèches ‹ › passent à la séance
   précédente ou suivante (même le mois d'après) sans fermer la fenêtre. « + Ajouter une séance exceptionnelle » sous la liste. Fonctionne aussi pour une séance passée.
-  Menu « Administration » : **Joueurs inscrits** (✎ renommer, « Retirer » un nom) et **Vacances scolaires** (« Récupérer les dates officielles » → vérifier → « Enregistrer »).
+  Menu « Administration » : **Joueurs inscrits** (🔗 lien perso à renvoyer en privé à un joueur qui change d'appareil, avec « Changer le lien » si l'ancien a fuité ; ✎ renommer ; « Retirer » un nom) et **Vacances scolaires** (« Récupérer les dates officielles » → vérifier → « Enregistrer »).
   Après 5 codes faux, l'accès est bloqué 15 minutes.
 
 ## Mise à jour de la base (après une nouvelle version)
@@ -189,9 +189,11 @@ Sans le secret, le workflow tourne quand même et affiche le message dans le ré
 | Le bouton ouvre WhatsApp sans le groupe | Normal : WhatsApp ne permet pas de cibler un groupe par lien | Choisir le groupe dans la liste |
 | Relance non reçue, run vert « Pas de séance » / « tout le monde a répondu » | Comportement normal | Rien à faire |
 | Plus aucune relance après plusieurs semaines | GitHub a désactivé la tâche planifiée (normalement évité par le workflow « Maintien des tâches planifiées », qui les réactive chaque mois) | Actions → Relances WhatsApp → **Enable workflow**, puis Actions → Maintien des tâches planifiées → **Run workflow** |
-| « Ce nom est déjà inscrit » | Même prénom déjà pris | « C'est moi » si c'est vous, sinon ajouter l'initiale |
+| « … est déjà pris » | Même prénom déjà pris | Autre personne : ajouter l'initiale. Même personne sur un autre appareil : ouvrir son lien perso (🔗) ou le demander à l'admin (Joueurs → 🔗) |
+| « … répond déjà depuis un autre appareil » | Joueur connecté sur 2 appareils avant la mise à jour : seul le 1er a gardé l'accès | Ouvrir son lien perso (🔗 sur le 1er appareil) ou admin → Joueurs → 🔗 |
+| « Cet appareil n'est plus reconnu » | Lien changé par l'admin, ou joueur retiré | Admin → Joueurs → 🔗 → envoyer le lien en privé |
 
 ## Limites connues
 
-- Pas de mot de passe joueur : quelqu'un qui a le lien peut répondre au nom d'un autre (via « C'est moi »). Partagez le lien uniquement dans le groupe.
+- Pas de mot de passe joueur : chaque appareil garde une clé secrète du joueur (122 bits aléatoires), exigée par la base pour répondre, modifier ses infos ou se renommer. Un prénom déjà pris est refusé. Le lien perso contient cette clé : à ne jamais poster dans le groupe. Appareils connectés avant cette protection : le 1er à se manifester récupère la clé automatiquement (jusqu'au 1er février 2027), les autres passent par le lien perso.
 - Le code admin est mémorisé sur le téléphone de l'administrateur jusqu'à « Quitter le mode administrateur ».

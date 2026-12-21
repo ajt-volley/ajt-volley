@@ -236,6 +236,12 @@ dialog::backdrop{background:#050a16b3}
 .addp{display:grid;gap:2px;text-align:left;min-height:52px;border:1px dashed var(--line);border-radius:10px;background:none;padding:8px 12px;color:var(--ink);cursor:pointer}
 .addp small{color:var(--mute);font-size:13px}
 .addp[hidden]{display:none}
+/* ---- lien perso ---- */
+.lienb{display:grid;gap:2px;width:100%;text-align:left;min-height:48px;margin-top:10px;border:1px solid var(--line);border-radius:10px;background:none;padding:8px 12px;color:var(--ink);cursor:pointer}
+.lienb small{color:var(--mute);font-size:13px}
+.lienb[aria-expanded="true"]{border-color:var(--ink)}
+.lienbox{display:grid;gap:8px;margin-top:8px}.lienbox[hidden]{display:none}.lienbox p{margin:0;font-size:14px}
+#lienurl,.plink{width:100%;font-size:13px;color:var(--mute)}
 /* ---- réponse depuis un e-mail (#rdlg) ---- */
 .rbt{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .rbt .btn{min-height:56px;font-size:16px;font-weight:700;background:var(--soft);color:var(--ink);border:2px solid var(--line)}

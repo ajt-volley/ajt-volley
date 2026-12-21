@@ -83,24 +83,24 @@ create table if not exists public.renoms (
   le       timestamptz not null default now()
 );
 alter table public.renoms enable row level security;   -- aucune règle : accès uniquement par les fonctions
+-- Clé secrète de chaque joueur (122 bits aléatoires), gardée par son téléphone : seule elle permet de répondre,
+-- modifier ses infos ou se renommer. Jamais lisible depuis la page (droits par colonne plus bas).
+-- remis = clé déjà donnée à un appareil (inscription, lien perso, admin) ; sert à la migration des anciens joueurs.
+alter table public.joueurs add column if not exists secret uuid not null default gen_random_uuid();
+alter table public.joueurs add column if not exists remis  boolean not null default false;
+create unique index if not exists joueurs_secret on public.joueurs(secret);
 
 -- ---------- Droits ----------
 drop policy if exists "lecture" on public.joueurs;
 drop policy if exists "ajout"   on public.joueurs;
 create policy "lecture" on public.joueurs for select to anon, authenticated using (true);
-create policy "ajout"   on public.joueurs for insert to anon, authenticated with check (cle = lower(nom));
 
--- Réponses : lecture par tous ; écriture uniquement pour un nom inscrit, avec son nom exact
+-- Réponses : lecture par tous ; écriture uniquement par les fonctions (clé secrète du joueur)
 drop policy if exists "lecture"     on public.reponses;
 drop policy if exists "ajout"       on public.reponses;
 drop policy if exists "modif"       on public.reponses;
 drop policy if exists "suppression" on public.reponses;
 create policy "lecture" on public.reponses for select to anon, authenticated using (true);
-create policy "ajout" on public.reponses for insert to anon, authenticated
-  with check (exists (select 1 from public.joueurs j where j.cle = reponses.cle and j.nom = reponses.nom));
-create policy "modif" on public.reponses for update to anon, authenticated using (true)
-  with check (exists (select 1 from public.joueurs j where j.cle = reponses.cle and j.nom = reponses.nom));
-create policy "suppression" on public.reponses for delete to anon, authenticated using (true);
 
 drop policy if exists "lecture" on public.seances;
 create policy "lecture" on public.seances for select to anon, authenticated using (true);
@@ -108,8 +108,8 @@ drop policy if exists "lecture" on public.vacances;
 create policy "lecture" on public.vacances for select to anon, authenticated using (true);
 
 revoke all on public.joueurs, public.reponses, public.seances, public.vacances, public.admin, public.profils, public.renoms from anon, authenticated;
-grant select, insert on public.joueurs to anon, authenticated;
-grant select, insert, update, delete on public.reponses to anon, authenticated;
+grant select (cle, nom, cree) on public.joueurs to anon, authenticated;   -- jamais la clé secrète
+grant select on public.reponses to anon, authenticated;   -- écriture via repondre()
 grant select on public.seances, public.vacances to anon, authenticated;   -- écriture via les fonctions admin
 
 -- ---------- Fonctions administrateur ----------
@@ -209,13 +209,12 @@ begin
     return json_build_object('ok', true, 'cle', c, 'nom', n);
   end if;
   if exists (select 1 from joueurs where cle = c) then return json_build_object('erreur', 'PRIS'); end if;
-  insert into joueurs(cle, nom, cree) select c, n, cree from joueurs where cle = p_cle;
   -- anciennes réponses d'un joueur retiré qui portait ce nom : celles du joueur renommé l'emportent
   delete from reponses where cle = c and jour in (select jour from reponses where cle = p_cle);
   update reponses set cle = c, nom = n where cle = p_cle;
   delete from profils where cle = c;
   update profils set cle = c where cle = p_cle;
-  delete from joueurs where cle = p_cle;
+  update joueurs set cle = c, nom = n where cle = p_cle;   -- garde la clé secrète : ses appareils restent connectés
   delete from renoms where ancien = c;
   update renoms set nouveau = c where nouveau = p_cle;
   insert into renoms(ancien, nouveau) values (p_cle, c) on conflict (ancien) do update set nouveau = c, le = now();
@@ -224,8 +223,14 @@ exception when unique_violation then
   return json_build_object('erreur', 'PRIS');
 end $$;
 
-create or replace function public.renommer_joueur(p_cle text, p_nom text) returns json
-language sql security definer set search_path = public as $$ select renommer(p_cle, p_nom) $$;
+drop function if exists public.renommer_joueur(text, text);
+create or replace function public.renommer_joueur(p_jeton uuid, p_nom text) returns json
+language plpgsql security definer set search_path = public as $$
+declare c text := (select cle from joueurs where secret = p_jeton);
+begin
+  if c is null then return json_build_object('erreur', 'JETON'); end if;
+  return renommer(c, p_nom);
+end $$;
 
 create or replace function public.admin_renommer_joueur(p_code text, p_cle text, p_nom text) returns json
 language plpgsql security definer set search_path = public, extensions as $$
@@ -265,12 +270,14 @@ end $$;
 -- Enregistre ou remplace (vides = effacer) le profil d'un joueur inscrit.
 drop function if exists public.joueur_profil(text, text, text);
 drop function if exists public.joueur_profil(text, text, text, smallint);
+drop function if exists public.joueur_profil(text, text, text, smallint, boolean);
 -- p_rappel : true = accepte les rappels e-mail, false = refuse, null = inchangé (pas touché sur ce téléphone).
-create or replace function public.joueur_profil(p_cle text, p_email text, p_anniv text, p_absent smallint default null, p_rappel boolean default null) returns json
+create or replace function public.joueur_profil(p_jeton uuid, p_email text, p_anniv text, p_absent smallint default null, p_rappel boolean default null) returns json
 language plpgsql security definer set search_path = public as $$
 declare e text := nullif(lower(btrim(coalesce(p_email, ''))), ''); a text := nullif(btrim(coalesce(p_anniv, '')), '');
+  p_cle text := (select cle from joueurs where secret = p_jeton);
 begin
-  if not exists (select 1 from joueurs where cle = p_cle) then return json_build_object('erreur', 'INCONNU'); end if;
+  if p_cle is null then return json_build_object('erreur', 'JETON'); end if;
   if e is null and a is null and p_absent is null then
     delete from profils where cle = p_cle;
   else
@@ -316,6 +323,79 @@ begin
   return json_build_object('ok', true, 'cle', c, 'nom', n, 'statut', s);
 end $$;
 
+-- ---------- Identité d'un joueur : prénom unique + clé secrète gardée par son appareil ----------
+-- Inscription : refuse un prénom déjà pris (« Isabelle » → « Isabelle M. »), renvoie la clé secrète.
+create or replace function public.inscrire(p_nom text) returns json
+language plpgsql security definer set search_path = public as $$
+declare n text := regexp_replace(btrim(coalesce(p_nom, '')), '\s+', ' ', 'g'); s uuid;
+begin
+  if char_length(n) not between 1 and 40 then return json_build_object('erreur', 'INVALIDE'); end if;
+  insert into joueurs(cle, nom, remis) values (lower(n), n, true) returning secret into s;
+  return json_build_object('ok', true, 'cle', lower(n), 'nom', n, 'jeton', s);
+exception when unique_violation then
+  return json_build_object('erreur', 'PRIS');
+end $$;
+
+-- Lien perso (?moi=<clé>) ouvert sur un autre appareil : renvoie le joueur correspondant.
+create or replace function public.lien_perso(p_jeton uuid) returns json
+language plpgsql security definer set search_path = public as $$
+declare c text; n text;
+begin
+  update joueurs set remis = true where secret = p_jeton returning cle, nom into c, n;
+  if c is null then return json_build_object('erreur', 'JETON'); end if;
+  return json_build_object('ok', true, 'cle', c, 'nom', n);
+end $$;
+
+-- Migration : un appareil déjà connecté avant les clés secrètes récupère celle de son joueur,
+-- une seule fois par joueur (le 1er appareil) et seulement jusqu'au 1er février 2027. Ensuite : lien perso.
+create or replace function public.cle_existante(p_cle text) returns json
+language plpgsql security definer set search_path = public as $$
+declare s uuid;
+begin
+  if now() >= timestamptz '2027-02-01 00:00 Europe/Paris' then return json_build_object('erreur', 'DEJA'); end if;
+  update joueurs set remis = true where cle = p_cle and not remis returning secret into s;
+  if s is null then
+    return json_build_object('erreur', case when exists (select 1 from joueurs where cle = p_cle) then 'DEJA' else 'INCONNU' end);
+  end if;
+  return json_build_object('ok', true, 'jeton', s);
+end $$;
+
+-- Réponses Oui/Non (statut vide = effacer) du joueur désigné par sa clé secrète : impossible pour un autre.
+create or replace function public.repondre(p_jeton uuid, p_liste jsonb) returns json
+language plpgsql security definer set search_path = public as $$
+declare c text; n text; e jsonb; j text; st text;
+begin
+  select cle, nom into c, n from joueurs where secret = p_jeton;
+  if c is null then return json_build_object('erreur', 'JETON'); end if;
+  if jsonb_typeof(p_liste) <> 'array' or jsonb_array_length(p_liste) > 62 then return json_build_object('erreur', 'INVALIDE'); end if;
+  for e in select * from jsonb_array_elements(p_liste) loop
+    j := e->>'jour'; st := nullif(e->>'statut', '');
+    if coalesce(j, '') !~ '^\d{4}-\d{2}-\d{2}$' then return json_build_object('erreur', 'INVALIDE'); end if;
+    if st is null then
+      delete from reponses where cle = c and jour = j;
+    elsif st in ('y', 'n') then
+      insert into reponses(cle, nom, jour, statut, maj) values (c, n, j, st, now())
+      on conflict (cle, jour) do update set statut = excluded.statut, nom = excluded.nom, maj = now();
+    else
+      return json_build_object('erreur', 'INVALIDE');
+    end if;
+  end loop;
+  return json_build_object('ok', true);
+end $$;
+
+-- Lien perso d'un joueur pour l'administrateur (à lui renvoyer). p_nouveau = changer la clé :
+-- l'ancien lien et les appareils déjà connectés de ce joueur ne marchent plus.
+create or replace function public.admin_lien(p_code text, p_cle text, p_nouveau boolean default false) returns json
+language plpgsql security definer set search_path = public, extensions as $$
+declare v text := admin_check(p_code); s uuid;
+begin
+  if v <> 'OK' then return json_build_object('erreur', v); end if;
+  update joueurs set secret = case when coalesce(p_nouveau, false) then gen_random_uuid() else secret end, remis = true
+    where cle = p_cle returning secret into s;
+  if s is null then return json_build_object('erreur', 'INCONNU'); end if;
+  return json_build_object('ok', true, 'jeton', s);
+end $$;
+
 -- Joueurs jamais présents un jour donné de la semaine (pas de relance ni de « sans réponse » ce jour-là).
 create or replace function public.absences() returns table(cle text, nom text, jour smallint)
 language sql stable security definer set search_path = public as $$
@@ -352,15 +432,17 @@ revoke all on function public.admin_check(text), public.admin_connexion(text),
   public.admin_seance(text, text, boolean, numeric, numeric, text), public.admin_retablir(text, text),
   public.admin_vacances(text, jsonb), public.admin_supprimer_joueur(text, text, boolean),
   public.admin_reponse(text, text, text, text), public.admin_profils(text),
-  public.admin_renommer_joueur(text, text, text), public.renommer_joueur(text, text), public.nouveau_nom(text),
-  public.joueur_profil(text, text, text, smallint, boolean), public.rappel_stop(uuid), public.reponse_mail(uuid, text, text), public.anniversaires(), public.absences(),
+  public.admin_renommer_joueur(text, text, text), public.renommer_joueur(uuid, text), public.nouveau_nom(text),
+  public.joueur_profil(uuid, text, text, smallint, boolean), public.rappel_stop(uuid), public.reponse_mail(uuid, text, text), public.anniversaires(), public.absences(),
+  public.inscrire(text), public.lien_perso(uuid), public.cle_existante(text), public.repondre(uuid, jsonb), public.admin_lien(text, text, boolean),
   public.renommer(text, text), public.definir_code_admin(text) from public, anon, authenticated;
 grant execute on function public.admin_connexion(text),
   public.admin_seance(text, text, boolean, numeric, numeric, text), public.admin_retablir(text, text),
   public.admin_vacances(text, jsonb), public.admin_supprimer_joueur(text, text, boolean),
   public.admin_reponse(text, text, text, text), public.admin_profils(text),
-  public.admin_renommer_joueur(text, text, text), public.renommer_joueur(text, text), public.nouveau_nom(text),
-  public.joueur_profil(text, text, text, smallint, boolean), public.rappel_stop(uuid), public.reponse_mail(uuid, text, text), public.anniversaires(), public.absences()
+  public.admin_renommer_joueur(text, text, text), public.renommer_joueur(uuid, text), public.nouveau_nom(text),
+  public.joueur_profil(uuid, text, text, smallint, boolean), public.rappel_stop(uuid), public.reponse_mail(uuid, text, text), public.anniversaires(), public.absences(),
+  public.inscrire(text), public.lien_perso(uuid), public.cle_existante(text), public.repondre(uuid, jsonb), public.admin_lien(text, text, boolean)
   to anon, authenticated;
 
 -- ---------- Mises à jour en direct sur les écrans ouverts ----------

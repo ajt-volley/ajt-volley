@@ -24,10 +24,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Volley AJT">
-<link rel="stylesheet" href="app.css?v=10">
+<link rel="stylesheet" href="app.css?v=11">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous" defer></script>
 <script src="config.js" defer></script>
-<script src="app.js?v=11" defer></script>
+<script src="app.js?v=12" defer></script>
 </head>
 <body>
 <header>
@@ -55,7 +55,8 @@
   <details class="aide">
    <summary>Comment ça marche ?</summary>
    <h4><span class="n">1</span>Je donne mon prénom <small>(une seule fois)</small></h4>
-   <p>Touche <b>Mon prénom</b> en haut à droite et écris ton prénom (ajoute l'initiale du nom s'il est courant : Paul B.). Ton téléphone s'en souvient, pas de mot de passe.</p>
+   <p>Touche <b>Mon prénom</b> en haut à droite et écris ton prénom. Ton téléphone s'en souvient, pas de mot de passe.</p>
+   <p>Chaque prénom n'appartient qu'à une seule personne : personne d'autre ne peut répondre à ta place. Déjà pris ? Ajoute l'initiale de ton nom (Isabelle M.).</p>
    <h4><span class="n">2</span>Je réponds</h4>
    <ul>
     <li>Touche <b>Oui</b> ou <b>Non</b> sur chaque séance. Touche à nouveau le même bouton pour effacer ta réponse.</li>
@@ -70,7 +71,9 @@
     <li><b>‹ ›</b> changent de mois, <b>Aujourd'hui</b> revient au mois en cours. Les séances passées sont regroupées sur une ligne : touche-la pour les revoir.</li>
    </ul>
    <h4>👨‍👧 Plusieurs personnes sur un même téléphone</h4>
-   <p>Touche ton prénom en haut, puis <b>+ Une autre personne</b>. Ensuite, choisis dans la liste qui répond (✓ = en cours). Chacun garde ses propres réponses. La croix × retire quelqu'un de ce téléphone sans effacer ses réponses.</p>
+   <p>Touche ton prénom en haut, puis <b>+ Une autre personne</b>. Ensuite, choisis dans la liste qui répond (✓ = en cours). Chacun garde ses propres réponses. La croix × retire quelqu'un de ce téléphone sans effacer ses réponses (pour revenir, il suffit de retaper son prénom sur ce même téléphone).</p>
+   <h4>💻 Un autre appareil (ordinateur, tablette…)</h4>
+   <p>Sur ton téléphone, touche ton prénom puis <b>🔗 Mon lien perso</b> : envoie-toi ce lien et ouvre-le sur l'autre appareil. Ne le donne à personne. Lien perdu ou nouveau téléphone ? Demande-le à l'admin.</p>
    <h4>📝 Mes infos <small>(facultatif)</small></h4>
    <p>Dans la même fenêtre (touche ton prénom) :</p>
    <ul>
@@ -114,6 +117,12 @@
    <label class="prap" id="praplbl" hidden><input type="checkbox" id="prap"><span>Rappel par e-mail si je n'ai pas répondu</span></label>
    <p class="hint" id="perr2" role="status"></p>
   </form>
+  <button type="button" class="lienb" id="plien" aria-expanded="false" aria-controls="lienbox"><b>🔗 Mon lien perso</b><small>Pour répondre aussi depuis un autre appareil (ordinateur, tablette…)</small></button>
+  <div class="lienbox" id="lienbox" hidden>
+   <p>Envoie-toi ce lien (e-mail, WhatsApp à toi-même…) et ouvre-le sur ton autre appareil : il te reconnaîtra. <b>Ne le donne à personne</b> : il permet de répondre à ta place.</p>
+   <input id="lienurl" readonly aria-label="Mon lien perso">
+   <div class="pab"><button class="btn" type="button" id="lshare">Envoyer</button><button class="btn ghost" type="button" id="lcopy">Copier</button></div>
+  </div>
  </div>
  <form id="fnom" novalidate>
   <label><span id="flbl">Ton prénom</span><input id="nnom" placeholder="ex. Paul ou Paul B." autocomplete="given-name" autocapitalize="words" enterkeyhint="go" maxlength="40" required></label>
@@ -122,8 +131,7 @@
  </form>
  <div class="pris" id="pris" hidden>
   <p id="prist"></p>
-  <button class="btn" id="cmoi" type="button">C'est moi, continuer</button>
-  <button class="btn ghost" id="autre" type="button">Choisir un autre nom</button>
+  <button class="btn" id="autre" type="button">Ajouter mon initiale</button>
  </div>
  <p class="err" id="dlgerr" role="alert"></p>
 </div></dialog>
