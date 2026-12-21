@@ -364,6 +364,13 @@ $("me").onclick=openDlg;
 $("pjour").innerHTML='<option value="">Jour</option>'+Array.from({length:31},(_,i)=>`<option value="${pad(i+1)}">${i+1}</option>`).join("");
 $("pmois").innerHTML='<option value="">Mois</option>'+MOISL.map((m,i)=>`<option value="${pad(i+1)}">${m}</option>`).join("");
 $("pabs").innerHTML=(()=>{const d=Object.keys(CREN).map(Number);return `<option value="">${d.length>1?"Je viens le "+d.map(k=>JOURS[k]).join(" et le "):"Pas d'absence régulière"}</option>`+d.map(k=>`<option value="${k}">Jamais le ${JOURS[k]}</option>`).join("")})();
+// « Mes jours de volley » : boutons bien visibles qui pilotent le select caché #pabs (absence récurrente), enregistrés tout de suite
+const pjsRender=()=>{const v=$("pabs").value;$("pjs").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.v===v)))};
+$("pjs").innerHTML=(()=>{const d=Object.keys(CREN).map(Number),M=k=>JOURS[k][0].toUpperCase()+JOURS[k].slice(1);
+ if(d.length<2)return "";
+ return `<button type="button" data-v="">${M(d[0])+d.slice(1).map(k=>(d.length>2?", ":" et ")+JOURS[k]).join("")}</button>`+(d.length===2?d.map((k,i)=>`<button type="button" data-v="${d[1-i]}">${M(k)} seulement</button>`):d.map(k=>`<button type="button" data-v="${k}">Jamais le ${JOURS[k]}</button>`)).join("")})();
+$("pjs").closest(".pjrs").hidden=!$("pjs").children.length;
+$("pjs").onclick=e=>{const b=e.target.closest("button");if(!b||$("pabs").value===b.dataset.v)return;$("pabs").value=b.dataset.v;pjsRender();saveProf(false)};
 let profCle="",rapInit=false;
 // case « rappel par e-mail » : visible seulement quand un e-mail est saisi ; cochée d'office pour un nouvel e-mail
 // (rappel de service pour un membre, arrêt en 1 clic) ; un refus déjà enregistré (e-mail connu, case décochée) est respecté.
@@ -373,7 +380,7 @@ $("pmail").addEventListener("input",rapShow);
 function renderProf(){
  const c=cur();$("prof").hidden=!c;if(!c)return;profCle=c.cle;
  const P=D.get("vb_prof_"+c.cle,{});$("profnom").textContent=c.nom;
- $("pjour").value=P.anniv?P.anniv.slice(3):"";$("pmois").value=P.anniv?P.anniv.slice(0,2):"";$("pmail").value=P.email||"";$("pabs").value=P.absent==null?"":String(P.absent);
+ $("pjour").value=P.anniv?P.anniv.slice(3):"";$("pmois").value=P.anniv?P.anniv.slice(0,2):"";$("pmail").value=P.email||"";$("pabs").value=P.absent==null?"":String(P.absent);pjsRender();
  rapInit=!!(P.email&&P.rappel);rapSaved=!!P.email;$("prap").checked=rapInit||!P.email;rapShow();
  $("perr2").textContent="";$("perr2").className="hint";$("psave").disabled=true;renShow(false);lienShow(false)}
 // lien perso : ouvrir son compte sur un autre appareil (ordinateur, tablette…)

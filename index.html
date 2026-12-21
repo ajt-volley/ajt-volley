@@ -24,10 +24,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Volley AJT">
-<link rel="stylesheet" href="app.css?v=14">
+<link rel="stylesheet" href="app.css?v=15">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous" defer></script>
 <script src="config.js" defer></script>
-<script src="app.js?v=15" defer></script>
+<script src="app.js?v=16" defer></script>
 </head>
 <body>
 <header>
@@ -79,7 +79,7 @@
    <p>Dans la même fenêtre (touche ton prénom) :</p>
    <ul>
     <li><b>Anniversaire</b> : jour et mois seulement, pour le fêter à la séance la plus proche.</li>
-    <li><b>Jamais le lundi / jeudi</b> : tu es compté absent ce jour-là sans avoir à répondre. Un vrai « Oui » reste possible.</li>
+    <li><b>🏐 Mes jours de volley</b> : touche <b>Lundi et jeudi</b>, <b>Lundi seulement</b> ou <b>Jeudi seulement</b> (enregistré tout de suite). L'autre jour, tu es compté absent sans avoir à répondre ni être relancé. Un vrai « Oui » reste possible.</li>
     <li><b>E-mail</b> : visible uniquement par l'administrateur. Coche <b>M'envoyer un rappel par e-mail</b> pour recevoir, seulement si tu n'as pas répondu, un e-mail le soir de la séance précédente et la veille. Chaque e-mail contient un lien pour arrêter en un clic (ou décoche la case).</li>
     <li><b>✎</b> à côté de ton prénom : le modifier, par exemple « Carlos » → « Carlos L. » s'il y a deux Carlos. Tes réponses et tes infos sont gardées.</li>
    </ul>
@@ -106,16 +106,17 @@
  <h3><span id="dlgt">Qui joue ?</span><button class="x" data-close aria-label="Fermer">×</button></h3>
  <div class="acc" id="accbox" hidden><h4>Qui répond sur cet appareil ?</h4><div id="acclist"></div></div>
  <div class="prof" id="prof" hidden>
-  <div class="profh"><span>Infos de&nbsp;<b id="profnom"></b><button type="button" class="ren" id="pren" aria-expanded="false" aria-controls="rnform" aria-label="Modifier mon prénom" title="Modifier mon prénom">✎</button> <small>(facultatif)</small></span><button type="button" class="info" id="pinfo" aria-expanded="false" aria-controls="phint" aria-label="À quoi ça sert ?" title="L'anniversaire (jour et mois, sans l'année) est souhaité à la séance la plus proche. « Jamais le … » : tu es compté absent ce jour-là sans avoir à répondre (et pas relancé). L'e-mail n'est visible que par l'administrateur ; il sert à t'envoyer un rappel si tu n'as pas répondu (2 max par séance, Oui/Non en un clic) : décoche la case ou utilise le lien d'arrêt de chaque e-mail pour ne plus en recevoir. Tout vider efface tes infos.">i</button></div>
-  <p class="hint" id="phint" hidden>L'anniversaire (jour et mois, sans l'année) est souhaité à la séance la plus proche. « Jamais le … » : tu es compté absent ce jour-là sans avoir à répondre (et pas relancé). L'e-mail n'est visible que par l'administrateur ; il sert à t'envoyer un rappel si tu n'as pas répondu (2 max par séance, Oui/Non en un clic) : décoche la case ou utilise le lien d'arrêt de chaque e-mail pour ne plus en recevoir. Tout vider efface tes infos.</p>
+  <div class="profh"><span>Infos de&nbsp;<b id="profnom"></b><button type="button" class="ren" id="pren" aria-expanded="false" aria-controls="rnform" aria-label="Modifier mon prénom" title="Modifier mon prénom">✎</button> <small>(facultatif)</small></span><button type="button" class="info" id="pinfo" aria-expanded="false" aria-controls="phint" aria-label="À quoi ça sert ?" title="L'anniversaire (jour et mois, sans l'année) est souhaité à la séance la plus proche. « Mes jours de volley » : l'autre jour, tu es compté absent sans avoir à répondre (et pas relancé). L'e-mail n'est visible que par l'administrateur ; il sert à t'envoyer un rappel si tu n'as pas répondu (2 max par séance, Oui/Non en un clic) : décoche la case ou utilise le lien d'arrêt de chaque e-mail pour ne plus en recevoir. Tout vider efface tes infos.">i</button></div>
+  <p class="hint" id="phint" hidden>L'anniversaire (jour et mois, sans l'année) est souhaité à la séance la plus proche. « Mes jours de volley » : l'autre jour, tu es compté absent sans avoir à répondre (et pas relancé). L'e-mail n'est visible que par l'administrateur ; il sert à t'envoyer un rappel si tu n'as pas répondu (2 max par séance, Oui/Non en un clic) : décoche la case ou utilise le lien d'arrêt de chaque e-mail pour ne plus en recevoir. Tout vider efface tes infos.</p>
   <form id="rnform" class="rnf" hidden novalidate>
    <label>Nouveau nom<input id="rnnom" maxlength="40" autocomplete="off" autocapitalize="words" enterkeyhint="done" placeholder="ex. Carlos L."></label>
    <p class="hint" id="rnerr" role="status"></p>
    <div class="pab"><button class="btn" type="submit" id="rnok">Renommer</button><button class="btn ghost" type="button" id="rnno">Annuler</button></div>
   </form>
   <form id="pform" novalidate>
+   <div class="pjrs"><span class="pjl">🏐 Mes jours de volley</span><div class="seg pjs" id="pjs" role="group" aria-label="Mes jours de volley"></div></div>
    <div class="pdm"><select id="pjour" aria-label="Jour d'anniversaire"></select><select id="pmois" aria-label="Mois d'anniversaire"></select></div>
-   <select id="pabs" aria-label="Absence régulière"></select>
+   <select id="pabs" aria-label="Absence régulière" hidden></select>
    <div class="pml"><input id="pmail" type="email" autocomplete="email" inputmode="email" maxlength="120" placeholder="E-mail" aria-label="E-mail"><button class="btn" type="submit" id="psave" disabled>Enregistrer</button></div>
    <label class="prap" id="praplbl" hidden><input type="checkbox" id="prap"><span>Rappel par e-mail si je n'ai pas répondu</span></label>
    <p class="hint" id="perr2" role="status"></p>

@@ -109,9 +109,9 @@ Réglage unique :
 
 ## Anniversaire, e-mail et absence régulière (facultatif)
 
-Chaque joueur peut, s'il le souhaite : bouton de son prénom (en haut à droite) → **Infos** → jour + mois, e-mail, « Jamais le lundi / jeudi » → **Enregistrer** (enregistré aussi automatiquement en fermant la fenêtre). Tout vider efface ses infos. Le petit « i » affiche l'explication.
+Chaque joueur peut, s'il le souhaite : bouton de son prénom (en haut à droite) → **Infos** → en haut, **🏐 Mes jours de volley** (Lundi et jeudi / Lundi seulement / Jeudi seulement, enregistré dès le toucher), puis jour + mois, e-mail → **Enregistrer** (enregistré aussi automatiquement en fermant la fenêtre). Tout vider efface ses infos. Le petit « i » affiche l'explication.
 - L'anniversaire (jour et mois, sans l'année) s'affiche 🎂 sur la séance la plus proche, dans le bouton Partager et dans les rappels WhatsApp.
-- « Jamais le lundi » (ou jeudi) : le joueur est compté absent ces jours-là sans avoir à répondre, n'apparaît pas dans les « sans réponse » et n'est pas relancé. Il peut quand même répondre Oui une fois s'il vient exceptionnellement.
+- « Jeudi seulement » (ou « Lundi seulement ») : le joueur est compté absent ces jours-là sans avoir à répondre, n'apparaît pas dans les « sans réponse » et n'est pas relancé. Il peut quand même répondre Oui une fois s'il vient exceptionnellement.
 - Les e-mails ne sont lisibles que par l'administrateur : **Administration → Joueurs → 🎂 Anniversaires et e-mails** (bouton « Copier les e-mails »).
 - « Retirer » un joueur (confirmation détaillée) libère son prénom et efface son anniversaire, son e-mail et ses rappels ; ses réponses restent, sauf case « Supprimer aussi ses réponses » cochée.
 - ✎ Renommer (admin dans Joueurs inscrits, ou le joueur via ✎ à côté de son prénom dans « Infos ») : ex. « Carlos » → « Carlos L. » ; réponses, anniversaire, e-mail et rappels gardés, nom déjà pris refusé. Les téléphones restés sur l'ancien nom passent seuls au nouveau.

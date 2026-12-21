@@ -216,6 +216,10 @@ dialog::backdrop{background:#050a16b3}
 .rnf[hidden]{display:none}
 .profh .ren{flex:none;width:30px;height:30px;margin-left:4px;border:0;border-radius:8px;background:transparent;color:var(--mute);font-size:15px;cursor:pointer;vertical-align:middle}
 .profh .ren[aria-expanded="true"]{color:var(--ink);background:var(--line)}
+.pjrs{display:grid;gap:4px}.pjrs[hidden],#pabs{display:none}
+.pjl{font-size:13px;font-weight:600}
+.pjs button{flex:1;min-height:44px;font-size:13.5px;line-height:1.2}
+.pjs button[aria-pressed=true]{background:var(--pri);color:#fff}
 .pdm{display:grid;grid-template-columns:1fr 2fr;gap:6px}
 .pml{display:grid;grid-template-columns:1fr auto;gap:6px}
 .pml .btn{width:auto;min-height:44px;padding:0 14px}
