@@ -15,7 +15,7 @@ window.VOLLEY_CONFIG = {
 
   lieu: {
     nom: "Collège du Taillan-Médoc",
-    adresse: "Avenue de Soulac, 33320 Le Taillan-Médoc",
+    adresse: "129 Av. de Soulac, 33320 Le Taillan-Médoc",
     lat: null, lon: null          // facultatif : coordonnées GPS exactes de l'entrée du gymnase
   },
 

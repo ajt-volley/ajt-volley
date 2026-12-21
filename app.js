@@ -3,7 +3,7 @@
 const CFG=window.VOLLEY_CONFIG||{};
 let VACANCES=Array.isArray(CFG.vacances)?CFG.vacances.slice():[];
 const CREN={};Object.entries(CFG.creneaux||{1:[17.5,19.5],4:[17.5,19.5]}).forEach(([k,v])=>{if(Array.isArray(v)&&v[1]>v[0])CREN[+k]=[+v[0],+v[1]]});
-const LIEU=Object.assign({nom:"Collège du Taillan-Médoc",adresse:"Avenue de Soulac, 33320 Le Taillan-Médoc",lat:null,lon:null},CFG.lieu||{});
+const LIEU=Object.assign({nom:"Collège du Taillan-Médoc",adresse:"129 Av. de Soulac, 33320 Le Taillan-Médoc",lat:null,lon:null},CFG.lieu||{});
 const PONTS=CFG.ponts!==false;
 const CLUB=CFG.club||"Volley AJT";
 const JOURS=["dimanche","lundi","mardi","mercredi","jeudi","vendredi","samedi"];
@@ -403,7 +403,7 @@ $("nnom").addEventListener("input",()=>{
 
 // ---------- itinéraire (Android, iPhone, ordinateur) ----------
 const ua=navigator.userAgent||"",isIOS=/iPad|iPhone|iPod/.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1),isAndroid=/Android/i.test(ua);
-const dest=LIEU.lat!=null&&LIEU.lon!=null?LIEU.lat+","+LIEU.lon:LIEU.nom+", "+LIEU.adresse;
+const dest=LIEU.lat!=null&&LIEU.lon!=null?LIEU.lat+","+LIEU.lon:LIEU.adresse; // adresse seule (avec numéro) : le nom du collège égarait les GPS
 const ICO='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8z"/></svg>';
 function mapsLinks(){
  const q=encodeURIComponent(dest);
