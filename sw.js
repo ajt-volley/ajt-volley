@@ -1,9 +1,28 @@
 // Service worker — Volley AJT : notifications « Tu viens ? » avec réponse Oui / Non directe, pastille sur l'icône.
-// Pas de cache : la page reste toujours à jour.
+// Réseau d'abord : la page reste toujours à jour ; la copie gardée ne sert que sans réseau.
 self.window = self;
 try { importScripts("config.js"); } catch (e) {}
 const CFG = self.VOLLEY_CONFIG || {};
 const ICONE = "icon-192.png", BADGE = "badge.png";
+
+// Copie de secours des fichiers du site. L'adresse de la page est rangée sans ses paramètres (?rep=, ?stop=… : jetons).
+const COPIE = "volley-secours";
+self.addEventListener("fetch", e => {
+  const r = e.request, u = new URL(r.url);
+  if (r.method !== "GET" || u.origin !== self.location.origin || !u.href.startsWith(self.registration.scope)) return;
+  const cle = r.mode === "navigate" ? self.registration.scope : r.url;
+  e.respondWith(fetch(r).then(x => {
+    if (x.ok && x.type === "basic") {
+      const y = x.clone();
+      e.waitUntil(caches.open(COPIE).then(async c => { await c.delete(cle, { ignoreSearch: true }); await c.put(cle, y); }).catch(() => {}));
+    }
+    return x;
+  }).catch(async err => {
+    const y = await caches.match(cle, { cacheName: COPIE });
+    if (y) return y;
+    throw err;
+  }));
+});
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));

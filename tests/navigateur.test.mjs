@@ -1,0 +1,149 @@
+// La page dans un vrai navigateur (Chromium, écran de téléphone), à une date fixe : démonstration puis faux serveur Supabase.
+import test, { before, after } from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { chromium } from "playwright";
+
+const RACINE = process.env.RACINE || path.resolve(import.meta.dirname, ".."), JOUR = "2027-01-07";   // jeudi, séance à 17h30
+const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
+const CONFIG = fs.readFileSync(path.join(RACINE, "config.js"), "utf8");
+let nav, serveur, url, demo = true;
+
+before(async () => {
+  serveur = http.createServer((q, r) => {
+    const f = q.url.split("?")[0].replace(/\/$/, "/index.html"), p = path.join(RACINE, path.normalize(f));
+    if (!fs.existsSync(p)) { r.writeHead(404).end(); return; }
+    r.writeHead(200, { "Content-Type": MIME[path.extname(p)] || "text/plain", "Cache-Control": "no-store" });
+    r.end(f === "/config.js" ? CONFIG.replace(/supabaseUrl: ".*?"/, `supabaseUrl: "${demo ? "" : "https://test.supabase.co"}"`) : fs.readFileSync(p));
+  });
+  await new Promise(ok => serveur.listen(0, ok));
+  url = `http://localhost:${serveur.address().port}/`;
+  nav = await chromium.launch();
+});
+after(async () => { await nav?.close(); serveur?.close(); });
+
+async function ouvrir({ sw = "block", suite = "", init } = {}) {
+  const ctx = await nav.newContext({ viewport: { width: 375, height: 740 }, locale: "fr-FR", timezoneId: "Europe/Paris", serviceWorkers: sw }), page = await ctx.newPage(), erreurs = [];
+  page.setDefaultTimeout(8000);
+  page.on("pageerror", e => erreurs.push(e.message));
+  page.on("console", m => { if (m.type() === "error" && !/WebSocket|ERR_/.test(m.text())) erreurs.push(m.text()); });
+  await page.clock.install({ time: new Date(JOUR + "T10:00:00+01:00") });
+  await page.routeWebSocket(/supabase\.co/, () => {});   // direct : jamais de vraie connexion
+  if (init) await init(page, ctx);
+  await page.goto(url + suite);
+  return { page, ctx, erreurs };
+}
+const oui = (p, s = JOUR) => p.locator(`#list [data-k="${s}"][data-v="y"]`), presse = l => l.getAttribute("aria-pressed");
+async function inscrire(page, nom) { await page.fill("#nnom", nom); await page.click("#fnom .btn"); await page.waitForSelector("#dlg:not([open])", { state: "attached" }); }
+
+test("démonstration : s'inscrire, répondre, changer d'avis, effacer, tout oui", async () => {
+  demo = true;
+  const { page, erreurs, ctx } = await ouvrir();
+  await oui(page).click(); await inscrire(page, "Ana");                // la réponse touchée avant l'inscription est gardée
+  assert.equal(await presse(oui(page)), "true");
+  assert.match(await page.textContent("#sum"), /jeu\. 7 janv\..*1/);
+  await page.locator(`#list [data-k="${JOUR}"][data-v="n"]`).click(); assert.equal(await presse(oui(page)), "false");
+  await page.locator(`#list [data-k="${JOUR}"][data-v="n"]`).click(); assert.equal(await page.locator(".row.s-n").count(), 0);
+  await page.click("[data-allv=y]"); assert.equal(await page.locator(".row.s-y").count(), 7);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+  await page.reload(); await page.waitForSelector(".row.s-y"); assert.equal(await page.textContent("#me"), "Ana ▾");
+  assert.deepEqual(erreurs, []); await ctx.close();
+});
+
+test("démonstration : admin annule une séance, change une réponse, ajoute des vacances", async () => {
+  demo = true;
+  const { page, erreurs, ctx } = await ouvrir();
+  await page.click("#me"); await inscrire(page, "Ana");
+  await page.click("#admbtn"); await page.fill("#acode", "9999"); await page.click("#aform .btn"); await page.waitForSelector("#aerr:text('incorrect')");
+  await page.fill("#acode", "0000"); await page.click("#aform .btn");
+  await page.click(`[data-edit="${JOUR}"]`); await page.click('[data-rcle="ana"][data-v="y"]'); assert.equal(await presse(oui(page)), "true");
+  await page.click("#etog"); await page.click("text=Annulée"); await page.fill("#enote", "gymnase fermé"); await page.click("#esave");
+  await page.waitForSelector("#estate:text('gymnase fermé')");
+  await page.click("#enext"); assert.match(await page.textContent("#edt"), /Lun\. 11/);
+  await page.click("#edlg [data-close]"); assert.match(await page.textContent("#list"), /Annulée · gymnase fermé/);
+  await page.click("#admbtn"); await page.click("#admvac"); await page.click("#vadd");
+  const l = page.locator(".vrow").last(); await l.locator(".vn").fill("Tournoi"); await l.locator(".vb").fill("2027-01-18"); await l.locator(".vf").fill("2027-01-25");
+  await page.click("#vsave"); await page.waitForSelector("#list :text('Vacances de Tournoi')");
+  assert.deepEqual(erreurs, []); await ctx.close();
+});
+
+// ---------- faux serveur Supabase (API REST), pour tester js/api.js comme en vrai ----------
+const CLE = "11111111-1111-4111-8111-111111111111";
+function faux() {
+  const b = { joueurs: [{ cle: "bob", nom: "Bob", cree: "2026-12-01" }], reponses: [{ cle: "bob", nom: "Bob", jour: JOUR, statut: "y" }], seances: [], vacances: [], appels: [], panne: false, retard: 0 };
+  b.init = async page => page.route("https://test.supabase.co/**", async route => {
+    const q = route.request(), u = new URL(q.url()), t = u.pathname.replace("/rest/v1/", ""), a = q.method() === "POST" ? q.postDataJSON() : null;
+    if (b.panne) return route.abort();
+    b.appels.push(t);
+    const json = JSON.stringify(b[t] || (t === "rpc/anniversaires" || t === "rpc/absences" ? [] : null)), rep = body => route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*" }, contentType: "application/json", body });
+    if (q.method() === "OPTIONS") return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
+    if (t === "rpc/inscrire") { const cle = a.p_nom.toLowerCase(); if (b.joueurs.some(j => j.cle === cle)) return rep('{"erreur":"PRIS"}'); b.joueurs.push({ cle, nom: a.p_nom, cree: JOUR }); return rep(JSON.stringify({ ok: true, cle, nom: a.p_nom, jeton: CLE })); }
+    if (t === "rpc/lien_perso") return rep(a.p_jeton === CLE ? '{"ok":true,"cle":"bob","nom":"Bob"}' : '{"erreur":"JETON"}');
+    if (t === "rpc/admin_connexion") return rep('{"ok":true}');
+    if (t === "rpc/admin_reponse") return rep('{"erreur":"INCONNU"}');
+    if (t === "rpc/reponse_mail") return rep(JSON.stringify({ ok: true, cle: "bob", nom: "Bob", statut: a.p_statut }));
+    if (t === "rpc/repondre") { assert.equal(a.p_jeton, CLE); await b.attente; for (const x of a.p_liste) { b.reponses = b.reponses.filter(r => r.cle !== "ana" || r.jour !== x.jour); if (x.statut) b.reponses.push({ cle: "ana", nom: "Ana", ...x }); } return rep('{"ok":true}'); }
+    if (t === "joueurs" && u.searchParams.get("cle")) { const c = u.searchParams.get("cle").slice(3); return rep(JSON.stringify(b.joueurs.filter(j => j.cle === c))); }
+    return rep(json);
+  });
+  return b;
+}
+
+test("Supabase : prénom pris refusé, inscription, réponse enregistrée", async () => {
+  demo = false; const b = faux(), { page, erreurs, ctx } = await ouvrir({ init: b.init });
+  await page.waitForSelector(".row.next .l1 b:text('1')");
+  await page.click("#me"); await page.fill("#nnom", "Bob"); await page.click("#fnom .btn"); await page.waitForSelector("#pris:not([hidden])"); await page.click("#autre");
+  await inscrire(page, "Ana"); await oui(page).click();
+  await page.waitForSelector(".row.next .l1 b:text('2')");
+  await assert.doesNotReject(async () => { while (!b.reponses.some(r => r.cle === "ana")) await page.waitForTimeout(20); });
+  assert.deepEqual(erreurs, []); await ctx.close();
+});
+
+test("Supabase : une relecture pendant l'enregistrement n'efface pas la réponse à l'écran", async () => {
+  demo = false; const b = faux(); let finir; const { page, ctx } = await ouvrir({ init: b.init });
+  await page.click("#me"); await inscrire(page, "Ana");
+  b.attente = new Promise(ok => { finir = ok; });
+  await oui(page).click(); assert.equal(await presse(oui(page)), "true");
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await page.waitForTimeout(400);
+  assert.equal(await presse(oui(page)), "true");
+  finir(); await page.waitForTimeout(400); assert.equal(await presse(oui(page)), "true"); await ctx.close();
+});
+
+test("Supabase : l'erreur d'une réponse changée par l'admin est visible", async () => {
+  demo = false; const b = faux(), { page, ctx } = await ouvrir({ init: b.init });
+  await page.click("#admbtn"); await page.fill("#acode", "secret"); await page.click("#aform .btn");
+  await page.click(`[data-edit="${JOUR}"]`); await page.click('[data-rcle="bob"][data-v="n"]');
+  await page.locator("#edlg .err:text('plus inscrit')").waitFor({ state: "visible" });
+  assert.equal(await page.locator('[data-rcle="bob"][data-v="y"]').getAttribute("aria-pressed"), "true"); await ctx.close();
+});
+
+test("Supabase : lien perso (nouveau et ancien format), clé retirée de l'adresse", async () => {
+  demo = false;
+  for (const s of ["#moi=", "?moi="]) { const b = faux(), { page, ctx } = await ouvrir({ init: b.init, suite: s + CLE }); await page.waitForSelector("#me:text('Bob')"); assert.ok(!page.url().includes(CLE)); await ctx.close(); }
+  const b = faux(), { page, ctx } = await ouvrir({ init: b.init }); await page.waitForSelector(".row.next");
+  await page.goto(url + "#moi=" + CLE); await page.waitForSelector("#me:text('Bob')"); await ctx.close();   // page déjà ouverte
+});
+
+test("Supabase : peu de requêtes quand rien ne change", async () => {
+  demo = false; const b = faux(), { page, ctx } = await ouvrir({ init: b.init }); await page.waitForSelector(".row.next .l1 b:text('1')"); await page.waitForTimeout(300);
+  b.appels.length = 0; await page.clock.runFor(61000); await page.waitForTimeout(300);
+  assert.deepEqual([...new Set(b.appels)].sort(), ["reponses", "seances"]); assert.equal(b.appels.length, 2); await ctx.close();
+});
+
+test("dernière séance du mois annulée : le mois suivant s'affiche", async () => {
+  demo = false; const b = faux(); b.seances = [{ jour: "2027-01-28", annulee: true, debut: null, fin: null, note: null }];
+  const { page, ctx } = await ouvrir({ init: async p => { await b.init(p); await p.clock.setFixedTime(new Date("2027-01-26T10:00:00+01:00")); } });
+  await page.waitForSelector("#mt:text('Février 2027')"); assert.match(await page.textContent("#sum"), /lun\. 1 févr\./); await ctx.close();
+});
+
+test("sans réseau : la page s'ouvre avec les dernières réponses, en lecture seule", async () => {
+  demo = false; const b = faux(), { page, ctx } = await ouvrir({ sw: "allow", init: (p, c) => b.init(c) });
+  await page.waitForSelector(".row.next .l1 b:text('1')");
+  await page.evaluate(() => navigator.serviceWorker.ready); await page.waitForTimeout(300); await page.goto(url + "?rep=x"); await page.waitForTimeout(500);
+  assert.ok(!(await page.evaluate(async () => (await Promise.all((await caches.keys()).map(async k => (await (await caches.open(k)).keys()).map(r => r.url)))).flat())).some(u => u.includes("rep=")));
+  b.panne = true; await ctx.setOffline(true); await page.goto(url);
+  await page.waitForSelector("#msg:text('Hors connexion')"); assert.match(await page.textContent(".row.next .l1"), /1 présent/); assert.ok(await oui(page).isDisabled());
+  b.panne = false; await ctx.setOffline(false); await page.waitForSelector(`#list [data-k="${JOUR}"][data-v="y"]:not([disabled])`); await ctx.close();
+});

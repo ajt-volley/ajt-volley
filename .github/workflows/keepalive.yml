@@ -1,12 +1,12 @@
 # Maintien en vie des tâches planifiées.
 # Sur un dépôt public, GitHub met en pause les workflows « schedule » après 60 jours sans activité.
-# Ce workflow réactive chaque mois, via l'API (PUT …/enable, qui remet le compteur à zéro), tous les
+# Ce workflow réactive deux fois par mois, via l'API (PUT …/enable, qui remet le compteur à zéro), tous les
 # workflows du dépôt (dont lui-même), sans créer de commit. Un workflow désactivé à la main est respecté. Lancement manuel : Actions → Maintien des tâches planifiées → Run workflow.
 name: Maintien des tâches planifiées
 
 on:
   schedule:
-    - cron: "17 6 1 * *"   # le 1er de chaque mois, 7h17 / 8h17 Paris
+    - cron: "17 6 1,15 * *"   # le 1er et le 15 de chaque mois
   workflow_dispatch:
 
 permissions:

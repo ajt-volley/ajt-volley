@@ -1,6 +1,7 @@
 # Relances WhatsApp des joueurs qui n'ont pas répondu (scripts/relance.mjs).
 # Heures de Paris : le soir de la séance précédente 20h30, la veille 18h30, le jour J 12h15 et 16h15 (dernier appel).
-# Chaque heure est programmée deux fois (heure d'hiver / d'été) : seule la bonne envoie.
+# GitHub lance les tâches planifiées en retard (parfois de plusieurs heures) : le workflow passe donc tous les quarts d'heure,
+# regarde l'heure réelle de Paris (scripts/creneaux.mjs) et envoie ce qui est dû, une seule fois (table envois). Trop tard = rien.
 # Secrets (facultatifs, sinon le message s'affiche seulement dans le résumé) :
 #   TELEGRAM_TOKEN  (jeton du bot, donné par @BotFather)   TELEGRAM_CHAT_ID  (facultatif, affiché au 1er test)
 # Le message arrive sur Telegram avec un bouton « Envoyer au groupe WhatsApp » (texte pré-rempli).
@@ -13,14 +14,7 @@ name: Relances WhatsApp
 
 on:
   schedule:
-    - cron: "30 18 * * *"   # 20h30 été (soir de séance, pour la suivante)
-    - cron: "30 19 * * *"   # 20h30 hiver
-    - cron: "30 16 * * *"   # 18h30 été
-    - cron: "30 17 * * *"   # 18h30 hiver
-    - cron: "15 10 * * *"   # 12h15 été
-    - cron: "15 11 * * *"   # 12h15 hiver
-    - cron: "15 14 * * *"   # 16h15 été
-    - cron: "15 15 * * *"   # 16h15 hiver
+    - cron: "7,22,37,52 10-21 * * *"   # 11h07-22h52 Paris en hiver, 12h07-23h52 en été
   workflow_dispatch:
     inputs:
       relance:
@@ -35,22 +29,25 @@ concurrency:
 
 permissions:
   contents: read
-  actions: write   # garde les tâches planifiées actives (GitHub les coupe après 60 jours sans activité)
 
 jobs:
   relance:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
+      - name: Un rappel est-il dû à cette heure ?
+        id: heure
+        run: node scripts/creneaux.mjs
       - name: Installer l'envoi d'e-mails et de notifications
-        run: npm install --no-save --no-package-lock --no-audit --no-fund nodemailer@7.0.13 web-push@3.6.7
+        if: steps.heure.outputs.du == 'oui' || github.event_name == 'workflow_dispatch'
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
       - name: Relancer les non-répondants
+        if: steps.heure.outputs.du == 'oui' || github.event_name == 'workflow_dispatch'
         env:
-          CRON: ${{ github.event.schedule }}
           FORCER: ${{ github.event.inputs.relance }}
           SITE_URL: https://ajt-volley.github.io/ajt-volley/
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
@@ -59,8 +56,3 @@ jobs:
           SMTP_PASS: ${{ secrets.SMTP_PASS }}
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: node scripts/relance.mjs
-      - name: Garder les relances actives
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/relances.yml/enable" || true

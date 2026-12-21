@@ -12,11 +12,18 @@ concurrency:
   group: supabase-sql
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
+  tests:   # supabase.sql est d'abord essayé sur une base vide : une erreur n'atteint jamais la vraie base
+    uses: ./.github/workflows/ci.yml
   sql:
-    runs-on: ubuntu-latest
+    needs: tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Vérifier le secret
         env:
           DB_URL: ${{ secrets.SUPABASE_DB_URL }}
@@ -29,7 +36,7 @@ jobs:
         env:
           DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: psql "$DB_URL" -v ON_ERROR_STOP=1 --single-transaction -f supabase.sql
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Clés des notifications (créées une seule fois)

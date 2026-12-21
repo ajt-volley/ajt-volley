@@ -1,0 +1,135 @@
+// Schéma, droits et fonctions de supabase.sql, sur une base PostgreSQL VIDE et jetable (BASE_TEST), jamais sur Supabase.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
+
+const URL_DB = process.env.BASE_TEST;
+if (!URL_DB) throw new Error("BASE_TEST absent (ex. postgresql://postgres:postgres@localhost:5432/postgres)");
+if (!/@(localhost|127\.0\.0\.1)[:/]/.test(URL_DB)) throw new Error("BASE_TEST doit être une base locale : ces tests effacent tout");
+process.env.SUPABASE_DB_URL = URL_DB;
+const { sql, sqlJson, lit, envois } = await import("../scripts/base.mjs");
+const { creer, restaurer } = await import("../scripts/sauvegarde.mjs");
+const { addD } = await import("../js/calendrier.js");
+const fichier = f => execFileSync("psql", [URL_DB, "-qX", "-v", "ON_ERROR_STOP=1", "--single-transaction", "-f", fileURLToPath(new URL(f, import.meta.url))], { stdio: "pipe" });
+
+fichier("preparer-base.sql");
+fichier("../supabase.sql");
+const anon = q => sql(`set role anon; ${q}`), rpc = (f, ...a) => JSON.parse(anon(`select public.${f}(${a.map(x => x === null ? "null" : typeof x === "boolean" ? x : lit(typeof x === "object" ? JSON.stringify(x) : x)).join(", ")});`) || "null");
+const auj = sql("select (now() at time zone 'Europe/Paris')::date;"), demain = addD(auj, 1), CODE = "code-admin";
+sql(`select definir_code_admin('${CODE}');`);
+const interdit = q => assert.throws(() => anon(q), /permission denied/, q);
+const nReponses = () => +sql("select count(*) from reponses;");
+
+test("supabase.sql se relance sans erreur sur une base existante", () => fichier("../supabase.sql"));
+
+test("droits : seules les fonctions prévues sont appelables depuis la page", () => {
+  const L = sqlJson(`select json_agg(p.proname order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute');`);
+  assert.deepEqual(L, ["absences", "admin_connexion", "admin_lien", "admin_profils", "admin_renommer_joueur", "admin_reponse", "admin_retablir", "admin_seance",
+    "admin_supprimer_joueur", "admin_vacances", "anniversaires", "cle_existante", "inscrire", "joueur_profil", "lien_perso", "nouveau_nom", "push_abonner", "push_cle",
+    "push_retirer", "rappel_stop", "renommer_joueur", "repondre", "reponse_mail", "reponse_push"]);
+});
+test("droits : secrets illisibles, aucune écriture directe", () => {
+  for (const t of ["admin", "profils", "renoms", "push_abos", "push_vapid", "envois"]) interdit(`select * from ${t};`);
+  interdit("select secret from joueurs;"); interdit("select * from joueurs;");
+  interdit(`insert into reponses(cle, nom, jour, statut) values ('x', 'x', '${demain}', 'y');`);
+  interdit("delete from reponses;"); interdit("update joueurs set nom = 'x';"); interdit("delete from seances;"); interdit("insert into vacances values ('2027-01-01','2027-01-02','x');");
+  anon("select cle, nom, cree from joueurs;");
+  assert.equal(sql("select count(*) from pg_tables where schemaname = 'public' and not rowsecurity;"), "0");
+});
+
+let ana, bob;
+test("inscription : prénom unique, espaces nettoyés", () => {
+  ana = rpc("inscrire", "  Ana   B. ").jeton; bob = rpc("inscrire", "Bob").jeton;
+  assert.equal(sql("select nom from joueurs where cle = 'ana b.';"), "Ana B.");
+  assert.equal(rpc("inscrire", "BOB").erreur, "PRIS"); assert.equal(rpc("inscrire", "   ").erreur, "INVALIDE");
+});
+test("répondre : avec sa clé seulement, dates vérifiées, tout ou rien", () => {
+  assert.ok(rpc("repondre", ana, [{ jour: demain, statut: "y" }, { jour: addD(auj, 7), statut: "n" }]).ok);
+  assert.equal(nReponses(), 2);
+  assert.ok(rpc("repondre", ana, [{ jour: addD(auj, 7), statut: null }]).ok); assert.equal(nReponses(), 1);
+  assert.equal(rpc("repondre", "00000000-0000-0000-0000-000000000000", []).erreur, "JETON");
+  const bon = { jour: addD(auj, 2), statut: "y" };
+  for (const [x, e] of [[{ jour: "2026-99-99", statut: "y" }, "INVALIDE"], [{ jour: addD(auj, -3), statut: "y" }, "DATE"], [{ jour: "2099-01-01", statut: "y" }, "DATE"], [{ jour: demain, statut: "z" }, "INVALIDE"], [{}, "INVALIDE"]])
+    assert.equal(rpc("repondre", ana, [bon, x]).erreur, e);
+  assert.equal(rpc("repondre", ana, { a: 1 }).erreur, "INVALIDE"); assert.equal(rpc("repondre", ana, null).erreur, "INVALIDE");
+  assert.equal(nReponses(), 1);
+});
+test("profil, réponse par e-mail, arrêt des rappels", () => {
+  assert.ok(rpc("joueur_profil", ana, "Ana@Exemple.fr", "01-09", null, true).ok);
+  assert.equal(rpc("joueur_profil", ana, "pas un mail", null, null, null).erreur, "INVALIDE");
+  const j = sql("select jeton from profils where cle = 'ana b.';");
+  assert.equal(rpc("reponse_mail", j, demain, null).statut, "y");
+  assert.equal(rpc("reponse_mail", j, demain, "n").statut, "n");
+  assert.equal(rpc("reponse_mail", j, addD(auj, 60), "y").erreur, "DATE");
+  assert.ok(rpc("rappel_stop", j).ok); assert.equal(sql("select rappel from profils where cle = 'ana b.';"), "f");
+  assert.doesNotMatch(anon("select * from anniversaires();"), /@/);
+});
+test("notification : abonnement puis réponse", () => {
+  assert.ok(rpc("push_abonner", bob, "https://push.exemple/abcdefghij", "A".repeat(87), "B".repeat(22)).ok);
+  const j = sql("select jeton from push_abos;");
+  assert.equal(rpc("reponse_push", j, demain, "y").nom, "Bob"); assert.equal(rpc("reponse_push", j, demain, "z").erreur, "INVALIDE");
+});
+test("renommer garde réponses, profil, clé et abonnement", () => {
+  assert.equal(rpc("renommer_joueur", bob, "Ana B.").erreur, "PRIS");
+  assert.equal(rpc("renommer_joueur", bob, "Bob M.").cle, "bob m.");
+  assert.equal(rpc("nouveau_nom", "bob").cle, "bob m.");
+  assert.equal(sql("select (select count(*) from reponses where cle = 'bob m.') || '-' || (select count(*) from push_abos where cle = 'bob m.');"), "1-1");
+  assert.ok(rpc("repondre", bob, [{ jour: demain, statut: "n" }]).ok);
+});
+test("admin : séance, vacances, lien changé, blocage après 5 codes faux", () => {
+  assert.ok(rpc("admin_seance", CODE, demain, false, 18, 20, "note").ok);
+  assert.equal(rpc("admin_seance", CODE, demain, false, 20, 18, null).erreur, "INVALIDE");
+  assert.ok(rpc("admin_vacances", CODE, [{ nom: "Noël", debut: "2026-12-19", fin: "2027-01-04" }]).ok);
+  assert.equal(rpc("admin_vacances", CODE, [{ nom: "x", debut: "2027-02-01", fin: "2027-01-01" }]).erreur, "INVALIDE");
+  assert.equal(sql("select count(*) from vacances;"), "1");   // liste refusée : l'ancienne est gardée
+  const n = rpc("admin_lien", CODE, "bob m.", true).jeton;
+  assert.equal(rpc("repondre", bob, []).erreur, "JETON"); assert.ok(rpc("lien_perso", n).ok);
+  for (let i = 0; i < 4; i++) assert.equal(rpc("admin_connexion", "faux").erreur, "CODE");
+  assert.equal(rpc("admin_connexion", "faux").erreur, "BLOQUE"); assert.equal(rpc("admin_connexion", CODE).erreur, "BLOQUE");
+  sql("update admin set bloque_jusqua = null;"); assert.ok(rpc("admin_connexion", CODE).ok);
+});
+test("un robot ne peut pas remplir la liste (60 inscriptions par heure)", () => {
+  sql("insert into joueurs(cle, nom) select 'robot' || i, 'robot' || i from generate_series(1, 60) i;");
+  assert.equal(rpc("inscrire", "Zoé").erreur, "TROP"); assert.equal(rpc("inscrire", "robot1").erreur, "PRIS");
+  sql("delete from joueurs where cle like 'robot%';"); assert.ok(rpc("inscrire", "Zoé").ok);
+});
+test("journal des envois : jamais deux fois, sauf échec", () => {
+  assert.deepEqual([...envois.reserver(demain, "veille", "mail", ["ana b.", "l'autre"])], ["ana b.", "l'autre"]);
+  assert.equal(envois.reserver(demain, "veille", "mail", ["ana b.", "l'autre"]).size, 0);
+  envois.liberer(demain, "veille", "mail", ["l'autre"]);
+  assert.deepEqual([...envois.reserver(demain, "veille", "mail", ["ana b.", "l'autre"])], ["l'autre"]);
+  envois.purger();
+});
+test("sauvegarde puis restauration : base identique", () => {
+  const avant = creer();
+  sql("delete from reponses where true; delete from joueurs where true; delete from profils where true; delete from admin where true;");
+  restaurer(avant);
+  const apres = creer(); delete avant.le; delete apres.le;
+  assert.deepEqual(apres, avant); assert.ok(apres.push_abos.length + apres.joueurs.length > 1);
+  assert.ok(rpc("repondre", ana, [{ jour: demain, statut: "y" }]).ok);
+});
+test("rappel de bout en bout : un seul message malgré plusieurs passages, e-mail en panne signalé une fois", async t => {
+  const { passage } = await import("../scripts/relance.mjs");
+  Object.assign(process.env, { TELEGRAM_TOKEN: "t", TELEGRAM_CHAT_ID: "1", SMTP_USER: "asso@exemple.fr", SMTP_PASS: "x", SMTP_HOST: "127.0.0.1" });
+  sql(`delete from envois; delete from seances; delete from vacances; delete from push_abos; delete from reponses;
+    insert into seances(jour, annulee, debut, fin) values ('${demain}', false, 17.5, 19.5); update profils set email = 'ana@exemple.fr', rappel = true;`);
+  const recus = [], logs = [];
+  for (const m of ["log", "error"]) t.mock.method(console, m, x => logs.push(String(x)));
+  t.mock.method(globalThis, "fetch", async (u, o) => {
+    u = new URL(u);
+    if (u.host === "api.telegram.org") { recus.push(JSON.parse(o.body).text); return Response.json({ ok: true }); }
+    const n = u.pathname.split("/").pop();
+    if (u.pathname.includes("/rpc/")) return Response.json(JSON.parse(anon(`select coalesce(json_agg(x), '[]') from ${n}() x;`)));
+    return Response.json(JSON.parse(anon(`select coalesce(json_agg(x), '[]') from (select ${{ joueurs: "cle, nom, cree", reponses: "cle, statut", seances: "*", vacances: "*" }[n]} from ${n}) x;`)));
+  });
+  const cfg = { supabaseUrl: "https://x.test", supabaseKey: "k", creneaux: {} }, veille = { jour: auj, h: 19 };
+  assert.ok(await passage(veille, cfg)); assert.ok(await passage({ ...veille, h: 19.25 }, cfg));
+  assert.equal(recus.filter(x => x.includes("Ana B.")).length, 1, recus.join("\n---\n"));
+  assert.equal(recus.filter(x => x.startsWith("⚠️")).length, 1);
+  assert.equal(recus.length, 2);
+  assert.equal(sql("select count(*) from envois where canal = 'mail';"), "0");   // libéré : réessayé au passage suivant
+  assert.doesNotMatch(logs.join("\n"), /Ana|exemple\.fr/);                       // journaux publics
+  assert.ok(await passage({ ...veille, h: 23 }, cfg)); assert.equal(recus.length, 2);
+});

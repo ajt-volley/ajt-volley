@@ -1,0 +1,63 @@
+# Contrôles automatiques : à chaque proposition (pull request), à chaque envoi sur main,
+# et avant toute mise à jour de la base (appelé par supabase.yml). Ne touche ni au site ni à la vraie base.
+name: Contrôles
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  regles:
+    name: Fichiers, calendrier et rappels
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-fund
+      - name: Syntaxe
+        run: for f in app.js sw.js config.js js/*.js scripts/*.mjs tests/*.mjs; do node --check "$f"; done
+      - run: npm test
+      - name: Failles connues des bibliothèques d'envoi (information)
+        run: npm audit --omit=dev || echo "::warning::Une bibliothèque d'envoi est à mettre à jour (npm audit)."
+
+  base:
+    name: Base de données
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 3s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-fund
+      - run: npm run test:base
+        env:
+          BASE_TEST: postgresql://postgres:postgres@localhost:5432/postgres
+
+  navigateur:
+    name: Page dans un navigateur
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts --no-fund
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run test:navigateur
