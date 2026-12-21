@@ -238,7 +238,7 @@ function render(){
  const foc=document.activeElement&&document.activeElement.closest&&document.activeElement.closest("#list")?[document.activeElement.dataset.k||document.activeElement.dataset.open,document.activeElement.dataset.v||""]:null;
  $("list").innerHTML=html||`<li class="empty">Aucune séance prévue ce mois-ci.</li>`;
  if(foc){const el=$("list").querySelector(foc[1]?`[data-k="${foc[0]}"][data-v="${foc[1]}"]`:`[data-open="${foc[0]}"]`);if(el)el.focus()}
- renderSum(L,by,nextS,myCle,now,apres&&mp.s);
+ renderSum(L,by,nextS,myCle,now,apres&&mp.s);renderInst();
 }
 
 function renderSum(L,by,nextS,myCle,now,avant){
@@ -338,7 +338,7 @@ function renLocal(old,cle,nom){
  if(actif===old)actif=cle;if(profCle===old)profCle=cle;
  if(old!==cle){const P=D.get("vb_prof_"+old,null);if(P)D.put("vb_prof_"+cle,P)}
  saveComptes();render();baseMsg();load()}
-function renderAcc(){if($("prof"))renderProf();renderNotif();$("addrow").hidden=!comptes.length||adding;renderAccList()}
+function renderAcc(){if($("prof"))renderProf();renderNotif();renderInst();$("addrow").hidden=!comptes.length||adding;renderAccList()}
 function renderAccList(){
  $("accbox").hidden=!comptes.length;
  $("acclist").innerHTML=comptes.map(c=>`<div class="ac"><button class="pick" data-pick="${esc(c.cle)}" aria-current="${c.cle===actif}"><span class="ck" aria-hidden="true">${c.cle===actif?"✓":""}</span>${esc(c.nom)}${c.cle===actif?' <small>· en cours</small>':""}</button><button class="out" data-out="${esc(c.cle)}" aria-label="Retirer ${esc(c.nom)} de cet appareil" title="Retirer de cet appareil (ses réponses sont gardées)">×</button></div>`).join("");
@@ -447,6 +447,9 @@ $("nnom").addEventListener("input",()=>{
 
 // ---------- itinéraire (Android, iPhone, ordinateur) ----------
 const ua=navigator.userAgent||"",isIOS=/iPad|iPhone|iPod/.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1),isAndroid=/Android/i.test(ua);
+const nav=isIOS?(/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua)?"iosautre":"safari"):navigator.brave?"brave":/SamsungBrowser/.test(ua)?"samsung":/Firefox|FxiOS/.test(ua)?"firefox":/EdgA?\//.test(ua)?"edge":/OPR\//.test(ua)?"opera":"chrome";
+const NAVN={safari:"Safari",iosautre:"ce navigateur",brave:"Brave",samsung:"Samsung Internet",firefox:"Firefox",edge:"Edge",opera:"Opera",chrome:"Chrome"};
+let bip=null; // invite d'installation native (beforeinstallprompt), voir « aide guidée »
 const dest=LIEU.lat!=null&&LIEU.lon!=null?LIEU.lat+","+LIEU.lon:LIEU.adresse; // adresse seule (avec numéro) : le nom du collège égarait les GPS
 const ICO='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8z"/></svg>';
 function mapsLinks(){
@@ -813,12 +816,13 @@ function pushQuitte(cle){if(!pushVeut())return;const c=comptes.find(x=>x.cle===c
  if(j)pushSub(false).then(s=>s&&api.pushRetire(j,s.endpoint)).catch(()=>{})}
 async function pushOn(){
  if(Notification.permission!=="granted"){const p=await Notification.requestPermission();
-  if(p!=="granted"){toast(p==="denied"?"Notifications bloquées : autorise-les pour ce site dans les réglages du téléphone, puis réessaie.":"Notifications non autorisées.","err",8000);return}}
+  if(p!=="granted"){if(p==="denied")aideNotif();else toast("Touche « Autoriser » quand le téléphone le demande.","err",6000);return}}
  try{const s=await pushSub(true);if(!await pushInscrire(s,comptes))throw new Error("ABO");
   store.set("vb_push","1");store.set("vb_push_ep",s.endpoint);store.set("vb_push_le",iso(new Date()));
   (await navigator.serviceWorker.ready).showNotification("🔔 C'est activé !",{body:"Si tu n'as pas répondu à une séance, un rappel arrivera ici avec les boutons Oui / Non.",icon:"icon-192.png",badge:"badge.png",tag:"volley",lang:"fr"}).catch(()=>{});
   toast("Rappels activés sur ce téléphone 🔔")}
- catch(e){toast(e&&e.message==="CLE"?"Les notifications ne sont pas encore prêtes. Réessaie dans quelques minutes.":"Activation impossible : vérifie ta connexion et réessaie.","err",7000)}}
+ catch(e){if(nav==="brave"&&!isAndroid&&!isIOS&&!(e&&e.message==="CLE")){aideNotif(true);return}
+  toast(e&&e.message==="CLE"?"Les notifications ne sont pas encore prêtes. Réessaie dans quelques minutes.":"Activation impossible : vérifie ta connexion et réessaie.","err",7000)}}
 async function pushOff(){store.set("vb_push","0");
  try{const s=await pushSub(false);if(s){for(const c of comptes){try{const j=await cleDe(c);if(j)await api.pushRetire(j,s.endpoint)}catch(e){}}await s.unsubscribe()}}catch(e){}
  toast("Plus de rappels sur ce téléphone.")}
@@ -827,9 +831,7 @@ function notifBloque(){
  if(demo)return "Indisponible en mode démonstration.";
  if(isIOS&&!installee)return "Sur iPhone, installe d'abord l'appli : Safari → Partager → Sur l'écran d'accueil, puis ouvre-la depuis son icône.";
  if(!PUSH)return "Ce navigateur ne gère pas les notifications : ouvre le site avec Chrome (Android) ou installe-le sur l'écran d'accueil (iPhone).";
- if(Notification.permission==="denied")return installee
-  ?"Notifications bloquées. Appui long sur l'icône Volley AJT → ⓘ (Infos sur l'appli) → Notifications → Autoriser, puis réessaie."
-  :"Notifications bloquées. Dans Chrome : ⋮ → Paramètres → Paramètres des sites → Notifications → ce site → Autoriser, puis réessaie.";
+ if(Notification.permission==="denied")return "Notifications bloquées : suis les étapes affichées, puis reviens ici.";
  return null}
 function renderNotif(){const row=$("notifrow"),cb=$("notif"),t=$("notifs");if(!row)return;
  row.hidden=!comptes.length||!SW;if(row.hidden)return;
@@ -837,13 +839,60 @@ function renderNotif(){const row=$("notifrow"),cb=$("notif"),t=$("notifs");if(!r
  t.textContent=demo?"Indisponible en mode démonstration"
   :isIOS&&!installee?"iPhone : installe d'abord l'appli sur l'écran d'accueil"
   :!PUSH?"Ce navigateur ne gère pas les notifications"
-  :Notification.permission==="denied"?"Bloquées sur ce téléphone : touche le bouton pour savoir comment les autoriser"
+  :Notification.permission==="denied"?"Bloquées par "+NAVN[nav]+" : touche l'interrupteur, on te montre où les autoriser"
   :cb.checked?"Activé : notification avec Oui / Non si tu n'as pas répondu"+(comptes.length>1?" (pour chaque personne)":"")
   :"Une notification avec Oui / Non si tu n'as pas répondu"}
 if($("notif"))$("notif").onchange=async e=>{const cb=e.target,row=$("notifrow"),bl=notifBloque();
- if(bl){cb.checked=false;row.classList.remove("flash");void row.offsetWidth;row.classList.add("flash");$("notifs").textContent=bl;toast(bl,"err",9000);return}
+ if(bl){cb.checked=false;
+  if(!demo&&isIOS&&!installee){aideInstall(true);return}
+  if(!demo&&PUSH&&Notification.permission==="denied"){aideNotif();return}
+  row.classList.remove("flash");void row.offsetWidth;row.classList.add("flash");$("notifs").textContent=bl;toast(bl,"err",9000);return}
  cb.disabled=true;$("notifs").textContent="Un instant…";
  try{if(cb.checked)await pushOn();else await pushOff()}finally{renderNotif()}};
+// ---------- aide guidée : autoriser les notifications, installer l'appli ----------
+// navigateur détecté → chemin exact ; fenêtre #hdlg unique (titre, étapes numérotées, bouton)
+const SITE="<b>"+esc(location.host||"ce site")+"</b>";
+let hOk=null;
+function aide(t,intro,steps,note,ok,fn){$("hdt").textContent=t;$("hintro").innerHTML=intro;$("hsteps").innerHTML=steps.map(x=>"<li><span>"+x+"</span></li>").join("");
+ $("hnote").innerHTML=note||"";$("hnote").hidden=!note;$("hok").textContent=ok;hOk=fn||null;openD($("hdlg"))}
+$("hok").onclick=()=>{closeD($("hdlg"));const f=hOk;hOk=null;if(f)f()};
+let hNotif=false;
+function aideNotif(gpush){hNotif=true;const N=NAVN[nav],mob=isAndroid||isIOS;let st;
+ if(gpush)st=["Dans Brave, ouvre <b>⋮ → Paramètres → Confidentialité et sécurité</b>","Active <b>Utiliser les services Google pour la messagerie push</b>","Redémarre Brave, reviens ici et réactive le rappel"];
+ else if(installee&&nav==="chrome"&&isAndroid)st=["Appui long sur l'icône <b>Volley AJT</b> de l'écran d'accueil","Touche <b>ⓘ</b> (Infos sur l'appli) → <b>Notifications</b>","Active <b>Autoriser les notifications</b>, puis reviens ici"];
+ else if(!mob)st=["Clique sur l'icône à gauche de l'adresse (cadenas ou réglages)","<b>Notifications</b> → <b>Autoriser</b>","Recharge la page si besoin"];
+ else{const debut=installee?["Ouvre l'appli <b>"+N+"</b> (le navigateur, pas Volley AJT)"]:[];
+  st=debut.concat(nav==="samsung"?["Touche <b>≡</b> (en bas à droite) → <b>Paramètres</b> → <b>Sites et téléchargements</b> → <b>Notifications</b>","Trouve "+SITE+" et choisis <b>Autoriser</b>"]
+   :nav==="firefox"?["Touche le <b>cadenas</b> à gauche de l'adresse","<b>Notifications</b> → <b>Autoriser</b>"]
+   :[`Touche <b>⋮</b> (en ${nav==="brave"?"haut ou en bas":"haut"} à droite) → <b>Paramètres</b> → <b>Paramètres des sites</b> → <b>Notifications</b>`,"Trouve "+SITE+" (souvent dans « Bloqué ») et choisis <b>Autoriser</b>"]);
+  st.push("Reviens ici : le rappel s'active tout seul")}
+ aide("Autoriser les notifications","Ton téléphone ou <b>"+N+"</b> bloque les notifications de ce site. Voici comment les autoriser :",st,
+  isAndroid?"Toujours bloqué ? <b>Paramètres du téléphone → Applications → "+N+" → Notifications</b> → Autoriser."+(nav!=="chrome"?" Avec <b>Chrome</b>, c'est en général plus simple.":""):"",
+  "J'ai autorisé, réessayer",()=>{hNotif=false;essaiNotif()})}
+// retour sur le site après être allé dans les réglages : si c'est autorisé, on active sans autre geste
+async function essaiNotif(){if(!PUSH||demo)return;if(Notification.permission==="denied"){aideNotif();return}
+ const cb=$("notif");if(cb)cb.disabled=true;try{await pushOn()}finally{renderNotif()}}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"&&hNotif&&PUSH&&Notification.permission==="granted"){hNotif=false;closeD($("hdlg"));essaiNotif()}});
+// installation : invite native (Chrome, Edge, Samsung…) sinon gestes à faire selon le navigateur
+addEventListener("beforeinstallprompt",e=>{e.preventDefault();bip=e;renderInst()});
+addEventListener("appinstalled",()=>{bip=null;store.set("vb_inst","fait");renderInst();toast("Appli installée 📲 : ouvre Volley AJT depuis ton écran d'accueil.","",6000)});
+const peutInst=()=>!installee&&store.get("vb_inst")!=="fait"&&(!!bip||isIOS||isAndroid);
+function renderInst(){const ok=peutInst(),r=$("instrow"),c=$("inst"),plus=store.get("vb_inst")||"";
+ if(r)r.hidden=!ok;
+ if(c)c.hidden=!ok||!comptes.length||(/^\d{4}-/.test(plus)&&plus>iso(new Date()))}
+async function installer(){
+ if(bip){const e=bip;bip=null;try{await e.prompt();const r=await e.userChoice;if(r&&r.outcome==="accepted"){store.set("vb_inst","fait");renderInst()}}catch(x){}return}
+ aideInstall(false)}
+function aideInstall(pourNotif){const N=NAVN[nav];
+ const st=nav==="safari"?["Touche <b>Partager</b> (carré avec une flèche ↑, en bas de l'écran)","Fais défiler et touche <b>Sur l'écran d'accueil</b>","Touche <b>Ajouter</b>, puis ouvre <b>Volley AJT</b> depuis son icône"]
+  :nav==="iosautre"?["Touche <b>Partager</b> (carré avec une flèche ↑)","Touche <b>Sur l'écran d'accueil</b> → <b>Ajouter</b>","Ouvre <b>Volley AJT</b> depuis son icône"]
+  :nav==="samsung"?["Touche <b>≡</b> (en bas à droite)","<b>Ajouter la page à</b> → <b>Écran d'accueil</b>","Ouvre <b>Volley AJT</b> depuis son icône"]
+  :[`Touche <b>⋮</b> (en ${nav==="brave"?"haut ou en bas":"haut"} à droite)`,"<b>Installer l'appli</b> ou <b>Ajouter à l'écran d'accueil</b> → <b>Installer</b>","Ouvre <b>Volley AJT</b> depuis son icône"];
+ aide("Installer l'appli",pourNotif?"Sur iPhone, les rappels ne marchent qu'avec l'appli installée. C'est rapide :":"Une icône sur ton écran d'accueil, comme une vraie appli. Dans "+N+" :",st,
+  nav==="iosautre"?"Pas de « Sur l'écran d'accueil » ? Ouvre ce site dans <b>Safari</b>.":isAndroid&&nav!=="chrome"?"💡 Avec <b>Chrome</b>, les rappels et leurs boutons Oui / Non marchent le mieux.":"",
+  "J'ai compris")}
+$("instgo").onclick=installer;$("instrow").onclick=()=>{closeD(dlg);installer()};
+$("instno").onclick=()=>{const d=new Date();d.setDate(d.getDate()+30);store.set("vb_inst",iso(d));renderInst()};
 // appui long sur l'icône (Android) : « Oui, je viens » / « Non » → ?act=y|n, réponse à la prochaine séance
 let actQ=null;
 {const q=new URLSearchParams(location.search),a=q.get("act");if(a==="y"||a==="n"){actQ=a;history.replaceState(null,"",location.pathname+location.hash)}}
