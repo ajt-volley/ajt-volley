@@ -24,10 +24,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Volley AJT">
-<link rel="stylesheet" href="app.css?v=12">
+<link rel="stylesheet" href="app.css?v=13">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous" defer></script>
 <script src="config.js" defer></script>
-<script src="app.js?v=13" defer></script>
+<script src="app.js?v=14" defer></script>
 </head>
 <body>
 <header>
@@ -103,8 +103,6 @@
 <dialog id="dlg" aria-labelledby="dlgt"><div class="dl">
  <h3><span id="dlgt">Qui joue ?</span><button class="x" data-close aria-label="Fermer">×</button></h3>
  <div class="acc" id="accbox" hidden><h4>Qui répond sur cet appareil ?</h4><div id="acclist"></div></div>
- <button class="addp" type="button" id="addrow" hidden><b>+ Une autre personne</b><small>Enfant, conjoint… chacun garde ses propres réponses</small></button>
- <label class="notifb" id="notifrow" hidden><span><b>🔔 Rappel sur ce téléphone</b><small id="notifs"></small></span><input type="checkbox" id="notif" role="switch" aria-describedby="notifs"></label>
  <div class="prof" id="prof" hidden>
   <div class="profh"><span>Infos de&nbsp;<b id="profnom"></b><button type="button" class="ren" id="pren" aria-expanded="false" aria-controls="rnform" aria-label="Modifier mon prénom" title="Modifier mon prénom">✎</button> <small>(facultatif)</small></span><button type="button" class="info" id="pinfo" aria-expanded="false" aria-controls="phint" aria-label="À quoi ça sert ?" title="L'anniversaire (jour et mois, sans l'année) est souhaité à la séance la plus proche. « Jamais le … » : tu es compté absent ce jour-là sans avoir à répondre (et pas relancé). L'e-mail n'est visible que par l'administrateur ; il sert à t'envoyer un rappel si tu n'as pas répondu (2 max par séance, Oui/Non en un clic) : décoche la case ou utilise le lien d'arrêt de chaque e-mail pour ne plus en recevoir. Tout vider efface tes infos.">i</button></div>
   <p class="hint" id="phint" hidden>L'anniversaire (jour et mois, sans l'année) est souhaité à la séance la plus proche. « Jamais le … » : tu es compté absent ce jour-là sans avoir à répondre (et pas relancé). L'e-mail n'est visible que par l'administrateur ; il sert à t'envoyer un rappel si tu n'as pas répondu (2 max par séance, Oui/Non en un clic) : décoche la case ou utilise le lien d'arrêt de chaque e-mail pour ne plus en recevoir. Tout vider efface tes infos.</p>
@@ -127,6 +125,8 @@
    <div class="pab"><button class="btn" type="button" id="lshare">Envoyer</button><button class="btn ghost" type="button" id="lcopy">Copier</button></div>
   </div>
  </div>
+ <label class="notifb" id="notifrow" hidden><span><b>🔔 Rappel sur ce téléphone</b><small id="notifs"></small></span><input type="checkbox" id="notif" role="switch" aria-describedby="notifs"></label>
+ <button class="addp" type="button" id="addrow" hidden><b>+ Une autre personne</b><small>Enfant, conjoint… chacun garde ses propres réponses</small></button>
  <form id="fnom" novalidate>
   <label><span id="flbl">Ton prénom</span><input id="nnom" placeholder="ex. Paul ou Paul B." autocomplete="given-name" autocapitalize="words" enterkeyhint="go" maxlength="40" required></label>
   <p class="hint" id="nhint">Ajoute l'initiale de ton nom si ton prénom est courant (ex. Paul B.).</p>

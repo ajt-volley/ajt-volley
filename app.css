@@ -260,3 +260,8 @@ dialog::backdrop{background:#050a16b3}
 .dl .notifb input:disabled{opacity:.45;cursor:default}
 .dl .notifb input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.notifb input,.notifb input::after{transition:none}}
+.dl .notifb.off input{opacity:.55}
+.dl .notifb.flash{animation:nflash 1.2s ease-out}
+.dl .notifb.flash small{color:var(--ink)}
+@keyframes nflash{0%,40%{border-color:#c5221f;box-shadow:0 0 0 3px rgba(197,34,31,.25)}100%{border-color:var(--line);box-shadow:none}}
+@media (prefers-reduced-motion:reduce){.dl .notifb.flash{animation:none;border-color:#c5221f}}

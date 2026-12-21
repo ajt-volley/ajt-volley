@@ -822,17 +822,27 @@ async function pushOn(){
 async function pushOff(){store.set("vb_push","0");
  try{const s=await pushSub(false);if(s){for(const c of comptes){try{const j=await cleDe(c);if(j)await api.pushRetire(j,s.endpoint)}catch(e){}}await s.unsubscribe()}}catch(e){}
  toast("Plus de rappels sur ce téléphone.")}
+// pourquoi l'interrupteur ne peut pas s'activer (null = il peut) : il reste touchable et l'explique
+function notifBloque(){
+ if(demo)return "Indisponible en mode démonstration.";
+ if(isIOS&&!installee)return "Sur iPhone, installe d'abord l'appli : Safari → Partager → Sur l'écran d'accueil, puis ouvre-la depuis son icône.";
+ if(!PUSH)return "Ce navigateur ne gère pas les notifications : ouvre le site avec Chrome (Android) ou installe-le sur l'écran d'accueil (iPhone).";
+ if(Notification.permission==="denied")return installee
+  ?"Notifications bloquées. Appui long sur l'icône Volley AJT → ⓘ (Infos sur l'appli) → Notifications → Autoriser, puis réessaie."
+  :"Notifications bloquées. Dans Chrome : ⋮ → Paramètres → Paramètres des sites → Notifications → ce site → Autoriser, puis réessaie.";
+ return null}
 function renderNotif(){const row=$("notifrow"),cb=$("notif"),t=$("notifs");if(!row)return;
  row.hidden=!comptes.length||!SW;if(row.hidden)return;
- const ios=isIOS&&!installee;
- cb.disabled=demo||ios||!PUSH||(PUSH&&Notification.permission==="denied"&&!pushVeut());cb.checked=pushVeut();
+ const bl=notifBloque();cb.disabled=false;cb.checked=!bl&&pushVeut();row.classList.toggle("off",!!bl);
  t.textContent=demo?"Indisponible en mode démonstration"
-  :ios?"Sur iPhone : installe d'abord l'appli (Partager → Sur l'écran d'accueil), puis ouvre-la depuis son icône"
+  :isIOS&&!installee?"iPhone : installe d'abord l'appli sur l'écran d'accueil"
   :!PUSH?"Ce navigateur ne gère pas les notifications"
-  :Notification.permission==="denied"?"Bloquées : autorise les notifications pour ce site dans les réglages du téléphone"
+  :Notification.permission==="denied"?"Bloquées sur ce téléphone : touche le bouton pour savoir comment les autoriser"
   :cb.checked?"Activé : notification avec Oui / Non si tu n'as pas répondu"+(comptes.length>1?" (pour chaque personne)":"")
   :"Une notification avec Oui / Non si tu n'as pas répondu"}
-if($("notif"))$("notif").onchange=async e=>{const cb=e.target;cb.disabled=true;$("notifs").textContent="Un instant…";
+if($("notif"))$("notif").onchange=async e=>{const cb=e.target,row=$("notifrow"),bl=notifBloque();
+ if(bl){cb.checked=false;row.classList.remove("flash");void row.offsetWidth;row.classList.add("flash");$("notifs").textContent=bl;toast(bl,"err",9000);return}
+ cb.disabled=true;$("notifs").textContent="Un instant…";
  try{if(cb.checked)await pushOn();else await pushOff()}finally{renderNotif()}};
 // appui long sur l'icône (Android) : « Oui, je viens » / « Non » → ?act=y|n, réponse à la prochaine séance
 let actQ=null;
