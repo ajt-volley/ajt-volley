@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://data.education.gouv.fr; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://data.education.gouv.fr; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Volley AJT Le Taillan — qui vient ?</title>
 <meta name="description" content="Séances de volley AJT au Collège du Taillan-Médoc, lundi et jeudi 17h30–19h30 : indique en un geste si tu viens.">
@@ -12,8 +12,8 @@
 <meta property="og:locale" content="fr_FR">
 <meta property="og:title" content="Volley AJT Le Taillan — qui vient ?">
 <meta property="og:description" content="Lundi et jeudi 17h30–19h30 au Collège du Taillan-Médoc. Touche Oui ou Non pour chaque séance.">
-<!-- Remplacez ADRESSE-DU-SITE par l'adresse publique (ex. https://moncompte.github.io/volley-ajt/) -->
-<meta property="og:image" content="ADRESSE-DU-SITE/og.png">
+<meta property="og:url" content="https://ajt-volley.github.io/ajt-volley/">
+<meta property="og:image" content="https://ajt-volley.github.io/ajt-volley/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
@@ -24,10 +24,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Volley AJT">
-<link rel="stylesheet" href="app.css?v=15">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous" defer></script>
+<link rel="stylesheet" href="app.css?v=20">
+<script src="js/supabase-2.119.2.js" defer></script>
 <script src="config.js" defer></script>
-<script src="app.js?v=17" defer></script>
+<script type="module" src="app.js?v=20"></script>
 </head>
 <body>
 <header>
@@ -70,6 +70,7 @@
     <li>Touche le <b>nombre de présents</b> d'une séance pour voir les prénoms. 🎂 : un anniversaire est fêté ce jour-là.</li>
     <li><b>Partager</b> envoie le point de la prochaine séance sur WhatsApp. <b>Y aller</b> ouvre l'itinéraire.</li>
     <li><b>‹ ›</b> changent de mois, <b>Aujourd'hui</b> revient au mois en cours. Les séances passées sont regroupées sur une ligne : touche-la pour les revoir.</li>
+    <li>Pas de réseau ? La page affiche les dernières réponses connues ; tu pourras répondre dès que le réseau revient.</li>
    </ul>
    <h4>👨‍👧 Plusieurs personnes sur un même téléphone</h4>
    <p>Touche ton prénom en haut, puis <b>+ Une autre personne</b>. Ensuite, choisis dans la liste qui répond (✓ = en cours). Chacun garde ses propres réponses. La croix × retire quelqu'un de ce téléphone sans effacer ses réponses (pour revenir, il suffit de retaper son prénom sur ce même téléphone).</p>
@@ -193,7 +194,7 @@
   <div class="rf" id="rsum" role="group" aria-label="Filtrer les joueurs"></div>
   <input id="rsearch" type="search" autocomplete="off" placeholder="Rechercher un joueur" aria-label="Rechercher un joueur">
   <div class="rlist" id="rlist"></div>
-  <p class="err" id="rerr" role="alert"></p>
+  <p class="err" id="eresp" role="alert"></p>
  </section>
 </div></dialog>
 

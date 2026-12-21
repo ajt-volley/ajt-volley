@@ -109,6 +109,17 @@ create table if not exists public.push_vapid (
   pub   text not null,
   priv  text not null
 );
+-- Journal des rappels envoyés (scripts/relance.mjs) : un même rappel ne part jamais deux fois, même si la tâche est relancée.
+-- cle = joueur (e-mail), jeton de l'abonnement (notification) ou vide (message Telegram). Vidé après 60 jours.
+create table if not exists public.envois (
+  jour   text not null,
+  ton    text not null,
+  canal  text not null check (canal in ('telegram', 'mail', 'push')),
+  cle    text not null default '',
+  le     timestamptz not null default now(),
+  primary key (jour, ton, canal, cle)
+);
+alter table public.envois     enable row level security;   -- aucune règle : accès uniquement par le script de rappel
 alter table public.push_abos  enable row level security;   -- aucune règle : accès uniquement par les fonctions
 alter table public.push_vapid enable row level security;
 
@@ -130,7 +141,7 @@ drop policy if exists "lecture" on public.vacances;
 create policy "lecture" on public.vacances for select to anon, authenticated using (true);
 
 revoke all on public.joueurs, public.reponses, public.seances, public.vacances, public.admin, public.profils, public.renoms,
-  public.push_abos, public.push_vapid from anon, authenticated;
+  public.push_abos, public.push_vapid, public.envois from anon, authenticated;
 grant select (cle, nom, cree) on public.joueurs to anon, authenticated;   -- jamais la clé secrète
 grant select on public.reponses to anon, authenticated;   -- écriture via repondre()
 grant select on public.seances, public.vacances to anon, authenticated;   -- écriture via les fonctions admin
@@ -193,7 +204,7 @@ language plpgsql security definer set search_path = public, extensions as $$
 declare v text := admin_check(p_code); e jsonb;
 begin
   if v <> 'OK' then return json_build_object('erreur', v); end if;
-  if jsonb_typeof(p_liste) <> 'array' or jsonb_array_length(p_liste) > 100 then
+  if coalesce(jsonb_typeof(p_liste), '') <> 'array' or jsonb_array_length(p_liste) > 100 then
     return json_build_object('erreur', 'INVALIDE');
   end if;
   delete from vacances where true;
@@ -315,6 +326,28 @@ exception when check_violation then
   return json_build_object('erreur', 'INVALIDE');
 end $$;
 
+-- ---------- Noyau commun des réponses (interne, non exposé) ----------
+-- Vrai si p_jour est une vraie date « AAAA-MM-JJ », entre hier et p_max jours (heure de Paris).
+-- Renvoie null si tout va bien, sinon le code d'erreur INVALIDE ou DATE.
+create or replace function public.jour_erreur(p_jour text, p_max int) returns text
+language plpgsql stable set search_path = public as $$
+declare d date; aj date := (now() at time zone 'Europe/Paris')::date;
+begin
+  if coalesce(p_jour, '') !~ '^\d{4}-\d{2}-\d{2}$' then return 'INVALIDE'; end if;
+  begin d := p_jour::date; exception when others then return 'INVALIDE'; end;
+  if d < aj - 1 or d > aj + p_max then return 'DATE'; end if;
+  return null;
+end $$;
+
+-- Écrit la réponse d'un joueur déjà identifié (statut null = effacer).
+create or replace function public.noter(p_cle text, p_nom text, p_jour text, p_statut text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if p_statut is null then delete from reponses where cle = p_cle and jour = p_jour; return; end if;
+  insert into reponses(cle, nom, jour, statut, maj) values (p_cle, p_nom, p_jour, p_statut, now())
+  on conflict (cle, jour) do update set statut = excluded.statut, nom = excluded.nom, maj = now();
+end $$;
+
 -- Désinscription en un clic (lien ?stop=<jeton> de chaque e-mail) : renvoie la clé pour mettre à jour le téléphone.
 create or replace function public.rappel_stop(p_jeton uuid) returns json
 language plpgsql security definer set search_path = public as $$
@@ -330,17 +363,14 @@ end $$;
 -- p_statut null = simple lecture (prénom + réponse actuelle), sans rien écrire. Séance limitée à hier → +45 jours.
 create or replace function public.reponse_mail(p_jeton uuid, p_jour text, p_statut text default null) returns json
 language plpgsql security definer set search_path = public as $$
-declare c text; n text; d date; aj date := (now() at time zone 'Europe/Paris')::date; s text;
+declare c text; n text; s text; err text := jour_erreur(p_jour, 45);
 begin
   select p.cle, j.nom into c, n from profils p join joueurs j on j.cle = p.cle where p.jeton = p_jeton;
   if c is null then return json_build_object('erreur', 'INCONNU'); end if;
-  if coalesce(p_jour, '') !~ '^\d{4}-\d{2}-\d{2}$' then return json_build_object('erreur', 'INVALIDE'); end if;
-  begin d := p_jour::date; exception when others then return json_build_object('erreur', 'INVALIDE'); end;
-  if d < aj - 1 or d > aj + 45 then return json_build_object('erreur', 'DATE'); end if;
+  if err is not null then return json_build_object('erreur', err); end if;
   if p_statut is not null then
     if p_statut not in ('y', 'n') then return json_build_object('erreur', 'INVALIDE'); end if;
-    insert into reponses(cle, nom, jour, statut, maj) values (c, n, p_jour, p_statut, now())
-    on conflict (cle, jour) do update set statut = excluded.statut, nom = excluded.nom, maj = now();
+    perform noter(c, n, p_jour, p_statut);
   end if;
   select statut into s from reponses where cle = c and jour = p_jour;
   return json_build_object('ok', true, 'cle', c, 'nom', n, 'statut', s);
@@ -348,11 +378,14 @@ end $$;
 
 -- ---------- Identité d'un joueur : prénom unique + clé secrète gardée par son appareil ----------
 -- Inscription : refuse un prénom déjà pris (« Isabelle » → « Isabelle M. »), renvoie la clé secrète.
+-- 60 inscriptions par heure au plus, tous appareils confondus : un robot ne peut pas remplir la liste.
 create or replace function public.inscrire(p_nom text) returns json
 language plpgsql security definer set search_path = public as $$
 declare n text := regexp_replace(btrim(coalesce(p_nom, '')), '\s+', ' ', 'g'); s uuid;
 begin
   if char_length(n) not between 1 and 40 then return json_build_object('erreur', 'INVALIDE'); end if;
+  if exists (select 1 from joueurs where cle = lower(n)) then return json_build_object('erreur', 'PRIS'); end if;
+  if (select count(*) from joueurs where cree > now() - interval '1 hour') >= 60 then return json_build_object('erreur', 'TROP'); end if;
   insert into joueurs(cle, nom, remis) values (lower(n), n, true) returning secret into s;
   return json_build_object('ok', true, 'cle', lower(n), 'nom', n, 'jeton', s);
 exception when unique_violation then
@@ -384,24 +417,22 @@ begin
 end $$;
 
 -- Réponses Oui/Non (statut vide = effacer) du joueur désigné par sa clé secrète : impossible pour un autre.
+-- Tout est vérifié avant d'écrire : la liste passe en entier ou pas du tout. Séances d'hier à +400 jours.
 create or replace function public.repondre(p_jeton uuid, p_liste jsonb) returns json
 language plpgsql security definer set search_path = public as $$
-declare c text; n text; e jsonb; j text; st text;
+declare c text; n text; e jsonb; err text;
 begin
   select cle, nom into c, n from joueurs where secret = p_jeton;
   if c is null then return json_build_object('erreur', 'JETON'); end if;
-  if jsonb_typeof(p_liste) <> 'array' or jsonb_array_length(p_liste) > 62 then return json_build_object('erreur', 'INVALIDE'); end if;
+  if coalesce(jsonb_typeof(p_liste), '') <> 'array' then return json_build_object('erreur', 'INVALIDE'); end if;
+  if jsonb_array_length(p_liste) > 62 then return json_build_object('erreur', 'INVALIDE'); end if;
   for e in select * from jsonb_array_elements(p_liste) loop
-    j := e->>'jour'; st := nullif(e->>'statut', '');
-    if coalesce(j, '') !~ '^\d{4}-\d{2}-\d{2}$' then return json_build_object('erreur', 'INVALIDE'); end if;
-    if st is null then
-      delete from reponses where cle = c and jour = j;
-    elsif st in ('y', 'n') then
-      insert into reponses(cle, nom, jour, statut, maj) values (c, n, j, st, now())
-      on conflict (cle, jour) do update set statut = excluded.statut, nom = excluded.nom, maj = now();
-    else
-      return json_build_object('erreur', 'INVALIDE');
-    end if;
+    err := jour_erreur(e->>'jour', 400);
+    if err is null and coalesce(e->>'statut', '') not in ('', 'y', 'n') then err := 'INVALIDE'; end if;
+    if err is not null then return json_build_object('erreur', err); end if;
+  end loop;
+  for e in select * from jsonb_array_elements(p_liste) loop
+    perform noter(c, n, e->>'jour', nullif(e->>'statut', ''));
   end loop;
   return json_build_object('ok', true);
 end $$;
@@ -487,15 +518,13 @@ end $$;
 -- Bouton Oui / Non d'une notification : jeton de l'abonnement + séance (hier à +45 j).
 create or replace function public.reponse_push(p_jeton uuid, p_jour text, p_statut text) returns json
 language plpgsql security definer set search_path = public as $$
-declare c text; n text; d date; aj date := (now() at time zone 'Europe/Paris')::date;
+declare c text; n text; err text := jour_erreur(p_jour, 45);
 begin
   select a.cle, j.nom into c, n from push_abos a join joueurs j on j.cle = a.cle where a.jeton = p_jeton;
   if c is null then return json_build_object('erreur', 'INCONNU'); end if;
-  if coalesce(p_jour, '') !~ '^\d{4}-\d{2}-\d{2}$' or coalesce(p_statut, '') not in ('y', 'n') then return json_build_object('erreur', 'INVALIDE'); end if;
-  begin d := p_jour::date; exception when others then return json_build_object('erreur', 'INVALIDE'); end;
-  if d < aj - 1 or d > aj + 45 then return json_build_object('erreur', 'DATE'); end if;
-  insert into reponses(cle, nom, jour, statut, maj) values (c, n, p_jour, p_statut, now())
-  on conflict (cle, jour) do update set statut = excluded.statut, nom = excluded.nom, maj = now();
+  if coalesce(p_statut, '') not in ('y', 'n') then return json_build_object('erreur', 'INVALIDE'); end if;
+  if err is not null then return json_build_object('erreur', err); end if;
+  perform noter(c, n, p_jour, p_statut);
   return json_build_object('ok', true, 'nom', n, 'statut', p_statut);
 end $$;
 
@@ -506,7 +535,7 @@ revoke all on function public.admin_check(text), public.admin_connexion(text),
   public.admin_renommer_joueur(text, text, text), public.renommer_joueur(uuid, text), public.nouveau_nom(text),
   public.joueur_profil(uuid, text, text, smallint, boolean), public.rappel_stop(uuid), public.reponse_mail(uuid, text, text), public.anniversaires(), public.absences(),
   public.inscrire(text), public.lien_perso(uuid), public.cle_existante(text), public.repondre(uuid, jsonb), public.admin_lien(text, text, boolean),
-  public.renommer(text, text), public.definir_code_admin(text),
+  public.renommer(text, text), public.definir_code_admin(text), public.jour_erreur(text, int), public.noter(text, text, text, text),
   public.push_cle(), public.push_abonner(uuid, text, text, text), public.push_retirer(uuid, text), public.reponse_push(uuid, text, text)
   from public, anon, authenticated;
 grant execute on function public.admin_connexion(text),

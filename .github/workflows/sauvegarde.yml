@@ -1,0 +1,62 @@
+# Sauvegarde chiffrée de la base chaque dimanche (l'offre gratuite de Supabase n'en fait pas), gardée 90 jours.
+# Secret requis : SAUVEGARDE_CLE (phrase de 20 caractères au moins, à noter AUSSI dans un gestionnaire de mots de passe).
+# Restaurer : Run workflow, avec le numéro du run de sauvegarde (dans son adresse : …/actions/runs/NUMÉRO).
+name: Sauvegarde de la base
+
+on:
+  schedule:
+    - cron: "41 3 * * 0"
+  workflow_dispatch:
+    inputs:
+      restaurer:
+        description: "Vide = sauvegarder. Numéro d'un run de sauvegarde = REMPLACER la base par cette sauvegarde"
+        default: ""
+
+concurrency:
+  group: supabase-sql
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  sauvegarde:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      SAUVEGARDE_CLE: ${{ secrets.SAUVEGARDE_CLE }}
+    steps:
+      - name: Vérifier le secret
+        id: cle
+        run: |
+          if [ -n "$SAUVEGARDE_CLE" ]; then echo "ok=oui" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "::warning::Pas de sauvegarde : secret SAUVEGARDE_CLE absent (voir README, « Sauvegarde »)."
+      - uses: actions/checkout@v7
+        if: steps.cle.outputs.ok
+      - uses: actions/setup-node@v7
+        if: steps.cle.outputs.ok
+        with:
+          node-version: 22
+      # avant une restauration aussi : l'état actuel reste récupérable
+      - name: Sauvegarder
+        if: steps.cle.outputs.ok
+        run: node scripts/sauvegarde.mjs creer base.chiffre
+      - uses: actions/upload-artifact@v7
+        if: steps.cle.outputs.ok
+        with:
+          name: base
+          path: base.chiffre
+          retention-days: 90
+          if-no-files-found: error
+      - uses: actions/download-artifact@v8
+        if: steps.cle.outputs.ok && inputs.restaurer
+        with:
+          name: base
+          path: ancienne
+          run-id: ${{ inputs.restaurer }}
+          github-token: ${{ github.token }}
+      - name: Restaurer
+        if: steps.cle.outputs.ok && inputs.restaurer
+        run: node scripts/sauvegarde.mjs restaurer ancienne/base.chiffre

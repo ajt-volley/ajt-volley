@@ -4,21 +4,34 @@ Page web où chaque joueur indique **Oui / Non** pour chaque séance (lundi et j
 Un mois tient sur un écran de téléphone. Pas de compte : chaque joueur tape son prénom une fois et son appareil (téléphone ou PC) s'en souvient.
 Pas de séance pendant les vacances scolaires (zone A), les jours fériés et les ponts (lundi avant un mardi férié) : tout est calculé automatiquement.
 
-## Fichiers à envoyer (tous, à la racine du dépôt)
+## Architecture
+
+```mermaid
+flowchart LR
+  J[Téléphone du joueur] -->|page| P[GitHub Pages<br>app.js]
+  P --> C[js/calendrier.js<br>règles des séances]
+  P --> A[js/api.js<br>accès aux données]
+  A -->|fonctions protégées par clé| S[(Supabase)]
+  G[GitHub Actions<br>tous les quarts d'heure] --> R[scripts/relance.mjs]
+  R --> C
+  R --> S
+  R --> T[Telegram] & M[E-mail] & N[Notifications]
+  K[Sauvegarde hebdo chiffrée] --> S
+```
 
 | Fichier | Rôle |
 |---|---|
-| `index.html` | La page |
-| `app.js` | Le fonctionnement |
-| `app.css` | La mise en forme |
+| `index.html`, `app.css`, `app.js` | La page, sa mise en forme, son comportement |
+| `js/calendrier.js` | Règles des séances (fériés, ponts, vacances, anniversaires), communes à la page et aux rappels |
+| `js/api.js`, `js/supabase-2.119.2.js` | Accès aux données ; bibliothèque Supabase (licence MIT) |
 | `config.js` | Vos réglages (clés Supabase, créneaux, lieu, vacances) |
-| `manifest.webmanifest` | Icône « Ajouter à l'écran d'accueil » (Android et iPhone) + raccourcis Oui / Non (appui long sur l'icône, Android) |
-| `sw.js` | Notifications de rappel avec boutons Oui / Non, pastille sur l'icône |
-| `badge.png`, `raccourci-oui.png`, `raccourci-non.png` | Petite icône des notifications, icônes des raccourcis |
-| `ballon.svg` | Ballon de volley de l'en-tête et icône d'onglet |
-| `icon-192.png`, `icon-512.png`, `icon-maskable.png`, `apple-touch-icon.png` | Icônes (écran d'accueil) |
-| `og.png` | Image d'aperçu du lien dans WhatsApp |
-| `supabase.sql` | À exécuter dans Supabase (ne sert pas sur le site, peut rester dans le dépôt) |
+| `sw.js`, `manifest.webmanifest`, `*.png`, `ballon.svg` | Notifications, secours sans réseau, icônes, aperçu WhatsApp (`og.png`) |
+| `supabase.sql` | Base de données : tables, droits, fonctions |
+| `scripts/` | Rappels automatiques, sauvegarde |
+| `tests/`, `package.json` | Contrôles automatiques |
+| `.github/workflows/` | Tâches automatiques (contrôles, base, rappels, sauvegarde) |
+
+Choix faits, et pourquoi : pas de serveur à entretenir (GitHub Pages + Supabase, gratuits) ; pas d'étape de compilation (les fichiers du dépôt sont ceux du site) ; toute écriture passe par une fonction de la base qui vérifie la clé du joueur ou le code admin ; un rappel est noté dans la base avant d'être envoyé, donc jamais envoyé deux fois.
 
 Sans clés Supabase, la page fonctionne en **mode démonstration** (données sur l'appareil, code admin `0000`).
 
@@ -47,12 +60,10 @@ Résultat attendu : `[]`
 ## 2. Mise en ligne GitHub Pages (gratuit, ~5 min)
 
 1. https://github.com → **+** (en haut à droite) → **New repository** : nom `volley-ajt`, **Public** → **Create repository**.
-2. Lien **uploading an existing file** → glissez tous les fichiers du tableau ci-dessus → **Commit changes**.
+2. Lien **uploading an existing file** → glissez tous les fichiers et dossiers du dépôt → **Commit changes**.
 3. **Settings** → **Pages** → *Source* : **Deploy from a branch** ; *Branch* : `main` / `/ (root)` → **Save**.
 4. Après 1 à 2 minutes, l'adresse s'affiche en haut de la page **Settings → Pages** : `https://VOTRE-COMPTE.github.io/volley-ajt/`.
-5. Dans `index.html`, remplacez `ADRESSE-DU-SITE` dans la ligne `og:image` par cette adresse sans la barre finale, ex. :
-   `<meta property="og:image" content="https://VOTRE-COMPTE.github.io/volley-ajt/og.png">`
-   (sur GitHub : ouvrir `index.html` → crayon ✎ → modifier → **Commit changes**).
+5. Autre adresse que `ajt-volley.github.io/ajt-volley` ? Dans `index.html`, corrigez les lignes `og:url` et `og:image`.
 
 Vérification :
 ```bash
@@ -154,7 +165,7 @@ Dernier petit rappel, promis après on vous laisse tranquilles 😇 : Marie, Pau
 👉 https://ajt-volley.github.io/ajt-volley/
 ```
 
-- Heures (Paris, hiver comme été) : **le soir de la séance précédente 20h30** (pour la suivante), **la veille 18h30**, **le jour J 12h15** et **16h15** (dernier appel). GitHub peut décaler de 5 à 30 min.
+- Heures (Paris, hiver comme été) : **le soir de la séance précédente 20h30** (pour la suivante), **la veille 18h30**, **le jour J 12h15** et **16h15** (dernier appel). GitHub lance souvent ces tâches en retard : le workflow passe tous les quarts d'heure et envoie dès que possible dans la plage (midi jusqu'à 15h, dernier appel jusqu'à 17h, veille jusqu'à 21h30, après séance jusqu'à 22h15). Trop tard : rien n'est envoyé plutôt qu'un rappel en pleine nuit. Un même rappel ne part jamais deux fois.
 - Rien n'est envoyé s'il n'y a pas de séance (vacances, férié, pont, annulation admin) ou si tout le monde a répondu. Une séance ajoutée par l'admin est relancée aussi.
 - Ne sont cités que les joueurs ayant répondu au moins une fois en 60 jours (ou inscrits depuis moins de 60 jours).
 - Pas de relance dès que **8 joueurs ou plus** ont dit oui (réglage `ASSEZ` dans `scripts/relance.mjs`).
@@ -169,22 +180,40 @@ Réglage unique (~3 min) :
 3. GitHub → dépôt → **Settings → Secrets and variables → Actions → New repository secret** : Name `TELEGRAM_TOKEN`, Secret = le jeton → **Add secret**.
 4. Test (dans les 24 h qui suivent l'étape 2) : **Actions → Relances WhatsApp → Run workflow** → `test` → **Run workflow**. Vérification : coche verte et message « ✅ Test des relances volley » sur Telegram. Le résumé du run (run → **Summary**) affiche un numéro : crée le secret `TELEGRAM_CHAT_ID` avec ce numéro (même menu qu'à l'étape 3), sinon les envois s'arrêtent si tu n'écris pas au bot pendant 24 h.
 
-GitHub met en pause les tâches planifiées d'un dépôt public après 60 jours sans activité : le workflow `.github/workflows/keepalive.yml` (« Maintien des tâches planifiées ») les réactive automatiquement le 1er de chaque mois, sans rien modifier dans le dépôt. Rien à faire.
+GitHub met en pause les tâches planifiées d'un dépôt public après 60 jours sans activité : le workflow `.github/workflows/keepalive.yml` (« Maintien des tâches planifiées ») les réactive automatiquement le 1er et le 15 de chaque mois, sans rien modifier dans le dépôt. Rien à faire.
 
-Sans le secret, le workflow tourne quand même et affiche le message dans le résumé du run (Actions → run → Summary). Les anciens secrets `CALLMEBOT_*` ne servent plus (Settings → Secrets → 🗑 si tu les avais créés).
+Le résumé du run (Actions → run → Summary) ne contient que des nombres : le dépôt est public. Les anciens secrets `CALLMEBOT_*` ne servent plus (Settings → Secrets → 🗑 si tu les avais créés).
+
+## Sauvegarde (à activer, ~2 min)
+
+L'offre gratuite de Supabase ne sauvegarde pas la base. Le workflow **Sauvegarde de la base** le fait chaque dimanche, chiffré, et garde 90 jours d'historique.
+
+1. Invente une phrase de **20 caractères ou plus** et note-la dans ton gestionnaire de mots de passe (sans elle, les sauvegardes sont illisibles).
+2. GitHub → dépôt → **Settings → Secrets and variables → Actions → New repository secret** : Name `SAUVEGARDE_CLE`, Secret = la phrase → **Add secret**.
+3. **Actions → Sauvegarde de la base → Run workflow → Run workflow** (case vide). Vérification : coche verte et un fichier `base` en bas du run.
+
+Restaurer : ouvrir le run de la sauvegarde voulue, copier le numéro à la fin de son adresse (`…/actions/runs/NUMÉRO`), puis **Run workflow** avec ce numéro. **Toute la base est remplacée** par cette sauvegarde ; l'état actuel est sauvegardé juste avant.
+
+## Contrôles automatiques
+
+À chaque modification, le workflow **Contrôles** vérifie le calendrier, les rappels, la base (sur une base vide) et la page dans un vrai navigateur. En local : `npm ci`, puis `npm test`.
 
 ## Problèmes fréquents
 
 | Message / symptôme | Cause | Correction |
 |---|---|---|
 | Bandeau jaune « Mode démonstration » en ligne | `config.js` sans URL/clé ou pas envoyé | Remplir les 2 lignes, renvoyer `config.js` |
-| « Le service de réponses n'a pas pu se charger » | CDN jsdelivr bloqué (réseau filtrant) ou fichier modifié | Recharger sur une autre connexion (4G) ; ne pas modifier la ligne `<script … supabase.js … integrity>` |
+| « Le service de réponses n'a pas pu se charger » | Fichier `js/supabase-2.119.2.js` mal chargé ou absent | Recharger ; vérifier que le fichier est dans le dépôt |
+| « Hors connexion : réponses du … » | Pas de réseau | Normal : les réponses affichées sont les dernières connues, tout revient avec le réseau |
+| « Trop d'inscriptions en peu de temps » | Plus de 60 inscriptions en une heure (protection contre les robots) | Attendre une heure |
+| Telegram : « ⚠️ Rappels volley… échec(s) » | E-mails ou notifications refusés | Lire le détail, voir les lignes `534`, `535`, `550` plus bas ; nouvel essai automatique au passage suivant |
+| Sauvegarde : `clé SAUVEGARDE_CLE différente` | Secret changé depuis cette sauvegarde | Remettre l'ancienne phrase, restaurer, puis remettre la nouvelle |
 | « Impossible de charger les réponses » | URL/clé fausse, SQL non exécuté, projet en pause | Refaire le test `curl` (étape 1) ; relancer `supabase.sql` (Actions → Mise à jour Supabase → Run workflow) ; **Restore project** |
 | `relation "public.joueurs" does not exist` (curl) | `supabase.sql` pas exécuté | SQL Editor → coller → Run |
 | « Aucun code administrateur n'est encore défini » | Étape 1.3 oubliée | `select public.definir_code_admin('mon-code');` |
 | « Code administrateur incorrect » / « Trop d'essais » | Mauvais code / 5 erreurs | Réessayer ou attendre 15 min ; redéfinir le code avec la même commande |
 | Page 404 sur github.io | Pages pas activé ou fichiers dans un sous-dossier | Settings → Pages ; `index.html` doit être à la racine |
-| Aperçu WhatsApp sans image | `og:image` non remplacé, ou cache WhatsApp | Remplacer `ADRESSE-DU-SITE` ; repartager le lien avec `?v=2` à la fin |
+| Aperçu WhatsApp sans image | Cache WhatsApp | Repartager le lien avec `?v=2` à la fin |
 | Action « Mise à jour Supabase » rouge : `Secret SUPABASE_DB_URL absent` | Secret pas créé | Settings → Secrets and variables → Actions → New repository secret |
 | `password authentication failed` (Action) | Mot de passe faux dans l'URI | Refaire l'URI ; au besoin Reset database password puis mettre à jour le secret |
 | `Network is unreachable` / `could not translate host name` (Action) | URI « Direct connection » (IPv6) au lieu de « Session pooler » | Reprendre l'URI **Session pooler** |

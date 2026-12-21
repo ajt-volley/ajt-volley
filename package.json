@@ -1,0 +1,21 @@
+{
+  "name": "ajt-volley",
+  "private": true,
+  "type": "module",
+  "description": "Présences volley AJT : site statique, rappels automatiques et tests. Le site lui-même n'a besoin d'aucune installation.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test tests/calendrier.test.mjs tests/relance.test.mjs tests/page.test.mjs",
+    "test:base": "node --test tests/base.test.mjs",
+    "test:navigateur": "node --test tests/navigateur.test.mjs"
+  },
+  "dependencies": {
+    "nodemailer": "10.6.10",
+    "web-push": "3.6.7"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

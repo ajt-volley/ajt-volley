@@ -1,161 +1,37 @@
+// Interface de la page. Règles du calendrier : js/calendrier.js ; accès aux données : js/api.js.
+// ?v= : même numéro partout (index.html et imports), vérifié par tests/page.test.mjs.
+import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=20";
+import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter} from "./js/api.js?v=20";
 (function(){
-"use strict";
 const CFG=window.VOLLEY_CONFIG||{};
-let VACANCES=Array.isArray(CFG.vacances)?CFG.vacances.slice():[];
-const CREN={};Object.entries(CFG.creneaux||{1:[17.5,19.5],4:[17.5,19.5]}).forEach(([k,v])=>{if(Array.isArray(v)&&v[1]>v[0])CREN[+k]=[+v[0],+v[1]]});
 const LIEU=Object.assign({nom:"Collège du Taillan-Médoc",adresse:"129 Av. de Soulac, 33320 Le Taillan-Médoc",lat:null,lon:null},CFG.lieu||{});
-const PONTS=CFG.ponts!==false;
 const CLUB=CFG.club||"Volley AJT";
-const JOURS=["dimanche","lundi","mardi","mercredi","jeudi","vendredi","samedi"];
 const J3=["dim.","lun.","mar.","mer.","jeu.","ven.","sam."];
 const MOIS=["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."];
-const MOISL=["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
 const RESEAU="Problème de connexion. Réessaie.";
 const $=i=>document.getElementById(i);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const pad=n=>String(n).padStart(2,"0");
 const iso=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
 const parse=s=>{const p=String(s).split("-").map(Number);return new Date(p[0],p[1]-1,p[2])};
-const addD=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return iso(d)};
 const hh=h=>{const H=Math.floor(h),M=Math.round((h-H)*60);return H+"h"+(M?pad(M):"")};
-const hhs=h=>{const H=Math.floor(h),M=Math.round((h-H)*60);return H+"h"+pad(M)};
 const at=(d,h)=>new Date(d.getFullYear(),d.getMonth(),d.getDate(),Math.floor(h),Math.round(h%1*60));
-const normNom=n=>String(n||"").trim().replace(/\s+/g," ");
-const cleOf=n=>normNom(n).toLowerCase();
-const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 const fmtLong=s=>{const d=parse(s);return JOURS[d.getDay()]+" "+d.getDate()+" "+MOISL[d.getMonth()]+" "+d.getFullYear()};
 const fmtCourt=s=>{const d=parse(s);return J3[d.getDay()]+" "+d.getDate()+" "+MOIS[d.getMonth()]};
 
-// ---------- jours fériés et ponts ----------
-function paques(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),
- h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),n=h+l-7*m+114;
- return new Date(y,Math.floor(n/31)-1,n%31+1)}
-const FER={};
-function feries(y){
- if(FER[y])return FER[y];
- const p=iso(paques(y)),F={};
- F[y+"-01-01"]="Jour de l'an";F[addD(p,1)]="Lundi de Pâques";F[y+"-05-01"]="Fête du Travail";F[y+"-05-08"]="Victoire 1945";
- F[addD(p,39)]="Ascension";F[addD(p,50)]="Lundi de Pentecôte";F[y+"-07-14"]="Fête nationale";F[y+"-08-15"]="Assomption";
- F[y+"-11-01"]="Toussaint";F[y+"-11-11"]="Armistice";F[y+"-12-25"]="Noël";
- return FER[y]=F}
-const ferie=s=>feries(+s.slice(0,4))[s]||null;
-function pont(s){if(!PONTS)return null;const dow=parse(s).getDay();
- if(dow===1&&ferie(addD(s,1)))return "Pont ("+ferie(addD(s,1))+" le mardi)";
- if(dow===5&&ferie(addD(s,-1)))return "Pont ("+ferie(addD(s,-1))+" le jeudi)";
- return null}
-const vacOf=s=>VACANCES.find(p=>p.debut<=s&&s<p.fin)||null;
+// ---------- calendrier (règles : js/calendrier.js) ----------
+const cal=creerCalendrier(CFG),CREN=cal.creneaux,calendrier=cal.prevu;
 const vacNom=v=>String(v.nom).replace(/\s*\d{4}$/,"");
-
-// état prévu par le calendrier (sans modification de l'administrateur)
-function calendrier(s){
- const dow=parse(s).getDay(),r=CREN[dow]||null;
- if(!r)return {on:false,r:null,kind:"none",why:"Pas de séance habituelle le "+JOURS[dow]};
- const f=ferie(s);if(f)return {on:false,r,kind:"fer",why:"Férié · "+f};
- const p=pont(s);if(p)return {on:false,r,kind:"pont",why:p};
- const v=vacOf(s);if(v)return {on:false,r,kind:"vac",why:"Vacances · "+v.nom,v};
- return {on:true,r,kind:"ok",why:""}}
-
-// ---------- anniversaires ----------
-// Un anniversaire est souhaité à la séance la plus proche (3 jours avant/après max ; égalité → la plus tôt).
-function seanceOn(s){const o=mods[s];if(o)return !o.annulee&&(o.debut!=null||!!CREN[parse(s).getDay()]);return calendrier(s).on}
-function annivDe(s){
- if(!annivs.length)return [];
- const y=+s.slice(0,4),out=[];
- annivs.forEach(a=>{[y-1,y,y+1].forEach(yy=>{const b=iso(parse(yy+"-"+a.anniv)),dist=Math.round((parse(s)-parse(b))/864e5);
-  if(Math.abs(dist)>3)return;
-  for(let k=-3;k<=3;k++){const t=addD(b,k);if(t===s||!seanceOn(t))continue;const dk=Math.abs(k);
-   if(dk<Math.abs(dist)||(dk===Math.abs(dist)&&t<s))return}
-  out.push(String(a.nom))})});
- return out}
+const annivDe=s=>annivs.length?anniversairesDe(s,annivs,t=>!!cal.seance(t,mods[t])):[];
 
 // ---------- état ----------
 const now0=new Date();
-let jAll=null,annivs=[],absR=[],view={y:now0.getFullYear(),m:now0.getMonth()},rows=[],mods={},ready=false,sb=null,open=new Set();
+let jAll=null,annivs=[],absR=[],view={y:now0.getFullYear(),m:now0.getMonth()},rows=[],mods={},ready=false,perime=false,open=new Set();
 let admin=store.get("vb_admin")||"";
 let comptes=[];try{comptes=JSON.parse(store.get("vb_comptes")||"[]").filter(c=>c&&c.cle&&c.nom).map(c=>({cle:String(c.cle),nom:String(c.nom),j:c.j?String(c.j):""}))}catch(e){}
 let actif=store.get("vb_actif")||"";
 const cur=()=>comptes.find(c=>c.cle===actif)||null;
 const saveComptes=()=>{store.set("vb_comptes",JSON.stringify(comptes));store.set("vb_actif",actif)};
-
-// ---------- serveur : Supabase, ou démonstration locale ----------
-const configured=!!(CFG.supabaseUrl&&CFG.supabaseKey);
-const demo=!configured;
-const D={get(k,d){try{const v=JSON.parse(store.get(k)||"null");return v==null?d:v}catch(e){return d}},put(k,v){store.set(k,JSON.stringify(v))},del(k){store.del(k)}};
-const A=code=>code==="0000";
-const uuid=()=>crypto.randomUUID?crypto.randomUUID():"10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
-const secCle=j=>{const S=D.get("vb_demo_sec",{});return Object.keys(S).find(k=>S[k]===j)||null};
-const api=demo?{
- async existe(cle){return !!D.get("vb_demo_noms",{})[cle]},
- async inscrire(nom){nom=normNom(nom);const cle=cleOf(nom),N=D.get("vb_demo_noms",{}),S=D.get("vb_demo_sec",{});if(!nom||nom.length>40)return {erreur:"INVALIDE"};if(N[cle])return {erreur:"PRIS"};
-  N[cle]=nom;S[cle]=uuid();D.put("vb_demo_noms",N);D.put("vb_demo_sec",S);return {ok:true,cle,nom,jeton:S[cle]}},
- async lien(j){const c=secCle(j),N=D.get("vb_demo_noms",{});return c&&N[c]?{ok:true,cle:c,nom:N[c]}:{erreur:"JETON"}},
- async migre(cle){const S=D.get("vb_demo_sec",{});if(!D.get("vb_demo_noms",{})[cle])return {erreur:"INCONNU"};if(S[cle])return {erreur:"DEJA"};S[cle]=uuid();D.put("vb_demo_sec",S);return {ok:true,jeton:S[cle]}},
- async adminLien(code,cle,nouveau){if(!A(code))return {erreur:"CODE"};const S=D.get("vb_demo_sec",{});if(!D.get("vb_demo_noms",{})[cle])return {erreur:"INCONNU"};if(nouveau||!S[cle])S[cle]=uuid();D.put("vb_demo_sec",S);return {ok:true,jeton:S[cle]}},
- async nomDe(cle){return D.get("vb_demo_noms",{})[cle]||null},
- async load(a,b){return D.get("vb_demo_rep",[]).filter(r=>r.jour>=a&&r.jour<b)},
- async seances(a,b){return D.get("vb_demo_seances",[]).filter(r=>r.jour>=a&&r.jour<b)},
- _put(list){let R=D.get("vb_demo_rep",[]);list.forEach(x=>{R=R.filter(r=>!(r.cle===x.cle&&r.jour===x.jour));if(x.statut)R.push(x)});D.put("vb_demo_rep",R)},
- async put(j,list){const c=secCle(j),n=c&&D.get("vb_demo_noms",{})[c];if(!n)return {erreur:"JETON"};this._put(list.map(x=>({cle:c,nom:n,jour:x.jour,statut:x.statut})));return {ok:true}},
- async adminLogin(code){return A(code)?{ok:true}:{erreur:"CODE"}},
- async adminSet(code,jour,annulee,debut,fin,note){if(!A(code))return {erreur:"CODE"};const L=D.get("vb_demo_seances",[]).filter(r=>r.jour!==jour);L.push({jour,annulee,debut,fin,note});D.put("vb_demo_seances",L);return {ok:true}},
- async adminReset(code,jour){if(!A(code))return {erreur:"CODE"};D.put("vb_demo_seances",D.get("vb_demo_seances",[]).filter(r=>r.jour!==jour));return {ok:true}},
- async vacances(){return D.get("vb_demo_vac",[])},
- async adminVacances(code,liste){if(!A(code))return {erreur:"CODE"};D.put("vb_demo_vac",liste);return {ok:true}},
- async joueurs(){return Object.entries(D.get("vb_demo_noms",{})).map(([cle,nom])=>({cle,nom}))},
- async profil(j,email,anniv,absent,rappel){const cle=secCle(j);if(!cle)return {erreur:"JETON"};const P=D.get("vb_demo_prof",{});if(!email&&!anniv&&absent==null)delete P[cle];else P[cle]={email,anniv,absent,rappel:!!email&&(rappel==null?!!(P[cle]||{}).rappel:rappel)};D.put("vb_demo_prof",P);return {ok:true}},
- async rappelStop(){return {erreur:"INCONNU"}},
- async pushCle(){return null},async pushAbo(){return {ok:true}},async pushRetire(){return {ok:true}},
- async repMail(j,jour,statut){const N=D.get("vb_demo_noms",{}),c=Object.keys(N)[0];if(!c)return {erreur:"INCONNU"};if(statut)this._put([{cle:c,nom:N[c],jour,statut}]);
-  const r=D.get("vb_demo_rep",[]).find(x=>x.cle===c&&x.jour===jour);return {ok:true,cle:c,nom:N[c],statut:r?r.statut:null}},
- async absences(){const N=D.get("vb_demo_noms",{});return Object.entries(D.get("vb_demo_prof",{})).filter(([c,p])=>p.absent!=null&&N[c]).map(([c,p])=>({cle:c,nom:N[c],jour:p.absent}))},
- async anniversaires(){const N=D.get("vb_demo_noms",{});return Object.entries(D.get("vb_demo_prof",{})).filter(([c,p])=>p.anniv&&N[c]).map(([c,p])=>({nom:N[c],anniv:p.anniv}))},
- async adminProfils(code){if(!A(code))return {erreur:"CODE"};const N=D.get("vb_demo_noms",{});return {ok:true,liste:Object.entries(D.get("vb_demo_prof",{})).filter(([c])=>N[c]).map(([c,p])=>({nom:N[c],email:p.email,anniv:p.anniv}))}},
- async adminSupprJoueur(code,cle,rep){if(!A(code))return {erreur:"CODE"};const N=D.get("vb_demo_noms",{}),S=D.get("vb_demo_sec",{});delete N[cle];delete S[cle];D.put("vb_demo_noms",N);D.put("vb_demo_sec",S);const P=D.get("vb_demo_prof",{});delete P[cle];D.put("vb_demo_prof",P);if(rep)D.put("vb_demo_rep",D.get("vb_demo_rep",[]).filter(r=>r.cle!==cle));return {ok:true}},
- async renommer(j,nom){const c=secCle(j);return c?this._ren(c,nom):{erreur:"JETON"}},
- async _ren(cle,nom){nom=normNom(nom);const c=cleOf(nom),N=D.get("vb_demo_noms",{});if(!nom||nom.length>40)return {erreur:"INVALIDE"};if(!N[cle])return {erreur:"INCONNU"};if(c!==cle&&N[c])return {erreur:"PRIS"};
-  delete N[cle];N[c]=nom;D.put("vb_demo_noms",N);const S=D.get("vb_demo_sec",{});if(c!==cle){S[c]=S[cle];delete S[cle];D.put("vb_demo_sec",S)}
-  const js=new Set(D.get("vb_demo_rep",[]).filter(r=>r.cle===cle).map(r=>r.jour));
-  D.put("vb_demo_rep",D.get("vb_demo_rep",[]).filter(r=>!(c!==cle&&r.cle===c&&js.has(r.jour))).map(r=>r.cle===cle?Object.assign(r,{cle:c,nom}):r));
-  if(c!==cle){const P=D.get("vb_demo_prof",{});if(P[cle])P[c]=P[cle];else delete P[c];delete P[cle];D.put("vb_demo_prof",P);
-   const M=D.get("vb_demo_renoms",{});delete M[c];for(const k in M)if(M[k]===cle)M[k]=c;M[cle]=c;D.put("vb_demo_renoms",M)}
-  return {ok:true,cle:c,nom}},
- async adminRenommer(code,cle,nom){return A(code)?this._ren(cle,nom):{erreur:"CODE"}},
- async renomme(cle){const c=D.get("vb_demo_renoms",{})[cle],n=c&&D.get("vb_demo_noms",{})[c];return n?{cle:c,nom:n}:null},
- async adminReponse(code,cle,jour,statut){if(!A(code))return {erreur:"CODE"};let R=D.get("vb_demo_rep",[]);const old=R.find(r=>r.cle===cle&&r.jour===jour);
-  const nom=D.get("vb_demo_noms",{})[cle]||(old&&old.nom)||(R.find(r=>r.cle===cle)||{}).nom;if(statut&&!nom)return {erreur:"INCONNU"};
-  R=R.filter(r=>!(r.cle===cle&&r.jour===jour));if(statut)R.push({cle,nom,jour,statut});D.put("vb_demo_rep",R);return {ok:true}}
-}:{
- async existe(cle){const {data,error}=await sb.from("joueurs").select("cle").eq("cle",cle).limit(1);if(error)throw error;return data.length>0},
- async inscrire(nom){return rpc("inscrire",{p_nom:nom})},
- async lien(j){return rpc("lien_perso",{p_jeton:j})},
- async migre(cle){return rpc("cle_existante",{p_cle:cle})},
- async adminLien(code,cle,nouveau){return rpc("admin_lien",{p_code:code,p_cle:cle,p_nouveau:!!nouveau})},
- async nomDe(cle){const {data,error}=await sb.from("joueurs").select("nom").eq("cle",cle).limit(1);if(error)throw error;return data[0]?data[0].nom:null},
- async load(a,b){const {data,error}=await sb.from("reponses").select("cle,nom,jour,statut").gte("jour",a).lt("jour",b);if(error)throw error;return data},
- async seances(a,b){const {data,error}=await sb.from("seances").select("jour,annulee,debut,fin,note").gte("jour",a).lt("jour",b);if(error)throw error;return data},
- async put(j,list){return rpc("repondre",{p_jeton:j,p_liste:list.map(x=>({jour:x.jour,statut:x.statut||null}))})},
- async adminLogin(code){return rpc("admin_connexion",{p_code:code})},
- async adminSet(code,jour,annulee,debut,fin,note){return rpc("admin_seance",{p_code:code,p_jour:jour,p_annulee:annulee,p_debut:debut,p_fin:fin,p_note:note})},
- async adminReset(code,jour){return rpc("admin_retablir",{p_code:code,p_jour:jour})},
- async vacances(){const {data,error}=await sb.from("vacances").select("nom,debut,fin").order("debut");if(error)throw error;return data},
- async adminVacances(code,liste){return rpc("admin_vacances",{p_code:code,p_liste:liste})},
- async joueurs(){const {data,error}=await sb.from("joueurs").select("cle,nom,cree").order("nom").limit(1000);if(error)throw error;return data},
- async adminSupprJoueur(code,cle,rep){return rpc("admin_supprimer_joueur",{p_code:code,p_cle:cle,p_reponses:rep})},
- async renommer(j,nom){return rpc("renommer_joueur",{p_jeton:j,p_nom:nom})},
- async adminRenommer(code,cle,nom){return rpc("admin_renommer_joueur",{p_code:code,p_cle:cle,p_nom:nom})},
- async renomme(cle){return rpc("nouveau_nom",{p_cle:cle})},
- async adminReponse(code,cle,jour,statut){return rpc("admin_reponse",{p_code:code,p_cle:cle,p_jour:jour,p_statut:statut||null})},
- async profil(j,email,anniv,absent,rappel){return rpc("joueur_profil",{p_jeton:j,p_email:email||null,p_anniv:anniv||null,p_absent:absent==null?null:absent,p_rappel:rappel==null?null:rappel})},
- async rappelStop(jeton){return rpc("rappel_stop",{p_jeton:jeton})},
- async pushCle(){return rpc("push_cle",{})},
- async pushAbo(j,s){return rpc("push_abonner",{p_jeton:j,p_endpoint:s.endpoint,p_p256dh:s.keys.p256dh,p_auth:s.keys.auth})},
- async pushRetire(j,ep){return rpc("push_retirer",{p_jeton:j,p_endpoint:ep})},
- async repMail(jeton,jour,statut){return rpc("reponse_mail",{p_jeton:jeton,p_jour:jour,p_statut:statut||null})},
- async absences(){return rpc("absences",{})},
- async anniversaires(){return rpc("anniversaires",{})},
- async adminProfils(code){return rpc("admin_profils",{p_code:code})}
-};
-async function rpc(f,args){const {data,error}=await sb.rpc(f,args);if(error)throw error;return data}
 
 // ---------- séances du mois ----------
 function mois(){
@@ -176,10 +52,11 @@ function mois(){
  }
  return out}
 
-// mois de la prochaine séance prévue par le calendrier (avant chargement des modifications)
+// mois de la prochaine séance prévue par le calendrier, sauf séances qu'on sait annulées (mois déjà consultés)
+const annulees=new Set();
 function moisProchain(){
  const d=new Date();d.setHours(0,0,0,0);
- for(let i=0;i<200;i++){const s=iso(d),c=calendrier(s);if(c.on&&at(d,c.r[1])>new Date())return {y:d.getFullYear(),m:d.getMonth(),s};d.setDate(d.getDate()+1)}
+ for(let i=0;i<200;i++){const s=iso(d),c=calendrier(s);if(c.on&&!annulees.has(s)&&at(d,c.r[1])>new Date())return {y:d.getFullYear(),m:d.getMonth(),s};d.setDate(d.getDate()+1)}
  return {y:now0.getFullYear(),m:now0.getMonth()}}
 
 // ---------- affichage ----------
@@ -226,7 +103,7 @@ function render(){
   const names=yes.map(r=>r.nom).join(", "),bd=annivDe(x.s);
   return `<li class="row${v?" s-"+v:""}${past?" past":""}${x===nextS?" next":""}" data-s="${x.s}">${dt}
    <button class="mid" data-open="${x.s}" aria-expanded="${isOpen}" aria-label="${yes.length} présent${yes.length>1?"s":""}, ${no.length} absent${no.length>1?"s":""} le ${esc(fmtLong(x.s))}. Voir les noms">
-    <span class="l1"><b${yes.length?"":' class="z"'}>${ready?yes.length:"…"}</b> présent${yes.length>1?"s":""}${no.length?` <span class="ab">· ${no.length} absent${no.length>1?"s":""}</span>`:""}${x.tag?`<span class="tag">${esc(x.tag)}</span>`:""}</span>
+    <span class="l1"><b${yes.length?"":' class="z"'}>${ready||perime?yes.length:"…"}</b> présent${yes.length>1?"s":""}${no.length?` <span class="ab">· ${no.length} absent${no.length>1?"s":""}</span>`:""}${x.tag?`<span class="tag">${esc(x.tag)}</span>`:""}</span>
     <span class="l2">${bd.length?`<span class="bd">🎂 ${esc(bd.join(", "))}</span>${names?" · ":""}`:""}${esc(names)}</span>
    </button>
    <div class="seg" role="group" aria-label="Ma présence le ${esc(fmtLong(x.s))}">
@@ -244,7 +121,7 @@ function render(){
 function renderSum(L,by,nextS,myCle,now,avant){
  const s=$("sum"),parts=[];
  if(nextS){const n=(by[nextS.s]||[]).filter(r=>r.statut==="y").length;
-  parts.push(`<span>Prochaine : <b>${esc(fmtCourt(nextS.s))}</b> · <b>${ready?n:"…"}</b> ✓</span><span class="sp"></span><button class="mini wa" id="share" data-s="${nextS.s}">Partager</button>`)}
+  parts.push(`<span>Prochaine : <b>${esc(fmtCourt(nextS.s))}</b> · <b>${ready||perime?n:"…"}</b> ✓</span><span class="sp"></span><button class="mini wa" id="share" data-s="${nextS.s}">Partager</button>`)}
  else if(avant)parts.push(`<span>Prochaine séance : <b>${esc(fmtCourt(avant))}</b></span><span class="sp"></span>`);
  else parts.push(`<span>Plus de séance à venir ce mois-ci.</span><span class="sp"></span>`);
  s.innerHTML=parts.join("");
@@ -254,7 +131,7 @@ function renderSum(L,by,nextS,myCle,now,avant){
  if(todo.length>1)s.insertAdjacentHTML("afterend",`<div class="sum" id="todo"><span><b>${todo.length}</b> sans réponse de ta part</span><span class="sp"></span><button class="mini y" data-allv="y">Tout oui</button><button class="mini n" data-allv="n">Tout non</button></div>`);
 }
 
-function renderCal(){$("cal").innerHTML=VACANCES.map(p=>`<tr><td>${esc(p.nom)}</td><td>${esc(fmtCourt(p.debut))} ${esc(p.debut.slice(0,4))}</td><td>${esc(fmtCourt(p.fin))}</td></tr>`).join("")}
+function renderCal(){$("cal").innerHTML=cal.vacances.map(p=>`<tr><td>${esc(p.nom)}</td><td>${esc(fmtCourt(p.debut))} ${esc(p.debut.slice(0,4))}</td><td>${esc(fmtCourt(p.fin))}</td></tr>`).join("")}
 
 let msgT;
 function msg(t,cls){const m=$("msg");m.textContent=t;m.className=cls||""}
@@ -268,19 +145,45 @@ function toast(t,cls,ms){const el=document.createElement("div");el.className="to
 // ---------- chargement ----------
 let seq=0;
 function bornes(){return [iso(new Date(view.y,view.m,1)),iso(new Date(view.y,view.m+1,1))]}
-async function load(){
- const my=++seq,[a,b]=bornes();
+// Écritures en cours : une lecture partie avant (ou pendant) une écriture est jetée et refaite après,
+// sinon elle effacerait à l'écran la réponse que le joueur vient de donner.
+let ecritures=Promise.resolve(),nEcr=0;
+function ecrire(fn){nEcr++;const p=fn(),fini=p.then(()=>{},()=>{});ecritures=Promise.all([ecritures,fini]).then(()=>{});return p}
+async function load(fiches){
+ const my=++seq,[a,b]=bornes();depuisCopie();
  try{
-  const res=await Promise.all([api.load(a,b),api.seances(a,b).catch(()=>null)]);if(my!==seq)return;
-  if(res[1]){mods={};res[1].forEach(x=>{if(!x||!x.jour)return;const n=v=>v==null||v===""||isNaN(+v)?null:+v;
-   mods[String(x.jour)]={annulee:!!x.annulee,debut:n(x.debut),fin:n(x.fin),note:x.note?String(x.note):""}})}
-  const seen=new Set();rows=res[0].map(x=>({cle:String(x.cle),nom:String(x.nom),jour:String(x.jour),statut:x.statut==="n"?"n":"y"})).filter(r=>{const k=r.cle+"|"+r.jour;if(seen.has(k))return false;seen.add(k);return true});
-  ready=true;baseMsg();render();if(rDay)renderResp();toNext();if(actQ)raccourci();
-  api.joueurs().then(J=>{jAll=J},()=>{});
-  api.anniversaires().then(A=>{annivs=Array.isArray(A)?A:[];render()},()=>{});
-  api.absences().then(A=>{absR=Array.isArray(A)?A.map(a=>({cle:String(a.cle),nom:String(a.nom),jour:+a.jour})):[];render();if(rDay)renderResp()},()=>{})}
- catch(e){if(my===seq){msg("Impossible de charger les réponses. Vérifie ta connexion.","err");}}
+  if(!demo&&navigator.onLine===false)throw new Error("hors ligne");
+  let res;
+  for(;;){await ecritures;const n=nEcr;res=await Promise.all([api.load(a,b),api.seances(a,b)]);if(my!==seq)return;if(n===nEcr)break}
+  poser(res[0],res[1]);ready=true;perime=false;charge=Date.now();
+  D.put("vb_mois",{a,le:charge,rows,seances:res[1]});
+  baseMsg();render();if(rDay)renderResp();toNext();if(actQ&&demarre)raccourci();
+  chargerFiches(fiches)}
+ catch(e){if(my===seq)horsLigne()}
 }
+function poser(R,S){
+ const n=v=>v==null||v===""||isNaN(+v)?null:+v,vus=new Set();
+ const m=view.y+"-"+pad(view.m+1);annulees.forEach(s=>{if(s.startsWith(m))annulees.delete(s)});
+ mods={};S.forEach(x=>{if(x&&x.annulee)annulees.add(String(x.jour))});S.forEach(x=>{if(x&&x.jour)mods[String(x.jour)]={annulee:!!x.annulee,debut:n(x.debut),fin:n(x.fin),note:x.note?String(x.note):""}});
+ rows=R.map(x=>({cle:String(x.cle),nom:String(x.nom),jour:String(x.jour),statut:x.statut==="n"?"n":"y"})).filter(r=>{const k=r.cle+"|"+r.jour;return !vus.has(k)&&vus.add(k)})}
+// dernières réponses connues de ce mois : affichées tout de suite (en lecture seule) pendant le chargement ou sans réseau
+function depuisCopie(){
+ const M=D.get("vb_mois",null);if(ready||perime||!M||M.a!==bornes()[0]||!Array.isArray(M.rows)||!Array.isArray(M.seances))return;
+ poser(M.rows,M.seances);perime=true;render()}
+function horsLigne(){
+ depuisCopie();toNext();
+ if(perime){const d=new Date(D.get("vb_mois",{}).le);msg("Hors connexion : réponses du "+fmtCourt(iso(d))+" à "+hhs(d.getHours()+d.getMinutes()/60)+". Tu pourras répondre dès le retour du réseau.","err")}
+ else msg("Impossible de charger les réponses. Vérifie ta connexion.","err")}
+// joueurs, anniversaires, absences régulières : changent rarement, relus toutes les 5 min (ou tout de suite si force)
+const FICHES=3e5;let fichesLe=0,charge=0;
+async function chargerFiches(force){
+ if(!force&&Date.now()-fichesLe<FICHES)return;fichesLe=Date.now();
+ const [J,N,B]=await Promise.allSettled([api.joueurs(),api.anniversaires(),api.absences()]),ok=r=>r.status==="fulfilled"&&Array.isArray(r.value);
+ if(ok(J))jAll=J.value;
+ if(ok(N))annivs=N.value;
+ if(ok(B))absR=B.value.map(a=>({cle:String(a.cle),nom:String(a.nom),jour:+a.jour}));
+ if(!(ok(J)&&ok(N)&&ok(B)))fichesLe=0;
+ render();if(rDay)renderResp()}
 
 $("list").addEventListener("click",e=>{if(e.target.closest("#pastbtn")){showPast=true;render()}});
 // au premier affichage, amène la prochaine séance à l'écran si elle est sous la ligne de flottaison
@@ -303,7 +206,7 @@ async function apply(jours,v,toggle){
  });
  render();
  try{const j=await cleDe(c);if(!j){load();return}
-  const r=await api.put(j,liste);
+  const r=await ecrire(()=>api.put(j,liste));
   if(r&&r.ok){baseMsg();if(jours.length>1)toast(jours.length+" réponses enregistrées")}
   else{if(r&&r.erreur==="JETON")perdu(c,"JETON");else toast("Réponse non enregistrée.","err");load()}}
  catch(e){msg("Ta réponse n'a pas pu être enregistrée. Réessaie.","err");toast("Réponse non enregistrée : vérifie ta connexion.","err");load()}
@@ -337,7 +240,7 @@ function renLocal(old,cle,nom){
  if(old!==cle){const J=jetLoc();if(J[old]){J[cle]=J[old];delete J[old];D.put("vb_jet",J)}}
  if(actif===old)actif=cle;if(profCle===old)profCle=cle;
  if(old!==cle){const P=D.get("vb_prof_"+old,null);if(P)D.put("vb_prof_"+cle,P)}
- saveComptes();render();baseMsg();load()}
+ saveComptes();render();baseMsg();load(true)}
 function renderAcc(){if($("prof"))renderProf();renderNotif();renderInst();$("addrow").hidden=!comptes.length||adding;renderAccList()}
 function renderAccList(){
  $("accbox").hidden=!comptes.length;
@@ -383,8 +286,8 @@ function renderProf(){
  $("pjour").value=P.anniv?P.anniv.slice(3):"";$("pmois").value=P.anniv?P.anniv.slice(0,2):"";$("pmail").value=P.email||"";$("pabs").value=P.absent==null?"":String(P.absent);pjsRender();
  rapInit=!!(P.email&&P.rappel);rapSaved=!!P.email;$("prap").checked=rapInit||!P.email;rapShow();
  $("perr2").textContent="";$("perr2").className="hint";$("psave").disabled=true;renShow(false);lienShow(false)}
-// lien perso : ouvrir son compte sur un autre appareil (ordinateur, tablette…)
-const lienDe=j=>siteUrl()+"?moi="+j;
+// lien perso : ouvrir son compte sur un autre appareil. Clé après « # » : elle n'est jamais envoyée à l'hébergeur (journaux)
+const lienDe=j=>siteUrl()+"#moi="+j;
 async function copier(t,ok){try{await navigator.clipboard.writeText(t);toast(ok)}catch(e){toast("Copie impossible : appuie longuement sur le lien pour le copier.","err",5000)}}
 function lienShow(on){$("lienbox").hidden=!on;$("plien").setAttribute("aria-expanded",String(on));if(on){const c=cur();$("lienurl").value=c&&c.j?lienDe(c.j):"Chargement…";
  if(c&&!c.j)cleDe(c).then(j=>{if(j&&!$("lienbox").hidden)$("lienurl").value=lienDe(j)},()=>{$("lienurl").value=RESEAU})}}
@@ -409,7 +312,7 @@ async function saveProf(silent){
   const r=await api.profil(j,mail,anniv,absent,!mail?false:rappel!==rapInit?rappel:null);
   if(r&&r.ok){D.put("vb_prof_"+cle,{email:mail,anniv,absent,rappel});if(cle===profCle){rapInit=rappel;rapSaved=!!mail}ok(anniv||mail||absent!=null?"Enregistré, merci !":"Infos effacées.");annivs=annivs.filter(a=>a.nom!==c.nom);if(anniv)annivs.push({nom:c.nom,anniv});absR=absR.filter(a=>a.cle!==cle);if(absent!=null)absR.push({cle,nom:c.nom,jour:absent});render()}
   else{$("psave").disabled=false;if(r&&r.erreur==="JETON")perdu(c,"JETON");else ko("données invalides.")}}
- catch(err){$("psave").disabled=false;ko(err&&(err.code==="PGRST202"||err.code==="42883")?AERR.MAJ:RESEAU)}}
+ catch(err){$("psave").disabled=false;ko(panne(err))}}
 $("pform").addEventListener("submit",e=>{e.preventDefault();saveProf(false)});
 // fermeture avec une modification non enregistrée : on enregistre quand même
 dlg.addEventListener("close",()=>{if(!$("psave").disabled&&!$("prof").hidden)saveProf(true)});
@@ -427,7 +330,7 @@ $("rnform").addEventListener("submit",async e=>{
  try{const j=await cleDe(c);if(!j)return;const r=await api.renommer(j,nom);
   if(r&&r.ok){renLocal(c.cle,String(r.cle),String(r.nom));renShow(false);$("profnom").textContent=r.nom;renderAccList();toast("C'est fait : ton nom est maintenant « "+r.nom+" ».")}
   else if(r&&r.erreur==="JETON")perdu(c,"JETON");else ko(AERR[r&&r.erreur]||"Erreur.")}
- catch(err){ko(err&&(err.code==="PGRST202"||err.code==="42883")?AERR.MAJ:RESEAU)}
+ catch(err){ko(panne(err))}
  finally{b.disabled=false}});
 $("addrow").onclick=()=>{adding=true;$("addrow").hidden=true;showPris(false);$("nnom").focus()};
 let busy=false;
@@ -442,7 +345,7 @@ $("fnom").addEventListener("submit",async e=>{
   if(r&&r.ok){D.del("vb_prof_"+String(r.cle));if(k){const J=jetLoc();delete J[cle];D.put("vb_jet",J)}done(String(r.cle),String(r.nom),String(r.jeton))}
   else if(r&&r.erreur==="PRIS"){showPris(true,(await api.nomDe(cle))||nom);$("autre").focus()}
   else $("dlgerr").textContent=AERR[r&&r.erreur]||"Erreur."}
- catch(err){$("dlgerr").textContent=err&&(err.code==="PGRST202"||err.code==="42883")?AERR.MAJ:RESEAU}
+ catch(err){$("dlgerr").textContent=panne(err)}
  finally{busy=false}
 });
 $("autre").onclick=()=>{const n=prisNom;showPris(false);$("nnom").value=n+" ";$("nhint").className="hint";$("nhint").textContent="Ajoute l'initiale de ton nom, puis Continuer.";$("nnom").focus()};
@@ -512,7 +415,7 @@ document.addEventListener("click",e=>{
   const L=mois().filter(x=>x.on&&x.end>now&&!absJ(c.cle,x.s)&&!(by[x.s]||[]).some(r=>r.cle===c.cle)).map(x=>x.s);if(L.length)apply(L,b.dataset.allv,false)}
 });
 let moved=false;
-const go=(y,m)=>{moved=true;const d=new Date(y,m,1);view={y:d.getFullYear(),m:d.getMonth()};rows=[];mods={};ready=false;open.clear();showPast=false;render();return load()};
+const go=(y,m)=>{moved=true;const d=new Date(y,m,1);view={y:d.getFullYear(),m:d.getMonth()};rows=[];mods={};ready=perime=false;open.clear();showPast=false;render();return load()};
 $("prev").onclick=()=>go(view.y,view.m-1);
 $("next").onclick=()=>go(view.y,view.m+1);
 $("today").onclick=()=>{const p=moisProchain();go(p.y,p.m)};
@@ -523,7 +426,8 @@ $("list").addEventListener("touchstart",e=>{const t=e.touches[0];tx=t.clientX;ty
 $("list").addEventListener("touchend",e=>{if(tx==null)return;const t=e.changedTouches[0],dx=t.clientX-tx,dy=t.clientY-ty;tx=null;if(Math.abs(dx)>70&&Math.abs(dx)>2*Math.abs(dy))(dx<0?$("next"):$("prev")).click()},{passive:true});
 
 // ---------- administrateur ----------
-const AERR={CODE:"Code administrateur incorrect.",BLOQUE:"Trop d'essais incorrects. Réessaie dans 15 minutes.",PAS_DE_CODE:"Aucun code administrateur n'est encore défini dans Supabase.",INVALIDE:"Données invalides.",INCONNU:"Ce joueur n'est plus inscrit.",JETON:"Cet appareil n'est plus reconnu : demande ton lien perso à l'admin.",PRIS:"Ce nom est déjà pris : ajoute par exemple l'initiale du nom de famille (ex. Carlos L.).",MAJ:"Fonction absente de la base : exécute la mise à jour SQL (voir README)."};
+const AERR={CODE:"Code administrateur incorrect.",BLOQUE:"Trop d'essais incorrects. Réessaie dans 15 minutes.",PAS_DE_CODE:"Aucun code administrateur n'est encore défini dans Supabase.",INVALIDE:"Données invalides.",INCONNU:"Ce joueur n'est plus inscrit.",JETON:"Cet appareil n'est plus reconnu : demande ton lien perso à l'admin.",TROP:"Trop d'inscriptions en peu de temps. Réessaie dans une heure.",DATE:"Date hors limites.",PRIS:"Ce nom est déjà pris : ajoute par exemple l'initiale du nom de famille (ex. Carlos L.).",MAJ:"Fonction absente de la base : exécute la mise à jour SQL (voir README)."};
+const panne=e=>absente(e)?AERR.MAJ:RESEAU;
 const adlg=$("adlg"),edlg=$("edlg"),pdlg=$("pdlg"),vdlg=$("vdlg"),xdlg=$("xdlg");
 function quitAdmin(){admin="";store.set("vb_admin","");closeD(xdlg);render();baseMsg()}
 $("admbtn").onclick=()=>{if(admin){openD(xdlg);return}$("acode").value="";$("aerr").textContent="";openD(adlg);setTimeout(()=>$("acode").focus(),60)};
@@ -558,7 +462,7 @@ function eShow(s){
  $("ejourbox").hidden=!eAdd;$("ereset").hidden=eAdd||!o;
  $("edt").textContent=eAdd?"Ajouter une séance":fmtCourt(s).replace(/^./,m=>m.toUpperCase());
  $("eprev").hidden=$("enext").hidden=$("ebar").hidden=eAdd;
- $("eerr").textContent="";$("rerr").textContent="";
+ $("eerr").textContent="";$("eresp").textContent="";
  const resp=!!(x&&x.on);
  if(x){const p=[];
   if(x.on){p.push(hhs(x.r[0])+" – "+hhs(x.r[1]));if(o&&o.note)p.push(o.note);if(o&&!c.on)p.push("ajoutée");else if(o&&o.debut!=null)p.push("horaire modifié")}
@@ -575,7 +479,7 @@ function openEdit(s){
 }
 async function loadPlayers(){
  try{const J=await api.joueurs();rPlayers=J.map(p=>({cle:String(p.cle),nom:String(p.nom)}));renderResp()}
- catch(e){rPlayers=[];$("rerr").textContent=RESEAU}
+ catch(e){rPlayers=[];$("eresp").textContent=RESEAU}
 }
 // ‹ › : séance précédente / suivante, en changeant de mois si besoin
 async function eStep(d){
@@ -684,7 +588,7 @@ $("pprof").onclick=async()=>{
   const L=r.liste||[],mails=L.map(p=>p.email).filter(Boolean),fa=a=>a?(+a.slice(3))+" "+MOISL[+a.slice(0,2)-1]:"";
   box.innerHTML=L.length?`<table>${L.map(p=>`<tr><td>${esc(p.nom)}</td><td>${esc(fa(p.anniv))}</td><td>${esc(p.email||"")}</td></tr>`).join("")}</table>${mails.length?`<button class="mini" type="button" id="pcopy">Copier les e-mails (${mails.length})</button>`:""}`:'<p class="hint">Aucun joueur n\'a encore renseigné ces infos.</p>';
   const cp=$("pcopy");if(cp)cp.onclick=async()=>{try{await navigator.clipboard.writeText(mails.join(", "));toast("E-mails copiés")}catch(e){toast("Copie impossible")}}}
- catch(e){box.hidden=true;$("perr").textContent=e&&(e.code==="PGRST202"||e.code==="42883")?AERR.MAJ:RESEAU}
+ catch(e){box.hidden=true;$("perr").textContent=panne(e)}
 };
 $("plist").addEventListener("click",e=>{
  const r=e.target.closest("[data-ren]"),d=e.target.closest("[data-del]"),l=e.target.closest("[data-lien]"),nw=e.target.closest("[data-lnew]");
@@ -696,7 +600,7 @@ $("plist").addEventListener("click",e=>{
   if(nw&&!pNew){pNew=true;renderPlayers();return}
   const neuf=!!nw;pAct={cle,m:"lien"};if(!neuf)pLink="";pNew=false;$("perr").textContent="";renderPlayers();
   api.adminLien(admin,cle,neuf).then(x=>{if(!pAct||pAct.cle!==cle)return;if(x&&x.ok){pLink=lienDe(String(x.jeton));renderPlayers();if(neuf)toast("Nouveau lien créé : envoie-le-lui.")}else{renderPlayers();adminErr($("plist").querySelector("[data-f=lien] [data-err]")||$("perr"),x)}},
-   err=>{const el=$("plist").querySelector("[data-f=lien] [data-err]");if(el)el.textContent=err&&(err.code==="PGRST202"||err.code==="42883")?AERR.MAJ:RESEAU});
+   err=>{const el=$("plist").querySelector("[data-f=lien] [data-err]");if(el)el.textContent=panne(err)});
   return}
  if(!r&&!d)return;const cle=(r||d).dataset[r?"ren":"del"],m=r?"ren":"del";
  pAct=pAct&&pAct.cle===cle&&pAct.m===m?null:{cle,m};$("perr").textContent="";renderPlayers()
@@ -711,13 +615,13 @@ $("plist").addEventListener("submit",async e=>{
   b.disabled=true;
   try{const r=await api.adminRenommer(admin,p.cle,nom);
    if(r&&r.ok){const old=p.cle;p.cle=String(r.cle);p.nom=String(r.nom);pList.sort((a,b)=>a.nom.localeCompare(b.nom,"fr"));pAct=null;renderPlayers();ok("Renommé en « "+p.nom+" ».");rPlayers=null;
-    if(comptes.some(c=>c.cle===old))renLocal(old,p.cle,p.nom);else load()}
+    if(comptes.some(c=>c.cle===old))renLocal(old,p.cle,p.nom);else load(true)}
    else{b.disabled=false;adminErr(er,r);er.className="hint ko"}}
-  catch(err){b.disabled=false;ko(err&&(err.code==="PGRST202"||err.code==="42883")?AERR.MAJ:RESEAU)}
+  catch(err){b.disabled=false;ko(panne(err))}
   return}
  const rep=f.querySelector(".prep").checked;b.disabled=true;
  try{const r=await api.adminSupprJoueur(admin,p.cle,rep);
-  if(r&&r.ok){pList=pList.filter(x=>x.cle!==p.cle);pAct=null;renderPlayers();ok("« "+p.nom+" » retiré"+(rep?", réponses supprimées.":", réponses gardées."));rPlayers=null;load()}
+  if(r&&r.ok){pList=pList.filter(x=>x.cle!==p.cle);pAct=null;renderPlayers();ok("« "+p.nom+" » retiré"+(rep?", réponses supprimées.":", réponses gardées."));rPlayers=null;load(true)}
   else{b.disabled=false;adminErr(er,r)}}
  catch(err){b.disabled=false;ko(RESEAU)}
 });
@@ -746,11 +650,11 @@ $("rlist").addEventListener("click",async e=>{
  const cle=b.dataset.rcle,jour=rDay,p=rAll().find(x=>x.cle===cle);if(!p)return;
  const old=rows.find(r=>r.cle===cle&&r.jour===jour),st=old&&old.statut===b.dataset.v?null:b.dataset.v;
  rows=rows.filter(r=>!(r.cle===cle&&r.jour===jour));if(st)rows.push({cle,nom:old?old.nom:p.nom,jour,statut:st});
- rKeep.add(cle);rBusy.add(cle);$("rerr").textContent="";renderResp();render();
- const fail=t=>{rows=rows.filter(r=>!(r.cle===cle&&r.jour===jour));if(old)rows.push(old);$("rerr").textContent=t;render()};
- try{const r=await api.adminReponse(admin,cle,jour,st);
+ rKeep.add(cle);rBusy.add(cle);$("eresp").textContent="";renderResp();render();
+ const fail=t=>{rows=rows.filter(r=>!(r.cle===cle&&r.jour===jour));if(old)rows.push(old);$("eresp").textContent=t;render()};
+ try{const r=await ecrire(()=>api.adminReponse(admin,cle,jour,st));
   if(!(r&&r.ok)){fail(AERR[r&&r.erreur]||"Erreur.");if(r&&r.erreur==="CODE"){closeD(edlg);quitAdmin()}}}
- catch(err){fail(err&&(err.code==="PGRST202"||err.code==="42883")?AERR.MAJ:RESEAU)}
+ catch(err){fail(panne(err))}
  rBusy.delete(cle);if(edlg.open&&rDay===jour){renderResp();const nb=$("rlist").querySelector(`[data-rcle="${CSS.escape(cle)}"][data-v="${b.dataset.v}"]`);if(nb)nb.focus()}
 });
 edlg.addEventListener("close",()=>{rDay=null;eDay=null;load()});
@@ -762,7 +666,7 @@ function vRead(){vRows=[].slice.call(document.querySelectorAll("#vlist .vrow")).
 function renderVac(){
  $("vlist").innerHTML=vRows.map((r,i)=>`<div class="vrow"><input class="vn" id="vn${i}" value="${esc(r.nom)}" placeholder="Nom (ex. Noël 2027)" maxlength="60" aria-label="Nom de la période"><button class="del" data-vdel="${i}" aria-label="Supprimer la période">×</button><div class="vd"><label><small>Du</small><input type="date" class="vb" value="${esc(r.debut)}"></label><label><small>Reprise</small><input type="date" class="vf" value="${esc(r.fin)}"></label></div></div>`).join("")||'<p class="hint">Aucune période.</p>';
 }
-$("admvac").onclick=()=>{closeD(xdlg);vRows=VACANCES.map(p=>({nom:p.nom,debut:p.debut,fin:p.fin}));$("verr").textContent="";renderVac();openD(vdlg)};
+$("admvac").onclick=()=>{closeD(xdlg);vRows=cal.vacances.map(p=>({nom:p.nom,debut:p.debut,fin:p.fin}));$("verr").textContent="";renderVac();openD(vdlg)};
 $("vlist").addEventListener("click",e=>{const b=e.target.closest("[data-vdel]");if(!b)return;vRead();vRows.splice(+b.dataset.vdel,1);renderVac()});
 $("vadd").onclick=()=>{vRead();vRows.push({nom:"",debut:"",fin:""});renderVac();$("vn"+(vRows.length-1)).focus()};
 const parisDay=ts=>{const f=new Intl.DateTimeFormat("fr-CA",{timeZone:"Europe/Paris",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(ts)),g=t=>f.find(x=>x.type===t).value;return g("year")+"-"+g("month")+"-"+g("day")};
@@ -794,10 +698,10 @@ $("vsave").onclick=async()=>{
  const deb=L.map(r=>r.debut);if(new Set(deb).size!==deb.length){$("verr").textContent="Deux périodes commencent le même jour.";return}
  L.sort((a,b)=>a.debut.localeCompare(b.debut));
  try{const r=await api.adminVacances(admin,L);
-  if(r&&r.ok){VACANCES=L;renderCal();render();closeD(vdlg);toast("Calendrier enregistré")}else adminErr($("verr"),r)}
+  if(r&&r.ok){cal.vacances=L;renderCal();render();closeD(vdlg);toast("Calendrier enregistré")}else adminErr($("verr"),r)}
  catch(err){$("verr").textContent=RESEAU}
 };
-async function loadVac(){try{const L=await api.vacances();if(Array.isArray(L)&&L.length){VACANCES=L.map(p=>({nom:String(p.nom),debut:String(p.debut),fin:String(p.fin)}));renderCal();render()}}catch(e){}}
+async function loadVac(){try{const L=await api.vacances();if(Array.isArray(L)&&L.length){cal.vacances=L.map(p=>({nom:String(p.nom),debut:String(p.debut),fin:String(p.fin)}));renderCal();render()}}catch(e){}}
 
 
 // ---------- notifications, pastille et raccourcis de l'icône ----------
@@ -914,8 +818,7 @@ function raccourci(){const a=actQ;actQ=null;const now=new Date(),x=mois().find(z
 renderCal();
 if(actif&&!cur())actif=comptes[0]?comptes[0].cle:"";
 view=moisProchain();
-if(configured&&!window.supabase){render();msg("Le service de réponses n'a pas pu se charger. Vérifie ta connexion puis recharge la page.","err");return}
-if(configured)sb=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseKey);
+if(!connecter()){render();msg("Le service de réponses n'a pas pu se charger. Vérifie ta connexion puis recharge la page.","err");return}
 render();
 // lien « Ne plus recevoir ces rappels » d'un e-mail : ?stop=<jeton>
 {const q=new URLSearchParams(location.search),j=q.get("stop");
@@ -942,22 +845,30 @@ render();
   else{const auto=(rv==="y"||rv==="n")&&!navigator.webdriver,go1=()=>send(auto?rv:null);
    if(document.visibilityState==="visible")go1();
    else document.addEventListener("visibilitychange",function v(){if(document.visibilityState==="visible"){document.removeEventListener("visibilitychange",v);go1()}})}}}
-// lien perso ouvert sur un autre appareil : ?moi=<clé secrète>
-{const q=new URLSearchParams(location.search),j=q.get("moi");
- if(j){history.replaceState(null,"",location.pathname+location.hash);
-  if(!/^[0-9a-f-]{36}$/i.test(j))toast("Lien perso incomplet : recopie-le en entier.","err",6000);
-  else api.lien(j).then(r=>{if(r&&r.ok){addCompte(String(r.cle),String(r.nom),j);render();baseMsg();toast("C'est bon : sur cet appareil, tu réponds pour "+r.nom+".","",6000)}
-   else toast("Ce lien perso n'est plus valable : demande le nouveau à l'admin.","err",8000)}).catch(()=>toast(RESEAU,"err",6000))}}
-loadVac().then(()=>{if(!moved)view=moisProchain();return load()});
+// lien perso ouvert sur un autre appareil : #moi=<clé secrète> (anciens liens : ?moi=)
+function lienPerso(){
+ const j=new URLSearchParams(location.hash.slice(1)).get("moi")||new URLSearchParams(location.search).get("moi");if(!j)return;
+ history.replaceState(null,"",location.pathname);
+ if(!/^[0-9a-f-]{36}$/i.test(j)){toast("Lien perso incomplet : recopie-le en entier.","err",6000);return}
+ api.lien(j).then(r=>{if(r&&r.ok){addCompte(String(r.cle),String(r.nom),j);render();baseMsg();toast("C'est bon : sur cet appareil, tu réponds pour "+r.nom+".","",6000)}
+  else toast("Ce lien perso n'est plus valable : demande le nouveau à l'admin.","err",8000)}).catch(()=>toast(RESEAU,"err",6000))}
+lienPerso();addEventListener("hashchange",lienPerso);
+let demarre=false;depuisCopie();
+(navigator.onLine===false?Promise.resolve():loadVac()).then(async()=>{if(!moved)view=moisProchain();await load();
+ // plus rien à venir ce mois-ci (dernière séance annulée) : on affiche le mois de la suivante
+ const p=moisProchain();
+ if(!moved&&ready&&p.s&&(p.y!==view.y||p.m!==view.m)&&!mois().some(x=>x.on&&x.end>new Date())){await go(p.y,p.m);moved=false}
+ demarre=true;if(actQ&&ready)raccourci()});
 // joueurs de cet appareil : nom mis à jour s'il a été renommé (même casse ou nouveau nom), retiré s'il n'existe plus
 // puis récupère sa clé secrète s'il a été connecté avant les clés (migration, invisible pour le joueur)
 const migre1=cle=>{const k=comptes.find(x=>x.cle===cle);if(k&&!k.j)cleDe(k).catch(()=>{})};
 comptes.slice().forEach(async c=>{try{const n=await api.nomDe(c.cle);
  if(n){if(n!==c.nom)renLocal(c.cle,c.cle,n);migre1(c.cle);return}
  const r=await api.renomme(c.cle).catch(()=>null);if(r&&r.cle){renLocal(c.cle,String(r.cle),String(r.nom));migre1(String(r.cle))}else logout(c.cle)}catch(e){}});
-let liveT;
-if(sb){try{const f=()=>{clearTimeout(liveT);liveT=setTimeout(load,400)};
- sb.channel("maj").on("postgres_changes",{event:"*",schema:"public",table:"reponses"},f).on("postgres_changes",{event:"*",schema:"public",table:"seances"},f).on("postgres_changes",{event:"*",schema:"public",table:"vacances"},()=>loadVac()).subscribe()}catch(e){}}
-setInterval(()=>{if(!document.hidden)load()},60000);
+// direct (Supabase Realtime) ; s'il est coupé, relecture chaque minute, sinon toutes les 5 min par sécurité
+let liveT,direct=false;
+ecouter(t=>{if(t==="vacances"){loadVac();return}clearTimeout(liveT);liveT=setTimeout(load,400)},ok=>{direct=ok});
+setInterval(()=>{if(!document.hidden&&(!direct||!ready||Date.now()-charge>3e5))load()},60000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});
+addEventListener("online",()=>{loadVac();load()});
 })();
