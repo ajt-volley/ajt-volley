@@ -869,7 +869,7 @@ function lienWidget(){
     const r=await api.widgetLier(j,k);
     if(r&&r.ok){box.textContent="";$("wgtxt").textContent="C'est fait : le widget répond pour "+r.nom+".";$("wgst").textContent="Reviens au widget et touche « C'est fait ».";return}
     libre();if(r&&r.erreur==="JETON"){closeD($("wgdlg"));perdu(c,"JETON")}
-    else err(r&&r.erreur==="PERIME"?"Demande trop ancienne : dans le widget, touche « Recommencer ».":"Erreur.")}
+    else err(r&&r.erreur==="PERIME"?"Demande trop ancienne : dans le widget, touche « C'est fait », puis « Autoriser ».":"Erreur.")}
    catch(e){libre();err(RESEAU)}};
   box.append(b)})}
 lienWidget();addEventListener("hashchange",lienWidget);
