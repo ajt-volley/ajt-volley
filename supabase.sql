@@ -103,6 +103,15 @@ create table if not exists public.push_abos (
   primary key (endpoint, cle)
 );
 create unique index if not exists push_abos_jeton on public.push_abos(jeton);
+-- Widget d'écran d'accueil (Android, appli Claude) : le widget ne reçoit jamais la clé du joueur, seulement son propre secret,
+-- qui ne sert qu'à répondre. code = numéro montré dans le lien d'autorisation ; cle vide = pas encore autorisé (15 min).
+create table if not exists public.widgets (
+  secret uuid primary key default gen_random_uuid(),
+  code   uuid not null unique default gen_random_uuid(),
+  cle    text references public.joueurs(cle) on update cascade on delete cascade,
+  cree   timestamptz not null default now()
+);
+alter table public.widgets enable row level security;   -- aucune règle : accès uniquement par les fonctions
 -- Clés VAPID du site (créées une fois par le workflow « Mise à jour Supabase ») : seule la publique sort, via push_cle().
 create table if not exists public.push_vapid (
   id    int primary key default 1 check (id = 1),
@@ -141,7 +150,7 @@ drop policy if exists "lecture" on public.vacances;
 create policy "lecture" on public.vacances for select to anon, authenticated using (true);
 
 revoke all on public.joueurs, public.reponses, public.seances, public.vacances, public.admin, public.profils, public.renoms,
-  public.push_abos, public.push_vapid, public.envois from anon, authenticated;
+  public.push_abos, public.push_vapid, public.envois, public.widgets from anon, authenticated;
 grant select (cle, nom, cree) on public.joueurs to anon, authenticated;   -- jamais la clé secrète
 grant select on public.reponses to anon, authenticated;   -- écriture via repondre()
 grant select on public.seances, public.vacances to anon, authenticated;   -- écriture via les fonctions admin
@@ -447,7 +456,7 @@ begin
   update joueurs set secret = case when coalesce(p_nouveau, false) then gen_random_uuid() else secret end, remis = true
     where cle = p_cle returning secret into s;
   if s is null then return json_build_object('erreur', 'INCONNU'); end if;
-  if coalesce(p_nouveau, false) then delete from push_abos where cle = p_cle; end if;
+  if coalesce(p_nouveau, false) then delete from push_abos where cle = p_cle; delete from widgets where cle = p_cle; end if;
   return json_build_object('ok', true, 'jeton', s);
 end $$;
 
@@ -528,6 +537,52 @@ begin
   return json_build_object('ok', true, 'nom', n, 'statut', p_statut);
 end $$;
 
+-- ---------- Widget d'écran d'accueil ----------
+-- 1. Le widget demande son secret et un code (60 demandes en attente au plus).
+create or replace function public.widget_creer() returns json
+language plpgsql security definer set search_path = public as $$
+declare s uuid; k uuid;
+begin
+  delete from widgets where cle is null and cree < now() - interval '1 hour';
+  if (select count(*) from widgets where cle is null) >= 60 then return json_build_object('erreur', 'TROP'); end if;
+  insert into widgets default values returning secret, code into s, k;
+  return json_build_object('ok', true, 'secret', s, 'code', k);
+end $$;
+
+-- 2. Le joueur l'autorise depuis la page (lien #widget=<code>, moins de 15 min) avec sa clé. 5 widgets au plus par joueur.
+create or replace function public.widget_lier(p_jeton uuid, p_code uuid) returns json
+language plpgsql security definer set search_path = public as $$
+declare c text; n text;
+begin
+  select cle, nom into c, n from joueurs where secret = p_jeton;
+  if c is null then return json_build_object('erreur', 'JETON'); end if;
+  update widgets set cle = c, cree = now()
+    where code = p_code and (cle = c or (cle is null and cree > now() - interval '15 minutes'));
+  if not found then return json_build_object('erreur', 'PERIME'); end if;
+  delete from widgets where cle = c and secret not in (select secret from widgets where cle = c order by cree desc, secret limit 5);
+  return json_build_object('ok', true, 'nom', n);
+end $$;
+
+-- 3. Le widget regarde s'il est autorisé, et pour qui (cle vide = pas encore).
+create or replace function public.widget_etat(p_code uuid) returns json
+language sql stable security definer set search_path = public as $$
+  select coalesce((select json_build_object('ok', true, 'cle', w.cle, 'nom', j.nom)
+    from widgets w left join joueurs j on j.cle = w.cle where w.code = p_code), json_build_object('erreur', 'INCONNU'));
+$$;
+
+-- 4. Réponse Oui/Non : le secret ne permet rien d'autre. Séance d'hier à +45 jours.
+create or replace function public.widget_repondre(p_secret uuid, p_jour text, p_statut text) returns json
+language plpgsql security definer set search_path = public as $$
+declare c text; n text; err text := jour_erreur(p_jour, 45);
+begin
+  select w.cle, j.nom into c, n from widgets w join joueurs j on j.cle = w.cle where w.secret = p_secret;
+  if c is null then return json_build_object('erreur', 'INCONNU'); end if;
+  if coalesce(p_statut, '') not in ('y', 'n') then return json_build_object('erreur', 'INVALIDE'); end if;
+  if err is not null then return json_build_object('erreur', err); end if;
+  perform noter(c, n, p_jour, p_statut);
+  return json_build_object('ok', true, 'nom', n, 'statut', p_statut);
+end $$;
+
 revoke all on function public.admin_check(text), public.admin_connexion(text),
   public.admin_seance(text, text, boolean, numeric, numeric, text), public.admin_retablir(text, text),
   public.admin_vacances(text, jsonb), public.admin_supprimer_joueur(text, text, boolean),
@@ -536,7 +591,8 @@ revoke all on function public.admin_check(text), public.admin_connexion(text),
   public.joueur_profil(uuid, text, text, smallint, boolean), public.rappel_stop(uuid), public.reponse_mail(uuid, text, text), public.anniversaires(), public.absences(),
   public.inscrire(text), public.lien_perso(uuid), public.cle_existante(text), public.repondre(uuid, jsonb), public.admin_lien(text, text, boolean),
   public.renommer(text, text), public.definir_code_admin(text), public.jour_erreur(text, int), public.noter(text, text, text, text),
-  public.push_cle(), public.push_abonner(uuid, text, text, text), public.push_retirer(uuid, text), public.reponse_push(uuid, text, text)
+  public.push_cle(), public.push_abonner(uuid, text, text, text), public.push_retirer(uuid, text), public.reponse_push(uuid, text, text),
+  public.widget_creer(), public.widget_lier(uuid, uuid), public.widget_etat(uuid), public.widget_repondre(uuid, text, text)
   from public, anon, authenticated;
 grant execute on function public.admin_connexion(text),
   public.admin_seance(text, text, boolean, numeric, numeric, text), public.admin_retablir(text, text),
@@ -545,7 +601,8 @@ grant execute on function public.admin_connexion(text),
   public.admin_renommer_joueur(text, text, text), public.renommer_joueur(uuid, text), public.nouveau_nom(text),
   public.joueur_profil(uuid, text, text, smallint, boolean), public.rappel_stop(uuid), public.reponse_mail(uuid, text, text), public.anniversaires(), public.absences(),
   public.inscrire(text), public.lien_perso(uuid), public.cle_existante(text), public.repondre(uuid, jsonb), public.admin_lien(text, text, boolean),
-  public.push_cle(), public.push_abonner(uuid, text, text, text), public.push_retirer(uuid, text), public.reponse_push(uuid, text, text)
+  public.push_cle(), public.push_abonner(uuid, text, text, text), public.push_retirer(uuid, text), public.reponse_push(uuid, text, text),
+  public.widget_creer(), public.widget_lier(uuid, uuid), public.widget_etat(uuid), public.widget_repondre(uuid, text, text)
   to anon, authenticated;
 
 -- ---------- Mises à jour en direct sur les écrans ouverts ----------

@@ -140,7 +140,11 @@ Notifications bloquées ? Il y a 3 autorisations : le téléphone autorise le na
 - Pastille sur l'icône de l'appli tant que la prochaine séance attend ta réponse (Android, iPhone, ordinateur).
 - **Appui long sur l'icône** (Android) : « Oui, je viens » / « Non, pas cette fois » pour la prochaine séance ; ces deux raccourcis peuvent être glissés sur l'écran d'accueil comme des boutons.
 
-Mêmes règles que les relances : rien dès 8 oui, rien pour un « Jamais le lundi/jeudi », ni pendant vacances / férié / annulation. Les clés d'envoi (VAPID) sont créées automatiquement dans la base par le workflow « Mise à jour Supabase » : aucun secret à ajouter. Essai : **Actions → Relances WhatsApp → Run workflow → `push`** (envoie une notification d'essai aux téléphones activés depuis moins de 2 h). Textes : bloc `"push"` de `scripts/textes-relances.json`. Un vrai widget d'écran d'accueil (comme la météo) n'est pas possible pour un site installé sur Android ou iPhone : il faudrait une appli publiée sur les stores.
+Mêmes règles que les relances : rien dès 8 oui, rien pour un « Jamais le lundi/jeudi », ni pendant vacances / férié / annulation. Les clés d'envoi (VAPID) sont créées automatiquement dans la base par le workflow « Mise à jour Supabase » : aucun secret à ajouter. Essai : **Actions → Relances WhatsApp → Run workflow → `push`** (envoie une notification d'essai aux téléphones activés depuis moins de 2 h). Textes : bloc `"push"` de `scripts/textes-relances.json`. Un site installé ne peut pas fournir lui-même de widget d'écran d'accueil (comme la météo).
+
+## Widget Android (appli Claude)
+
+Widget de l'organisateur, posé depuis l'appli Claude sur Android : prochaine séance, nombre de présents, boutons **Oui / Non** sans ouvrir la page. Il ne contient aucune clé : au premier usage, **Relier** puis **Autoriser** ouvre le site, qui demande confirmation au joueur (lien valable 15 min). Le widget reçoit alors un secret à lui, qui ne permet que de répondre Oui/Non pour ce joueur. Pour le couper : Administration → Joueurs inscrits → 🔗 → changer le lien.
 
 ## Rappels e-mail personnels (Gmail, gratuit)
 

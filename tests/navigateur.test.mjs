@@ -70,7 +70,7 @@ test("démonstration : admin annule une séance, change une réponse, ajoute des
 });
 
 // ---------- faux serveur Supabase (API REST), pour tester js/api.js comme en vrai ----------
-const CLE = "11111111-1111-4111-8111-111111111111";
+const CLE = "11111111-1111-4111-8111-111111111111", CODE = "22222222-2222-4222-8222-222222222222";
 function faux() {
   const b = { joueurs: [{ cle: "bob", nom: "Bob", cree: "2026-12-01" }], reponses: [{ cle: "bob", nom: "Bob", jour: JOUR, statut: "y" }], seances: [], vacances: [], appels: [], panne: false, retard: 0 };
   b.init = async page => page.route("https://test.supabase.co/**", async route => {
@@ -81,6 +81,7 @@ function faux() {
     if (q.method() === "OPTIONS") return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
     if (t === "rpc/inscrire") { const cle = a.p_nom.toLowerCase(); if (b.joueurs.some(j => j.cle === cle)) return rep('{"erreur":"PRIS"}'); b.joueurs.push({ cle, nom: a.p_nom, cree: JOUR }); return rep(JSON.stringify({ ok: true, cle, nom: a.p_nom, jeton: CLE })); }
     if (t === "rpc/lien_perso") return rep(a.p_jeton === CLE ? '{"ok":true,"cle":"bob","nom":"Bob"}' : '{"erreur":"JETON"}');
+    if (t === "rpc/widget_lier") return rep(a.p_jeton === CLE && a.p_code === CODE ? '{"ok":true,"nom":"Bob"}' : '{"erreur":"PERIME"}');
     if (t === "rpc/admin_connexion") return rep('{"ok":true}');
     if (t === "rpc/admin_reponse") return rep('{"erreur":"INCONNU"}');
     if (t === "rpc/reponse_mail") return rep(JSON.stringify({ ok: true, cle: "bob", nom: "Bob", statut: a.p_statut }));
@@ -124,6 +125,17 @@ test("Supabase : lien perso (nouveau et ancien format), clé retirée de l'adres
   for (const s of ["#moi=", "?moi="]) { const b = faux(), { page, ctx } = await ouvrir({ init: b.init, suite: s + CLE }); await page.waitForSelector("#me:text('Bob')"); assert.ok(!page.url().includes(CLE)); await ctx.close(); }
   const b = faux(), { page, ctx } = await ouvrir({ init: b.init }); await page.waitForSelector(".row.next");
   await page.goto(url + "#moi=" + CLE); await page.waitForSelector("#me:text('Bob')"); await ctx.close();   // page déjà ouverte
+});
+
+test("Supabase : autoriser le widget Android demande une confirmation", async () => {
+  demo = false; const b = faux(), { page, erreurs, ctx } = await ouvrir({ init: b.init, suite: "#widget=" + CODE });
+  await page.waitForSelector("#wgst:text('lien perso')"); assert.equal(await page.locator("#wgb button").count(), 0);   // joueur inconnu ici
+  await page.goto(url + "#moi=" + CLE); await page.waitForSelector("#me:text('Bob')"); await page.click("#wgdlg [data-close]");
+  await page.goto(url + "#widget=" + CODE); const oui = page.locator("#wgb button:text('Autoriser pour Bob')"); await oui.waitFor();
+  assert.ok(!b.appels.includes("rpc/widget_lier")); assert.ok(!page.url().includes(CODE));
+  await oui.click(); await page.waitForSelector("#wgtxt:text('le widget répond pour Bob')");
+  await page.click("#wgdlg [data-close]"); await page.goto(url + "#widget=" + CLE); await oui.click(); await page.waitForSelector("#wgerr:text('trop ancienne')");
+  assert.deepEqual(erreurs, []); await ctx.close();
 });
 
 test("Supabase : peu de requêtes quand rien ne change", async () => {
