@@ -1,7 +1,7 @@
 // Interface de la page. Règles du calendrier : js/calendrier.js ; accès aux données : js/api.js.
 // ?v= : même numéro partout (index.html et imports), vérifié par tests/page.test.mjs.
-import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=20";
-import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter} from "./js/api.js?v=20";
+import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=21";
+import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter} from "./js/api.js?v=21";
 (function(){
 const CFG=window.VOLLEY_CONFIG||{};
 const LIEU=Object.assign({nom:"Collège du Taillan-Médoc",adresse:"129 Av. de Soulac, 33320 Le Taillan-Médoc",lat:null,lon:null},CFG.lieu||{});
@@ -853,6 +853,26 @@ function lienPerso(){
  api.lien(j).then(r=>{if(r&&r.ok){addCompte(String(r.cle),String(r.nom),j);render();baseMsg();toast("C'est bon : sur cet appareil, tu réponds pour "+r.nom+".","",6000)}
   else toast("Ce lien perso n'est plus valable : demande le nouveau à l'admin.","err",8000)}).catch(()=>toast(RESEAU,"err",6000))}
 lienPerso();addEventListener("hashchange",lienPerso);
+// widget Android : #widget=<code> → le joueur l'autorise à répondre pour lui (le widget ne reçoit jamais sa clé)
+function lienWidget(){
+ const k=new URLSearchParams(location.hash.slice(1)).get("widget");if(!k)return;
+ history.replaceState(null,"",location.pathname);
+ const box=$("wgb"),err=t=>{$("wgerr").textContent=t};box.textContent="";$("wgst").textContent="";err("");
+ openD($("wgdlg"));
+ if(!/^[0-9a-f-]{36}$/i.test(k)){$("wgtxt").textContent="";err("Lien incomplet : retouche « Autoriser » dans le widget.");return}
+ if(!comptes.length){$("wgtxt").textContent="Ce navigateur ne connaît pas encore ton prénom.";
+  $("wgst").textContent="Ouvre d'abord ton lien perso ici (Mon prénom → Mon lien perso, là où tu réponds d'habitude), puis retouche « Autoriser » dans le widget.";return}
+ $("wgtxt").textContent="Il pourra seulement répondre Oui ou Non à ta place. Continue uniquement si tu viens de toucher « Autoriser » dans ton widget.";
+ comptes.forEach(c=>{const b=document.createElement("button");b.type="button";b.className="btn";b.textContent="Autoriser pour "+c.nom;
+  b.onclick=async()=>{const T=[...box.children],libre=()=>T.forEach(x=>{x.disabled=false});T.forEach(x=>{x.disabled=true});err("");
+   try{const j=await cleDe(c);if(!j){closeD($("wgdlg"));return}
+    const r=await api.widgetLier(j,k);
+    if(r&&r.ok){box.textContent="";$("wgtxt").textContent="C'est fait : le widget répond pour "+r.nom+".";$("wgst").textContent="Reviens au widget et touche « C'est fait ».";return}
+    libre();if(r&&r.erreur==="JETON"){closeD($("wgdlg"));perdu(c,"JETON")}
+    else err(r&&r.erreur==="PERIME"?"Demande trop ancienne : dans le widget, touche « Recommencer ».":"Erreur.")}
+   catch(e){libre();err(RESEAU)}};
+  box.append(b)})}
+lienWidget();addEventListener("hashchange",lienWidget);
 let demarre=false;depuisCopie();
 (navigator.onLine===false?Promise.resolve():loadVac()).then(async()=>{if(!moved)view=moisProchain();await load();
  // plus rien à venir ce mois-ci (dernière séance annulée) : on affiche le mois de la suivante

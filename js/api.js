@@ -36,6 +36,7 @@ const local={
  async profil(j,email,anniv,absent,rappel){const cle=secCle(j);if(!cle)return {erreur:"JETON"};const P=D.get("vb_demo_prof",{});if(!email&&!anniv&&absent==null)delete P[cle];else P[cle]={email,anniv,absent,rappel:!!email&&(rappel==null?!!(P[cle]||{}).rappel:rappel)};D.put("vb_demo_prof",P);return {ok:true}},
  async rappelStop(){return {erreur:"INCONNU"}},
  async pushCle(){return null},async pushAbo(){return {ok:true}},async pushRetire(){return {ok:true}},
+ async widgetLier(j){const c=secCle(j);return c?{ok:true,nom:D.get("vb_demo_noms",{})[c]}:{erreur:"JETON"}},
  async repMail(j,jour,statut){const N=D.get("vb_demo_noms",{}),c=Object.keys(N)[0];if(!c)return {erreur:"INCONNU"};if(statut)this._put([{cle:c,nom:N[c],jour,statut}]);
   const r=D.get("vb_demo_rep",[]).find(x=>x.cle===c&&x.jour===jour);return {ok:true,cle:c,nom:N[c],statut:r?r.statut:null}},
  async absences(){const N=D.get("vb_demo_noms",{});return Object.entries(D.get("vb_demo_prof",{})).filter(([c,p])=>p.absent!=null&&N[c]).map(([c,p])=>({cle:c,nom:N[c],jour:p.absent}))},
@@ -91,6 +92,7 @@ const distant={
  async pushCle(){return rpc("push_cle",{})},
  async pushAbo(j,s){return rpc("push_abonner",{p_jeton:j,p_endpoint:s.endpoint,p_p256dh:s.keys.p256dh,p_auth:s.keys.auth})},
  async pushRetire(j,ep){return rpc("push_retirer",{p_jeton:j,p_endpoint:ep})},
+ async widgetLier(j,code){return rpc("widget_lier",{p_jeton:j,p_code:code})},
  async repMail(jeton,jour,statut){return rpc("reponse_mail",{p_jeton:jeton,p_jour:jour,p_statut:statut||null})},
  async absences(){return rpc("absences",{})},
  async anniversaires(){return rpc("anniversaires",{})},

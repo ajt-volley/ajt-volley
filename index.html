@@ -24,10 +24,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Volley AJT">
-<link rel="stylesheet" href="app.css?v=20">
+<link rel="stylesheet" href="app.css?v=21">
 <script src="js/supabase-2.119.2.js" defer></script>
 <script src="config.js" defer></script>
-<script type="module" src="app.js?v=20"></script>
+<script type="module" src="app.js?v=21"></script>
 </head>
 <body>
 <header>
@@ -158,6 +158,14 @@
  <div class="rbt"><button class="btn y" id="ry" type="button" aria-pressed="false">✅ Oui, je viens</button><button class="btn n" id="rn" type="button" aria-pressed="false">❌ Non, pas cette fois</button></div>
  <p class="hint" id="rst" role="status"></p>
  <p class="err" id="rerr" role="alert"></p>
+</div></dialog>
+
+<dialog id="wgdlg" aria-labelledby="wgt"><div class="dl">
+ <h3><span id="wgt">Autoriser le widget</span><button class="x" data-close aria-label="Fermer">×</button></h3>
+ <p id="wgtxt"></p>
+ <div id="wgb"></div>
+ <p class="hint" id="wgst" role="status"></p>
+ <p class="err" id="wgerr" role="alert"></p>
 </div></dialog>
 
 <dialog id="mdlg" aria-labelledby="mdt"><div class="dl">

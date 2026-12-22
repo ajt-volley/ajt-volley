@@ -28,10 +28,10 @@ test("droits : seules les fonctions prévues sont appelables depuis la page", ()
     where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute');`);
   assert.deepEqual(L, ["absences", "admin_connexion", "admin_lien", "admin_profils", "admin_renommer_joueur", "admin_reponse", "admin_retablir", "admin_seance",
     "admin_supprimer_joueur", "admin_vacances", "anniversaires", "cle_existante", "inscrire", "joueur_profil", "lien_perso", "nouveau_nom", "push_abonner", "push_cle",
-    "push_retirer", "rappel_stop", "renommer_joueur", "repondre", "reponse_mail", "reponse_push"]);
+    "push_retirer", "rappel_stop", "renommer_joueur", "repondre", "reponse_mail", "reponse_push", "widget_creer", "widget_etat", "widget_lier", "widget_repondre"]);
 });
 test("droits : secrets illisibles, aucune écriture directe", () => {
-  for (const t of ["admin", "profils", "renoms", "push_abos", "push_vapid", "envois"]) interdit(`select * from ${t};`);
+  for (const t of ["admin", "profils", "renoms", "push_abos", "push_vapid", "envois", "widgets"]) interdit(`select * from ${t};`);
   interdit("select secret from joueurs;"); interdit("select * from joueurs;");
   interdit(`insert into reponses(cle, nom, jour, statut) values ('x', 'x', '${demain}', 'y');`);
   interdit("delete from reponses;"); interdit("update joueurs set nom = 'x';"); interdit("delete from seances;"); interdit("insert into vacances values ('2027-01-01','2027-01-02','x');");
@@ -71,6 +71,24 @@ test("notification : abonnement puis réponse", () => {
   const j = sql("select jeton from push_abos;");
   assert.equal(rpc("reponse_push", j, demain, "y").nom, "Bob"); assert.equal(rpc("reponse_push", j, demain, "z").erreur, "INVALIDE");
 });
+test("widget : autorisé par le joueur, ne peut que répondre, coupé avec le lien perso", () => {
+  const w = rpc("widget_creer"), autre = rpc("widget_creer");
+  assert.equal(rpc("widget_etat", w.code).cle, null); assert.equal(rpc("widget_repondre", w.secret, demain, "y").erreur, "INCONNU");
+  assert.equal(rpc("widget_lier", autre.secret, w.code).erreur, "JETON");
+  assert.equal(rpc("widget_lier", bob, w.code).nom, "Bob"); assert.equal(rpc("widget_etat", w.code).cle, "bob");
+  assert.equal(rpc("widget_lier", ana, w.code).erreur, "PERIME");                     // déjà pris par un autre joueur
+  assert.equal(rpc("widget_repondre", w.code, demain, "y").erreur, "INCONNU");         // le code du lien ne permet pas de répondre
+  assert.equal(rpc("repondre", w.secret, []).erreur, "JETON");                         // ni le secret d'agir comme le joueur
+  assert.equal(rpc("widget_repondre", w.secret, demain, "n").statut, "n");
+  assert.equal(sql(`select statut from reponses where cle = 'bob' and jour = '${demain}';`), "n");
+  assert.equal(rpc("widget_repondre", w.secret, demain, "z").erreur, "INVALIDE"); assert.equal(rpc("widget_repondre", w.secret, addD(auj, 60), "y").erreur, "DATE");
+  sql(`update widgets set cree = now() - interval '16 minutes' where code = '${autre.code}';`);
+  assert.equal(rpc("widget_lier", bob, autre.code).erreur, "PERIME");
+  for (let i = 0; i < 6; i++) assert.ok(rpc("widget_lier", ana, rpc("widget_creer").code).ok);
+  assert.equal(sql("select count(*) from widgets where cle = 'ana b.';"), "5");
+  sql("insert into widgets(cle) select null from generate_series(1, 60);"); assert.equal(rpc("widget_creer").erreur, "TROP");
+  sql("delete from widgets where cle is null;");
+});
 test("renommer garde réponses, profil, clé et abonnement", () => {
   assert.equal(rpc("renommer_joueur", bob, "Ana B.").erreur, "PRIS");
   assert.equal(rpc("renommer_joueur", bob, "Bob M.").cle, "bob m.");
@@ -86,6 +104,7 @@ test("admin : séance, vacances, lien changé, blocage après 5 codes faux", () 
   assert.equal(sql("select count(*) from vacances;"), "1");   // liste refusée : l'ancienne est gardée
   const n = rpc("admin_lien", CODE, "bob m.", true).jeton;
   assert.equal(rpc("repondre", bob, []).erreur, "JETON"); assert.ok(rpc("lien_perso", n).ok);
+  assert.equal(sql("select count(*) from widgets where cle = 'bob m.';"), "0");
   for (let i = 0; i < 4; i++) assert.equal(rpc("admin_connexion", "faux").erreur, "CODE");
   assert.equal(rpc("admin_connexion", "faux").erreur, "BLOQUE"); assert.equal(rpc("admin_connexion", CODE).erreur, "BLOQUE");
   sql("update admin set bloque_jusqua = null;"); assert.ok(rpc("admin_connexion", CODE).ok);
