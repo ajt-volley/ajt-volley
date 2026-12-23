@@ -40,7 +40,10 @@ def coupure(x): urllib.request.urlopen(f"http://localhost:3000/coupure?{x}").rea
 def etape(t): print("✓", t, flush=True)
 
 api = int(adb("shell", "getprop", "ro.build.version.sdk")); print("Android API", api)
-adb("root"); time.sleep(4); adb("wait-for-device")
+for _ in range(5):   # le démarrage du téléphone virtuel n'est pas toujours fini
+    if subprocess.run(["adb", "root"], capture_output=True).returncode == 0: break
+    time.sleep(5)
+time.sleep(4); adb("wait-for-device")
 adb("shell", "settings", "put", "global", "window_animation_scale", "0", ok=False)
 
 adb("shell", "settings", "put", "global", "hide_error_dialogs", "1", ok=False)   # lanceur lent du téléphone virtuel
@@ -80,7 +83,9 @@ coupure(1); toucher("^Oui, répondre"); trouver("^Oui, c'est ta réponse"); trou
 coupure(0); adb("shell", "cmd", "jobscheduler", "run", "-f", PAQUET, "1", ok=False); attendre(R, "y", 90); etape("réponse envoyée au retour du réseau")
 
 # 5. Autorisation retirée par l'admin
-sql("delete from widgets"); trouver("^Non, répondre"); toucher("^Non, répondre"); trouver("^Relier$"); assert sql(R) == "y"; etape("widget coupé : Relier")
+sql("delete from widgets"); n = trouver("^Non, répondre|^Relier$")   # la relecture automatique a pu le voir avant nous
+if n.get("text") != "Relier": toucher("^Non, répondre|^Relier$")
+trouver("^Relier$"); assert sql(R) == "y"; etape("widget coupé : Relier")
 photo("coupe")
 
 J = adb("logcat", "-d")
