@@ -63,7 +63,9 @@ test("démonstration : admin annule une séance, change une réponse, ajoute des
   await page.waitForSelector("#estate:text('gymnase fermé')");
   await page.click("#enext"); assert.match(await page.textContent("#edt"), /Lun\. 11/);
   await page.click("#edlg [data-close]"); assert.match(await page.textContent("#list"), /Annulée · gymnase fermé/);
-  await page.click("#admbtn"); await page.click("#admvac"); await page.click("#vadd");
+  await page.click("#admbtn"); await page.click("#admvac");
+  await page.click("#vfer summary"); assert.match(await page.textContent("#vferl"), /Lundi de Pâques/); assert.match(await page.textContent("#vfin"), /Vacances connues jusqu'au/);
+  await page.click("#vadd");
   const l = page.locator(".vrow").last(); await l.locator(".vn").fill("Tournoi"); await l.locator(".vb").fill("2027-01-18"); await l.locator(".vf").fill("2027-01-25");
   await page.click("#vsave"); await page.waitForSelector("#list :text('Vacances de Tournoi')");
   assert.deepEqual(erreurs, []); await ctx.close();
@@ -165,5 +167,9 @@ test("appli Android : proposée sur Android, plus une fois le site ouvert depuis
   await page.goto(url); await page.click("#me"); await page.click("#apkrow"); await page.waitForSelector("#hok:text('Télécharger')");
   await page.goto(url + "?appli=1"); await page.click("#me"); await page.waitForSelector("#dlg[open]");
   assert.ok(await page.locator("#apkrow").isHidden()); assert.ok(await page.locator("#instrow").isHidden()); assert.ok(!page.url().includes("appli"));
+  await page.reload(); await page.click("#me"); assert.ok(await page.locator("#apkrow").isHidden());
+  // appli désinstallée : le navigateur la propose de nouveau, même après l'ancienne version du site
+  const p2 = await ctx.newPage(); await p2.goto(url); await p2.evaluate(() => { localStorage.setItem("vb_apk", "1"); localStorage.setItem("vb_inst", "fait"); }); await p2.reload();
+  await p2.click("#me"); await p2.waitForSelector("#dlg[open]"); assert.ok(await p2.locator("#apkrow").isVisible()); assert.ok(await p2.locator("#instrow").isVisible());
   await ctx.close();
 });

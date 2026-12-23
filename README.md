@@ -89,7 +89,7 @@ Postez le lien dans le groupe WhatsApp « Volley-ball Taillan ». Sur téléphon
   en haut l'état (« ✅ Séance 17h30 – 19h30 ») ; **Oui / Non en face de chaque joueur** (toucher à nouveau efface la réponse, enregistré tout de suite,
   filtres Tous / Oui / Non / Sans réponse, recherche) ; « Modifier » déplie l'annulation, l'horaire et le motif. Les flèches ‹ › passent à la séance
   précédente ou suivante (même le mois d'après) sans fermer la fenêtre. « + Ajouter une séance exceptionnelle » sous la liste. Fonctionne aussi pour une séance passée.
-  Menu « Administration » : **Joueurs inscrits** (🔗 lien perso à renvoyer en privé à un joueur qui change d'appareil, avec « Changer le lien » si l'ancien a fuité ; ✎ renommer ; « Retirer » un nom) et **Vacances scolaires** (« Récupérer les dates officielles » → vérifier → « Enregistrer »).
+  Menu « Administration » : **Joueurs inscrits** (🔗 lien perso à renvoyer en privé à un joueur qui change d'appareil, avec « Changer le lien » si l'ancien a fuité ; ✎ renommer ; « Retirer » un nom) et **Calendrier** (vacances : « Récupérer les dates officielles » → vérifier → « Enregistrer » ; jours fériés et ponts à venir en lecture seule ; ⚠️ quand il reste moins de 4 mois de dates). Les joueurs voient ces jours directement dans la liste des séances.
   Après 5 codes faux, l'accès est bloqué 15 minutes.
 
 ## Mise à jour de la base (après une nouvelle version)
@@ -104,7 +104,7 @@ Résultat attendu : une ligne `admin_reponse`.
 
 ## Entretien
 
-- **Chaque été** : Administration → Vacances scolaires → Récupérer les dates officielles → Enregistrer.
+- **Chaque été** : Administration → Calendrier → Récupérer les dates officielles → Enregistrer.
 - **Lieu exact** : si l'itinéraire tombe à côté de l'entrée du gymnase, mettez les coordonnées GPS dans `config.js` (`lat:` et `lon:`).
 - **Changer de créneaux** : ligne `creneaux` de `config.js` (ex. `{ 1: [18, 20], 4: [17.5, 19.5] }`).
 - **Supabase gratuit** : mis en pause après 7 jours sans aucune visite (pas le cas en saison). Sinon : bouton **Restore project**.

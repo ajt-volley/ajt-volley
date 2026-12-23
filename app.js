@@ -1,7 +1,7 @@
 // Interface de la page. Règles du calendrier : js/calendrier.js ; accès aux données : js/api.js.
 // ?v= : même numéro partout (index.html et imports), vérifié par tests/page.test.mjs.
-import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=23";
-import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter} from "./js/api.js?v=23";
+import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=24";
+import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter} from "./js/api.js?v=24";
 (function(){
 const CFG=window.VOLLEY_CONFIG||{};
 const LIEU=Object.assign({nom:"Collège du Taillan-Médoc",adresse:"129 Av. de Soulac, 33320 Le Taillan-Médoc",lat:null,lon:null},CFG.lieu||{});
@@ -130,8 +130,6 @@ function renderSum(L,by,nextS,myCle,now,avant){
  pastille(ready&&myCle&&nextS?((by[nextS.s]||[]).some(r=>r.cle===myCle)||absJ(myCle,nextS.s)?0:1):null);
  if(todo.length>1)s.insertAdjacentHTML("afterend",`<div class="sum" id="todo"><span><b>${todo.length}</b> sans réponse de ta part</span><span class="sp"></span><button class="mini y" data-allv="y">Tout oui</button><button class="mini n" data-allv="n">Tout non</button></div>`);
 }
-
-function renderCal(){$("cal").innerHTML=cal.vacances.map(p=>`<tr><td>${esc(p.nom)}</td><td>${esc(fmtCourt(p.debut))} ${esc(p.debut.slice(0,4))}</td><td>${esc(fmtCourt(p.fin))}</td></tr>`).join("")}
 
 let msgT;
 function msg(t,cls){const m=$("msg");m.textContent=t;m.className=cls||""}
@@ -659,14 +657,24 @@ $("rlist").addEventListener("click",async e=>{
 });
 edlg.addEventListener("close",()=>{rDay=null;eDay=null;load()});
 
-// vacances
+// calendrier (admin) : vacances modifiables, jours fériés et ponts en lecture seule
 let vRows=[];
+const vConnu=()=>cal.vacances.reduce((m,p)=>p.fin>m?p.fin:m,"");
+const vBientot=()=>vConnu()<addD(iso(new Date()),120);   // moins de 4 mois de dates : il faut récupérer la suite
+const majCal=()=>{$("admvacs").textContent=vBientot()?"⚠️ Vacances à compléter":"Vacances, jours fériés et ponts"};majCal();
+function renderFer(){
+ const L=[],a=iso(new Date());
+ for(let s=a,f=addD(a,365);s<f;s=addD(s,1)){const c=cal.prevu(s);if(c.kind==="fer"||c.kind==="pont")L.push([s,c.why])}
+ $("vfern").textContent="("+L.length+")";
+ $("vferl").innerHTML=L.map(([s,w])=>`<tr><td>${esc(fmtCourt(s))} ${s.slice(0,4)}</td><td>${esc(w.replace("Férié · ",""))}</td></tr>`).join("");
+ const c=vConnu();$("vfin").textContent=!c?"⚠️ Aucune date de vacances : récupère les dates officielles.":(vBientot()?"⚠️ ":"")+"Vacances connues jusqu'au "+fmtCourt(c)+" "+c.slice(0,4)+(vBientot()?" : récupère les dates officielles.":".");
+}
 const vValid=r=>/^\d{4}-\d{2}-\d{2}$/.test(r.debut)&&/^\d{4}-\d{2}-\d{2}$/.test(r.fin)&&r.debut<r.fin&&r.nom;
 function vRead(){vRows=[].slice.call(document.querySelectorAll("#vlist .vrow")).map(el=>({nom:el.querySelector(".vn").value.trim(),debut:el.querySelector(".vb").value,fin:el.querySelector(".vf").value}))}
 function renderVac(){
  $("vlist").innerHTML=vRows.map((r,i)=>`<div class="vrow"><input class="vn" id="vn${i}" value="${esc(r.nom)}" placeholder="Nom (ex. Noël 2027)" maxlength="60" aria-label="Nom de la période"><button class="del" data-vdel="${i}" aria-label="Supprimer la période">×</button><div class="vd"><label><small>Du</small><input type="date" class="vb" value="${esc(r.debut)}"></label><label><small>Reprise</small><input type="date" class="vf" value="${esc(r.fin)}"></label></div></div>`).join("")||'<p class="hint">Aucune période.</p>';
 }
-$("admvac").onclick=()=>{closeD(xdlg);vRows=cal.vacances.map(p=>({nom:p.nom,debut:p.debut,fin:p.fin}));$("verr").textContent="";renderVac();openD(vdlg)};
+$("admvac").onclick=()=>{closeD(xdlg);vRows=cal.vacances.map(p=>({nom:p.nom,debut:p.debut,fin:p.fin}));$("verr").textContent="";$("vfer").open=false;renderFer();renderVac();openD(vdlg)};
 $("vlist").addEventListener("click",e=>{const b=e.target.closest("[data-vdel]");if(!b)return;vRead();vRows.splice(+b.dataset.vdel,1);renderVac()});
 $("vadd").onclick=()=>{vRead();vRows.push({nom:"",debut:"",fin:""});renderVac();$("vn"+(vRows.length-1)).focus()};
 const parisDay=ts=>{const f=new Intl.DateTimeFormat("fr-CA",{timeZone:"Europe/Paris",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(ts)),g=t=>f.find(x=>x.type===t).value;return g("year")+"-"+g("month")+"-"+g("day")};
@@ -698,10 +706,10 @@ $("vsave").onclick=async()=>{
  const deb=L.map(r=>r.debut);if(new Set(deb).size!==deb.length){$("verr").textContent="Deux périodes commencent le même jour.";return}
  L.sort((a,b)=>a.debut.localeCompare(b.debut));
  try{const r=await api.adminVacances(admin,L);
-  if(r&&r.ok){cal.vacances=L;renderCal();render();closeD(vdlg);toast("Calendrier enregistré")}else adminErr($("verr"),r)}
+  if(r&&r.ok){cal.vacances=L;majCal();render();closeD(vdlg);toast("Calendrier enregistré")}else adminErr($("verr"),r)}
  catch(err){$("verr").textContent=RESEAU}
 };
-async function loadVac(){try{const L=await api.vacances();if(Array.isArray(L)&&L.length){cal.vacances=L.map(p=>({nom:String(p.nom),debut:String(p.debut),fin:String(p.fin)}));renderCal();render()}}catch(e){}}
+async function loadVac(){try{const L=await api.vacances();if(Array.isArray(L)&&L.length){cal.vacances=L.map(p=>({nom:String(p.nom),debut:String(p.debut),fin:String(p.fin)}));majCal();render()}}catch(e){}}
 
 
 // ---------- notifications, pastille et raccourcis de l'icône ----------
@@ -788,7 +796,11 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 // installation : invite native (Chrome, Edge, Samsung…) sinon gestes à faire selon le navigateur
 addEventListener("beforeinstallprompt",e=>{e.preventDefault();bip=e;renderInst()});
 addEventListener("appinstalled",()=>{bip=null;store.set("vb_inst","fait");renderInst();toast("Appli installée 📲 : ouvre Volley AJT depuis ton écran d'accueil.","",6000)});
-const peutInst=()=>!installee&&store.get("vb_inst")!=="fait"&&(!!bip||isIOS||isAndroid);
+// site ouvert par l'appli Android (?appli=1) : retenu pour cette visite seulement, car le site ne peut pas savoir si l'appli est désinstallée ensuite
+let dansAppli=false;try{dansAppli=sessionStorage.getItem("vb_appli")==="1"}catch(e){}
+if(new URLSearchParams(location.search).has("appli")){dansAppli=true;try{sessionStorage.setItem("vb_appli","1")}catch(e){}history.replaceState(null,"",location.pathname+location.hash)}
+if(store.get("vb_apk")){store.del("vb_apk");store.del("vb_inst")}   // ancienne version : masquait l'installation pour toujours
+const peutInst=()=>!installee&&!dansAppli&&store.get("vb_inst")!=="fait"&&(!!bip||isIOS||isAndroid);
 function renderInst(){const ok=peutInst(),r=$("instrow"),c=$("inst"),plus=store.get("vb_inst")||"";
  if(r)r.hidden=!ok;
  if(c)c.hidden=!ok||!comptes.length||(/^\d{4}-/.test(plus)&&plus>iso(new Date()))}
@@ -804,10 +816,9 @@ function aideInstall(pourNotif){const N=NAVN[nav];
   nav==="iosautre"?"Pas de « Sur l'écran d'accueil » ? Ouvre ce site dans <b>Safari</b>.":isAndroid&&nav!=="chrome"?"💡 Avec <b>Chrome</b>, les rappels et leurs boutons Oui / Non marchent le mieux.":"",
   "J'ai compris")}
 $("instgo").onclick=installer;$("instrow").onclick=()=>{closeD(dlg);installer()};
-// appli Android (dossier android/, publiée par apk.yml) : elle ouvre le site avec ?appli=1, plus rien à installer sur ce téléphone
+// appli Android (dossier android/, publiée par apk.yml) : toujours proposée dans le navigateur, jamais dans l'appli
 const APK="https://github.com/ajt-volley/ajt-volley/releases/latest/download/volley-ajt.apk";
-if(new URLSearchParams(location.search).has("appli")){store.set("vb_inst","fait");store.set("vb_apk","1");history.replaceState(null,"",location.pathname+location.hash)}
-$("apkrow").hidden=!isAndroid||store.get("vb_apk")==="1";
+$("apkrow").hidden=!isAndroid||dansAppli;
 $("apkrow").onclick=()=>{closeD(dlg);aide("Appli Android","Le site en appli, avec un widget pour répondre depuis l'écran d'accueil :",["Touche <b>Télécharger</b>, puis ouvre <b>volley-ajt.apk</b>","Android demande une autorisation : <b>Paramètres</b> → <b>Autoriser cette source</b> → <b>Installer</b>","Appui long sur l'icône <b>Volley AJT</b> → <b>Oui / Non</b>, puis suis les étapes"],"","Télécharger",()=>{location.href=APK})};
 $("instno").onclick=()=>{const d=new Date();d.setDate(d.getDate()+30);store.set("vb_inst",iso(d));renderInst()};
 // appui long sur l'icône (Android) : « Oui, je viens » / « Non » → ?act=y|n, réponse à la prochaine séance
@@ -820,7 +831,6 @@ function raccourci(){const a=actQ;actQ=null;const now=new Date(),x=mois().find(z
  if(!rows.some(r=>r.cle===c.cle&&r.jour===x.s&&r.statut===a))apply([x.s],a,false);ok()}
 
 // ---------- démarrage ----------
-renderCal();
 if(actif&&!cur())actif=comptes[0]?comptes[0].cle:"";
 view=moisProchain();
 if(!connecter()){render();msg("Le service de réponses n'a pas pu se charger. Vérifie ta connexion puis recharge la page.","err");return}

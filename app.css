@@ -280,3 +280,4 @@ dialog::backdrop{background:#050a16b3}
 .dl .steps li{counter-increment:st;display:grid;grid-template-columns:26px 1fr;gap:10px;align-items:start;font-size:15px;line-height:1.4}
 .dl .steps li::before{content:counter(st);width:26px;height:26px;border-radius:50%;background:var(--pri);color:#fff;font-weight:700;font-size:13px;display:grid;place-items:center}
 .dl #hnote[hidden]{display:none}
+#vdlg h4{margin:0}#vfern{margin-left:.35em}
