@@ -131,8 +131,6 @@ function renderSum(L,by,nextS,myCle,now,avant){
  if(todo.length>1)s.insertAdjacentHTML("afterend",`<div class="sum" id="todo"><span><b>${todo.length}</b> sans réponse de ta part</span><span class="sp"></span><button class="mini y" data-allv="y">Tout oui</button><button class="mini n" data-allv="n">Tout non</button></div>`);
 }
 
-function renderCal(){$("cal").innerHTML=cal.vacances.map(p=>`<tr><td>${esc(p.nom)}</td><td>${esc(fmtCourt(p.debut))} ${esc(p.debut.slice(0,4))}</td><td>${esc(fmtCourt(p.fin))}</td></tr>`).join("")}
-
 let msgT;
 function msg(t,cls){const m=$("msg");m.textContent=t;m.className=cls||""}
 function baseMsg(){
@@ -659,14 +657,24 @@ $("rlist").addEventListener("click",async e=>{
 });
 edlg.addEventListener("close",()=>{rDay=null;eDay=null;load()});
 
-// vacances
+// calendrier (admin) : vacances modifiables, jours fériés et ponts en lecture seule
 let vRows=[];
+const vConnu=()=>cal.vacances.reduce((m,p)=>p.fin>m?p.fin:m,"");
+const vBientot=()=>vConnu()<addD(iso(new Date()),120);   // moins de 4 mois de dates : il faut récupérer la suite
+const majCal=()=>{$("admvacs").textContent=vBientot()?"⚠️ Vacances à compléter":"Vacances, jours fériés et ponts"};majCal();
+function renderFer(){
+ const L=[],a=iso(new Date());
+ for(let s=a,f=addD(a,365);s<f;s=addD(s,1)){const c=cal.prevu(s);if(c.kind==="fer"||c.kind==="pont")L.push([s,c.why])}
+ $("vfern").textContent="("+L.length+")";
+ $("vferl").innerHTML=L.map(([s,w])=>`<tr><td>${esc(fmtCourt(s))} ${s.slice(0,4)}</td><td>${esc(w.replace("Férié · ",""))}</td></tr>`).join("");
+ const c=vConnu();$("vfin").textContent=!c?"⚠️ Aucune date de vacances : récupère les dates officielles.":(vBientot()?"⚠️ ":"")+"Vacances connues jusqu'au "+fmtCourt(c)+" "+c.slice(0,4)+(vBientot()?" : récupère les dates officielles.":".");
+}
 const vValid=r=>/^\d{4}-\d{2}-\d{2}$/.test(r.debut)&&/^\d{4}-\d{2}-\d{2}$/.test(r.fin)&&r.debut<r.fin&&r.nom;
 function vRead(){vRows=[].slice.call(document.querySelectorAll("#vlist .vrow")).map(el=>({nom:el.querySelector(".vn").value.trim(),debut:el.querySelector(".vb").value,fin:el.querySelector(".vf").value}))}
 function renderVac(){
  $("vlist").innerHTML=vRows.map((r,i)=>`<div class="vrow"><input class="vn" id="vn${i}" value="${esc(r.nom)}" placeholder="Nom (ex. Noël 2027)" maxlength="60" aria-label="Nom de la période"><button class="del" data-vdel="${i}" aria-label="Supprimer la période">×</button><div class="vd"><label><small>Du</small><input type="date" class="vb" value="${esc(r.debut)}"></label><label><small>Reprise</small><input type="date" class="vf" value="${esc(r.fin)}"></label></div></div>`).join("")||'<p class="hint">Aucune période.</p>';
 }
-$("admvac").onclick=()=>{closeD(xdlg);vRows=cal.vacances.map(p=>({nom:p.nom,debut:p.debut,fin:p.fin}));$("verr").textContent="";renderVac();openD(vdlg)};
+$("admvac").onclick=()=>{closeD(xdlg);vRows=cal.vacances.map(p=>({nom:p.nom,debut:p.debut,fin:p.fin}));$("verr").textContent="";$("vfer").open=false;renderFer();renderVac();openD(vdlg)};
 $("vlist").addEventListener("click",e=>{const b=e.target.closest("[data-vdel]");if(!b)return;vRead();vRows.splice(+b.dataset.vdel,1);renderVac()});
 $("vadd").onclick=()=>{vRead();vRows.push({nom:"",debut:"",fin:""});renderVac();$("vn"+(vRows.length-1)).focus()};
 const parisDay=ts=>{const f=new Intl.DateTimeFormat("fr-CA",{timeZone:"Europe/Paris",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(ts)),g=t=>f.find(x=>x.type===t).value;return g("year")+"-"+g("month")+"-"+g("day")};
@@ -698,10 +706,10 @@ $("vsave").onclick=async()=>{
  const deb=L.map(r=>r.debut);if(new Set(deb).size!==deb.length){$("verr").textContent="Deux périodes commencent le même jour.";return}
  L.sort((a,b)=>a.debut.localeCompare(b.debut));
  try{const r=await api.adminVacances(admin,L);
-  if(r&&r.ok){cal.vacances=L;renderCal();render();closeD(vdlg);toast("Calendrier enregistré")}else adminErr($("verr"),r)}
+  if(r&&r.ok){cal.vacances=L;majCal();render();closeD(vdlg);toast("Calendrier enregistré")}else adminErr($("verr"),r)}
  catch(err){$("verr").textContent=RESEAU}
 };
-async function loadVac(){try{const L=await api.vacances();if(Array.isArray(L)&&L.length){cal.vacances=L.map(p=>({nom:String(p.nom),debut:String(p.debut),fin:String(p.fin)}));renderCal();render()}}catch(e){}}
+async function loadVac(){try{const L=await api.vacances();if(Array.isArray(L)&&L.length){cal.vacances=L.map(p=>({nom:String(p.nom),debut:String(p.debut),fin:String(p.fin)}));majCal();render()}}catch(e){}}
 
 
 // ---------- notifications, pastille et raccourcis de l'icône ----------
@@ -823,7 +831,6 @@ function raccourci(){const a=actQ;actQ=null;const now=new Date(),x=mois().find(z
  if(!rows.some(r=>r.cle===c.cle&&r.jour===x.s&&r.statut===a))apply([x.s],a,false);ok()}
 
 // ---------- démarrage ----------
-renderCal();
 if(actif&&!cur())actif=comptes[0]?comptes[0].cle:"";
 view=moisProchain();
 if(!connecter()){render();msg("Le service de réponses n'a pas pu se charger. Vérifie ta connexion puis recharge la page.","err");return}

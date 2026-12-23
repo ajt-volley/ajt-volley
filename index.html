@@ -93,12 +93,7 @@
    <p>Touche <b>📲 Installer l'appli</b> (sous la liste des séances, ou dans « Mon prénom ») : le site installe l'icône ou t'indique les 2-3 gestes pour ton navigateur. iPhone : Safari, <b>Partager</b>, puis <b>Sur l'écran d'accueil</b>. Android : menu <b>⋮</b>, puis <b>Installer l'appli</b> ou <b>Ajouter à l'écran d'accueil</b>. Conseil Android : avec <b>Chrome</b>, les rappels et leurs boutons Oui / Non marchent le mieux (Brave, Samsung, Firefox fonctionnent aussi, avec plus de réglages).</p>
    <p>Android : un <b>appui long sur l'icône</b> propose <b>Oui, je viens</b> / <b>Non, pas cette fois</b> pour la prochaine séance (glisse-les sur l'écran d'accueil pour en faire des boutons). Sur iPhone, les notifications ne marchent qu'avec l'appli installée ainsi.</p>
    <p><b>Widget Android</b> : « Mon prénom » → <b>🤖 Appli Android avec widget Oui / Non</b>. Ouvre le fichier téléchargé et autorise l'installation. Ensuite, appui long sur l'icône → <b>Oui / Non</b> pour relier et poser le widget : prochaine séance, présents et ta réponse, directement sur l'écran d'accueil.</p>
-   <p class="hint">Pas de séance pendant les vacances scolaires (zone A), les jours fériés et les ponts : voir le calendrier ci-dessous.</p>
-  </details>
-  <details>
-   <summary>Calendrier pris en compte</summary>
-   <table><thead><tr><th>Vacances zone A</th><th>Du</th><th>Reprise</th></tr></thead><tbody id="cal"></tbody></table>
-   <p>Jours fériés et ponts (lundi avant un mardi férié) calculés automatiquement. L'administrateur peut annuler, déplacer ou ajouter une séance.</p>
+   <p class="hint">Pas de séance pendant les vacances scolaires (zone A), les jours fériés et les ponts : ces jours sont signalés directement dans la liste des séances.</p>
   </details>
   <button class="lnk" id="admbtn">Accès administrateur</button>
  </footer>
@@ -218,7 +213,13 @@
 </div></dialog>
 
 <dialog id="vdlg" aria-labelledby="vdt"><div class="dl">
- <h3><button class="back" type="button" data-back aria-label="Retour au menu Administration">‹</button><span class="ttl" id="vdt">Vacances zone A</span><button class="x" data-close aria-label="Fermer">×</button></h3>
+ <h3><button class="back" type="button" data-back aria-label="Retour au menu Administration">‹</button><span class="ttl" id="vdt">Calendrier</span><button class="x" data-close aria-label="Fermer">×</button></h3>
+ <p class="hint" id="vfin"></p>
+ <details id="vfer"><summary>Jours fériés et ponts <span id="vfern"></span></summary>
+  <table><tbody id="vferl"></tbody></table>
+  <p class="hint">Calculés automatiquement, 12 mois à venir. Pour maintenir une séance ce jour-là : ✎ sur la séance, dans la liste.</p>
+ </details>
+ <h4>Vacances scolaires (zone A)</h4>
  <p class="hint">Du = 1er jour de vacances (samedi). Reprise = jour de la reprise des cours (séance normale ce jour-là).</p>
  <button class="btn ghost" type="button" id="vofficiel">Récupérer les dates officielles</button>
  <div class="vlist" id="vlist"></div>
@@ -232,7 +233,7 @@
  <p class="hint">Touche ✎ sur une séance : une seule fenêtre pour cocher Oui ou Non à la place des joueurs, annuler la séance ou changer l'horaire. Les flèches ‹ › passent à la séance précédente ou suivante.</p>
  <button class="mitem" type="button" id="admwa"><span class="mi" aria-hidden="true">💬</span><span class="ml">Message au groupe WhatsApp<small>Relance, annulation, info libre</small></span><span class="chev" aria-hidden="true">›</span></button>
  <button class="mitem" type="button" id="admjou"><span class="mi" aria-hidden="true">👥</span><span class="ml">Joueurs inscrits<small>Anniversaires, e-mails</small></span><span class="chev" aria-hidden="true">›</span></button>
- <button class="mitem" type="button" id="admvac"><span class="mi" aria-hidden="true">🏖️</span><span class="ml">Vacances scolaires<small>Dates sans séance</small></span><span class="chev" aria-hidden="true">›</span></button>
+ <button class="mitem" type="button" id="admvac"><span class="mi" aria-hidden="true">🏖️</span><span class="ml">Calendrier<small id="admvacs">Vacances, jours fériés et ponts</small></span><span class="chev" aria-hidden="true">›</span></button>
  <button class="btn quit" type="button" id="admquit">Quitter le mode administrateur</button>
 </div></dialog>
 

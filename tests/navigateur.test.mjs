@@ -63,7 +63,9 @@ test("démonstration : admin annule une séance, change une réponse, ajoute des
   await page.waitForSelector("#estate:text('gymnase fermé')");
   await page.click("#enext"); assert.match(await page.textContent("#edt"), /Lun\. 11/);
   await page.click("#edlg [data-close]"); assert.match(await page.textContent("#list"), /Annulée · gymnase fermé/);
-  await page.click("#admbtn"); await page.click("#admvac"); await page.click("#vadd");
+  await page.click("#admbtn"); await page.click("#admvac");
+  await page.click("#vfer summary"); assert.match(await page.textContent("#vferl"), /Lundi de Pâques/); assert.match(await page.textContent("#vfin"), /Vacances connues jusqu'au/);
+  await page.click("#vadd");
   const l = page.locator(".vrow").last(); await l.locator(".vn").fill("Tournoi"); await l.locator(".vb").fill("2027-01-18"); await l.locator(".vf").fill("2027-01-25");
   await page.click("#vsave"); await page.waitForSelector("#list :text('Vacances de Tournoi')");
   assert.deepEqual(erreurs, []); await ctx.close();
