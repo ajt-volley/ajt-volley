@@ -6,7 +6,11 @@
     <string name="poser">Poser le widget</string>
     <string name="fermer">Fermer</string>
     <string name="lier_explication">Le widget affiche la prochaine séance et répond Oui ou Non à ta place, en un geste.\n\nLe site va s\'ouvrir : touche « Autoriser », puis reviens ici.</string>
-    <string name="lier_attente">Pas encore autorisé. Sur le site, touche « Autoriser », puis reviens ici.\n\nLe site ne connaît pas ton prénom ? Ouvre d\'abord ton lien perso dans ce navigateur.</string>
+    <string name="lier_attente">Pas encore autorisé.\n\n1. Touche « Autoriser sur le site ».\n2. Dans la page, touche « Autoriser pour » suivi de ton prénom.\n3. Reviens ici.\n\nLe site s\'ouvre dans %1$s. Tu réponds d\'habitude ailleurs ? Touche « Autre navigateur ».</string>
+    <string name="autre">Autre navigateur</string>
+    <string name="navigateur">ton navigateur</string>
+    <string name="patience">Un instant…</string>
+    <string name="sans_navigateur">Aucun navigateur n\'a pu s\'ouvrir. Installe ou active Chrome, puis réessaie.\n\nAdresse du site : %1$s</string>
     <string name="lier_poser">C\'est bon, le widget répond pour %1$s.\n\nIl reste à le poser sur l\'écran d\'accueil.</string>
     <string name="lier_poser_main">C\'est bon, le widget répond pour %1$s.\n\nPour le poser : appui long sur l\'écran d\'accueil, Widgets, Volley AJT.</string>
     <string name="lier_fini">C\'est bon, le widget répond pour %1$s.</string>

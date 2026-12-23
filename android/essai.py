@@ -69,7 +69,7 @@ ouvrir("SiteActivity"); time.sleep(5); accueil(); etape("site ouvert")
 ouvrir("LierActivity"); trouver("Autoriser sur le site"); photo("lier"); toucher("Autoriser sur le site")
 attendre("select count(*) from widgets where cle is null", "1"); etape("demande créée")
 code = sql("select code from widgets where cle is null"); ouvertures(code, 1); photo("site-autoriser"); etape("site ouvert sur la demande")
-accueil(); ouvrir("LierActivity"); trouver("Pas encore autorisé"); photo("attente"); toucher("Autoriser sur le site"); ouvertures(code, 2); etape("site ouvert une 2e fois")
+accueil(); ouvrir("LierActivity"); trouver("Pas encore autorisé"); trouver("^Autre navigateur$"); photo("attente"); toucher("Autoriser sur le site"); ouvertures(code, 2); etape("site ouvert une 2e fois")
 accueil(); ouvrir("LierActivity"); trouver("Pas encore autorisé")
 S = "select secret from joueurs where cle = 'zoé b.'"
 sql(f"select widget_lier(({S}), (select code from widgets where cle is null))")
@@ -103,7 +103,7 @@ etape("aucun plantage")
 
 # Captures réduites dans le journal (données inventées seulement)
 from PIL import Image
-for n in ("apercu-clair", "apercu-sombre", "lier", "accueil", "sans-reseau"):
+for n in ("apercu-clair", "apercu-sombre", "lier", "attente", "site-autoriser", "accueil", "sans-reseau"):
     i = Image.open(f"captures/{n}.png").convert("RGB"); i.resize((420, 420 * i.height // i.width)).quantize(48).save("captures/petit.png")
     print("IMAGE", n); print(base64.b64encode(open("captures/petit.png", "rb").read()).decode(), flush=True)
 os.remove("captures/petit.png")
