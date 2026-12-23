@@ -1,0 +1,99 @@
+# Appli Android (dossier android/). Proposition (pull request) : compilation et essai sur un téléphone virtuel, sans aucun secret.
+# main : version signée, publiée dans Releases ; le site pointe toujours vers la dernière.
+name: Appli Android
+
+on:
+  pull_request:
+    paths: &chemins [android/**, config.js, js/calendrier.js, icon-maskable.png, scripts/cle-apk.mjs, .github/workflows/apk.yml]
+  push:
+    branches: [main]
+    paths: *chemins
+  workflow_dispatch:
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  essai:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: "8.13"
+      - run: node android/preparer.mjs
+      - run: gradle -p android assembleDebug assembleRelease --console=plain
+      - name: Accélération du téléphone virtuel
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Essai sur un téléphone virtuel
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          script: bash android/essai.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: captures
+          path: captures
+          retention-days: 7
+
+  publier:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write   # créer la version dans Releases
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: "8.13"
+      - run: node android/preparer.mjs
+      - name: Clé de signature (créée une seule fois)
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: node scripts/cle-apk.mjs "$RUNNER_TEMP"
+      - name: Compiler et signer
+        env:
+          NUMERO: ${{ github.run_number }}
+          CLE_APK: ${{ runner.temp }}/cle.properties
+        run: gradle -p android assembleRelease --console=plain
+      - name: Vérifier la signature
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk volley-ajt.apk
+          S=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          "$S/apksigner" verify --print-certs volley-ajt.apk | grep 'SHA-256' | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Publier
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMERO: ${{ github.run_number }}
+        run: |
+          gh release create "apk-$NUMERO" volley-ajt.apk --target "$GITHUB_SHA" --latest --title "Appli Android 1.$NUMERO" \
+            --notes "Télécharge **volley-ajt.apk** sur ton téléphone Android (8 ou plus), ouvre-le, puis autorise l'installation."
+      - name: Effacer la clé
+        if: always()
+        run: rm -f "$RUNNER_TEMP/cle.p12" "$RUNNER_TEMP/cle.properties"

@@ -1,0 +1,39 @@
+package fr.ajtvolley.app;
+
+import android.app.Activity;
+import android.content.SharedPreferences;
+import android.os.Bundle;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** Version d'essai seulement : dessine le widget avec des réponses inventées (non relié, relié, a répondu, grand). */
+public final class ApercuActivity extends Activity {
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        SharedPreferences p = getSharedPreferences("volley", MODE_PRIVATE);
+        p.edit().clear().commit();
+        Donnees d = new Donnees(this);
+        LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); l.setPadding(24, 120, 24, 24); setContentView(l);
+        LinearLayout r = new LinearLayout(this); l.addView(r);
+        try {
+            poser(r, WidgetVolley.vue(this, d, null, false), 165, 165);
+            String j = d.prochaines(java.time.ZonedDateTime.now(Donnees.PARIS)).get(0).jour.toString();
+            JSONObject v = new JSONObject().put("oui", new JSONObject().put(j, new JSONArray("[\"Bastien\",\"Camille\",\"Nadia\",\"Olivier\"]"))).put("moi", new JSONObject());
+            p.edit().putString("cle", "x").putString("nom", "Paul").putLong("le", 1).putString("donnees", v.toString()).commit();
+            poser(r, WidgetVolley.vue(this, d, null, false), 165, 165);
+            v.getJSONObject("moi").put(j, "y"); p.edit().putString("donnees", v.toString()).commit();
+            LinearLayout r2 = new LinearLayout(this); l.addView(r2);
+            poser(r2, WidgetVolley.vue(this, d, null, false), 130, 110);
+            poser(r2, WidgetVolley.vue(this, d, "Envoi…", false), 200, 130);
+            poser(l, WidgetVolley.vue(this, d, null, true), 340, 280);
+        } catch (Exception e) { throw new IllegalStateException(e); }
+        p.edit().clear().commit();
+    }
+    private void poser(LinearLayout l, android.widget.RemoteViews v, int w, int h) {
+        FrameLayout f = new FrameLayout(this); float k = getResources().getDisplayMetrics().density;
+        LinearLayout.LayoutParams q = new LinearLayout.LayoutParams((int) (w * k), (int) (h * k)); q.setMargins(8, 8, 8, 8);
+        l.addView(f, q); f.addView(v.apply(this, f));
+    }
+}

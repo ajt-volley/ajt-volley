@@ -142,6 +142,15 @@ Notifications bloquées ? Il y a 3 autorisations : le téléphone autorise le na
 
 Mêmes règles que les relances : rien dès 8 oui, rien pour un « Jamais le lundi/jeudi », ni pendant vacances / férié / annulation. Les clés d'envoi (VAPID) sont créées automatiquement dans la base par le workflow « Mise à jour Supabase » : aucun secret à ajouter. Essai : **Actions → Relances WhatsApp → Run workflow → `push`** (envoie une notification d'essai aux téléphones activés depuis moins de 2 h). Textes : bloc `"push"` de `scripts/textes-relances.json`. Un site installé ne peut pas fournir lui-même de widget d'écran d'accueil (comme la météo).
 
+## Appli Android et widget Oui / Non (tous les joueurs)
+
+Dossier `android/`. L'appli ouvre le site dans le navigateur du téléphone (le joueur garde son prénom et ses rappels) et ajoute un vrai widget d'écran d'accueil : prochaine séance, présents, **Oui / Non** en un geste. Android 8 ou plus ; sur iPhone, le site installé reste la solution.
+
+- **Télécharger** : « Mon prénom » → « 🤖 Appli Android avec widget Oui / Non », ou le lien direct `https://github.com/ajt-volley/ajt-volley/releases/latest/download/volley-ajt.apk`.
+- **Relier** : bouton « Relier » du widget (ou appui long sur l'icône → « Oui / Non ») → le site demande confirmation. Un joueur par téléphone. Pour couper : comme ci-dessous, changer le lien du joueur.
+- **Nouvelle version** : automatique à chaque fusion dans `main` qui touche `android/`, `config.js` ou `js/calendrier.js` (workflow **Appli Android**, page **Releases**). Le site, lui, se met à jour sans réinstaller ; l'appli se met à jour en ouvrant le nouveau fichier.
+- **Clé de signature** : créée une seule fois dans la base (table `apk_cle`), comprise dans la sauvegarde chiffrée. Ne pas l'effacer : chacun devrait désinstaller puis réinstaller.
+
 ## Widget Android (appli Claude)
 
 Widget de l'organisateur, posé depuis l'appli Claude sur Android : prochaine séance, nombre de présents, boutons **Oui / Non** sans ouvrir la page. Il ne contient aucune clé : au premier usage, **Relier** puis **Autoriser** ouvre le site, qui demande confirmation au joueur (lien valable 15 min). Le widget reçoit alors un secret à lui, qui ne permet que de répondre Oui/Non pour ce joueur. Pour le couper : Administration → Joueurs inscrits → 🔗 → changer le lien.
