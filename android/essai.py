@@ -24,7 +24,7 @@ def trouver(motif, delai=30):
         for n in L:
             if n.get("text") and re.search(motif, n.get("text")) or n.get("content-desc") and re.search(motif, n.get("content-desc")): return n
         if time.time() > fin:
-            photo("echec"); print("À l'écran :", [n.get("text") or n.get("content-desc") for n in L if n.get("text") or n.get("content-desc")]); raise SystemExit(f"::error::Introuvable à l'écran : {motif}")
+            photo("echec"); print("À l'écran :", [n.get("text") or n.get("content-desc") for n in L if n.get("text") or n.get("content-desc")]); print(adb("logcat", "-d", "-b", "crash", ok=False)[-3000:]); raise SystemExit(f"::error::Introuvable à l'écran : {motif}")
         time.sleep(1)
 def bornes(n): return list(map(int, re.findall(r"\d+", n.get("bounds"))))
 def toucher(motif, delai=30):
@@ -35,6 +35,7 @@ def attendre(q, voulu, delai=30):
         if time.time() > fin: photo("echec"); raise SystemExit(f"::error::Base : {q} = {r!r}, attendu {voulu!r}")
         time.sleep(1)
 def ouvrir(ecran): adb("shell", "am", "start", "-W", "-n", f"{PAQUET}/.{ecran}")
+def accueil(): adb("shell", "input", "keyevent", "HOME"); time.sleep(4)   # l'écran d'accueil virtuel est lent
 def coupure(x): urllib.request.urlopen(f"http://localhost:3000/coupure?{x}").read()
 def etape(t): print("✓", t, flush=True)
 
@@ -55,17 +56,17 @@ adb("shell", "wm", "density", "reset"); adb("uninstall", PAQUET); etape("aperçu
 
 # 2. Version finale (code réduit), serveur d'essai
 adb("logcat", "-c"); adb("install", "android/app/build/outputs/apk/release/app-release.apk")
-ouvrir("SiteActivity"); time.sleep(5); adb("shell", "input", "keyevent", "HOME"); etape("site ouvert")
+ouvrir("SiteActivity"); time.sleep(5); accueil(); etape("site ouvert")
 ouvrir("LierActivity"); trouver("Autoriser sur le site"); photo("lier"); toucher("Autoriser sur le site")
 attendre("select count(*) from widgets where cle is null", "1"); etape("demande créée")
 adb("shell", "am", "force-stop", "com.android.chrome", ok=False); ouvrir("LierActivity"); trouver("Pas encore autorisé")
 S = "select secret from joueurs where cle = 'zoé b.'"
 sql(f"select widget_lier(({S}), (select code from widgets where cle is null))")
-adb("shell", "input", "keyevent", "HOME"); time.sleep(1); ouvrir("LierActivity"); trouver("répond pour Zoé B\\."); etape("joueur relié")
+accueil(); ouvrir("LierActivity"); trouver("répond pour Zoé B\\."); etape("joueur relié")
 
 # 3. Pose sur l'écran d'accueil, puis réponses depuis le widget
 toucher("^Poser le widget$"); toucher("(?i)^add to home screen$" if api >= 31 else "(?i)^add automatically$"); trouver("(?i)^Le widget|répond pour"); time.sleep(3)
-adb("shell", "input", "keyevent", "HOME"); time.sleep(2); trouver("^Oui, répondre"); photo("accueil")
+accueil(); trouver("^Oui, répondre"); photo("accueil")
 k = int(re.findall(r"\d+", adb("shell", "wm", "density"))[-1]) / 160
 for m in ("^Oui, ", "^Non, "):
     a, b, c, e = bornes(trouver(m)); print(f"  bouton {m} : {(c - a) / k:.0f} x {(e - b) / k:.0f} dp")
