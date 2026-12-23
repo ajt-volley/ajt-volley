@@ -8,7 +8,7 @@ adb shell "echo '_ --disable-fre --no-default-browser-check --no-first-run' > /d
 adb shell am set-debug-app --persistent com.android.chrome
 photo() { sleep 4; adb exec-out screencap -p > "captures/$1.png"; }
 D=$(adb shell wm density | grep -oE "[0-9]+" | tail -1)
-adb shell wm density $((D * 3 / 4))   # tout l'aperçu tient à l'écran
+adb shell wm density $((D * 6 / 10))   # tout l'aperçu tient à l'écran
 adb shell am start -W -n fr.ajtvolley.app/.ApercuActivity; photo apercu
 adb shell wm density reset
 adb shell am start -W -n fr.ajtvolley.app/.LierActivity; photo lier
