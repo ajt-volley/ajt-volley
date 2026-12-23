@@ -16,6 +16,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -28,6 +29,13 @@ final class Donnees {
     private static final Pattern UUID = Pattern.compile("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}");
     private static final int JOURS = 120, LIMITE = 45, MAX = 14;   // la base accepte une réponse jusqu'à +45 jours
     private static final Object VERROU = new Object();
+    private static final ReentrantLock ENVOI = new ReentrantLock();
+
+    /** Le serveur refuse la demande (4xx) : inutile de réessayer. */
+    private static final class Refus extends IOException { Refus(int n) { super("http " + n); } }
+
+    /** Adresse du site (config.json). */
+    String site() { return cfg.optString("site"); }
 
     static final class Seance {
         LocalDate jour; double debut, fin; int presents; List<String> noms = new ArrayList<>();
@@ -47,9 +55,10 @@ final class Donnees {
     boolean relie() { return p.getString("cle", null) != null; }
     String nom() { return p.getString("nom", ""); }
     String code() { return p.getString("code", null); }
-    String erreur() { return p.getString("erreur", null); }
-    void erreur(String t) { p.edit().putString("erreur", t).commit(); }
-    void oublier() { synchronized (VERROU) { p.edit().remove("cle").remove("nom").remove("code").remove("secret").remove("codeLe").commit(); } }
+    /** Message à la place de l'heure, 10 min au plus. */
+    String erreur() { return System.currentTimeMillis() - p.getLong("erreurLe", 0) < 600000 ? p.getString("erreur", null) : null; }
+    void erreur(String t) { p.edit().putString("erreur", t).putLong("erreurLe", System.currentTimeMillis()).commit(); }
+    void oublier() { synchronized (VERROU) { p.edit().remove("cle").remove("nom").remove("code").remove("secret").remove("codeLe").remove("attente").remove("erreur").commit(); } }
 
     /** Code à autoriser sur le site : le même pendant 10 min (il en vaut 15), sinon un nouveau. */
     String demander() throws IOException, JSONException {
@@ -102,7 +111,7 @@ final class Donnees {
             for (int i = 0; i < abs.length(); i++) if (abs.getJSONObject(i).getString("cle").equals(cle)) d.put("jamais", abs.getJSONObject(i).optInt("jour", -1));
             synchronized (VERROU) {
                 if (avant != p.getInt("reponses", 0) || !java.util.Objects.equals(cle, p.getString("cle", null))) continue;   // réponse donnée pendant la lecture : on relit
-                p.edit().putString("donnees", d.toString()).putLong("le", System.currentTimeMillis()).remove("erreur").commit();
+                p.edit().putString("donnees", d.toString()).putLong("le", System.currentTimeMillis()).commit();
                 return;
             }
         }
@@ -111,20 +120,43 @@ final class Donnees {
     /** Dernière lecture réussie, 0 si aucune. */
     long le() { return p.getLong("le", 0); }
 
-    /** Enregistre Oui/Non. Renvoie false si le widget n'est plus autorisé. */
-    boolean repondre(String jour, String statut) throws IOException, JSONException {
-        JSONObject r = new JSONObject(appel("rpc/widget_repondre",
-            new JSONObject().put("p_secret", p.getString("secret", null)).put("p_jour", jour).put("p_statut", statut).toString()));
-        if ("INCONNU".equals(r.optString("erreur"))) { oublier(); return false; }
-        if (r.has("erreur")) throw new IOException(r.optString("erreur"));
-        synchronized (VERROU) {
-            JSONObject d = lues();
-            JSONObject moi = d.optJSONObject("moi");
-            if (moi == null) d.put("moi", moi = new JSONObject());
-            moi.put(jour, statut);
-            p.edit().putString("donnees", d.toString()).putInt("reponses", p.getInt("reponses", 0) + 1).remove("erreur").commit();
-        }
-        return true;
+    // ---------- Réponse ----------
+    /** Garde le choix du joueur : affiché aussitôt, envoyé par envoyer() maintenant ou dès que le réseau revient. */
+    void choisir(String jour, String statut) {
+        synchronized (VERROU) { p.edit().putString("attente", jour + " " + statut).remove("erreur").commit(); }
+    }
+
+    /** [jour, statut] pas encore envoyé, ou null. Une séance passée n'est plus envoyée. */
+    String[] attente() {
+        String[] a = p.getString("attente", "").split(" ");
+        return a.length == 2 && relie() && a[0].compareTo(LocalDate.now(PARIS).toString()) >= 0 ? a : null;
+    }
+
+    /** Envoie le choix en attente (le dernier si le joueur a changé d'avis). Exception = pas de réseau, le choix reste en attente. */
+    void envoyer() throws IOException, JSONException {
+        if (!ENVOI.tryLock()) return;   // déjà en cours : la boucle prendra le dernier choix
+        try {
+            for (String[] a; (a = attente()) != null;) {
+                String err;
+                try {
+                    err = new JSONObject(appel("rpc/widget_repondre", new JSONObject().put("p_secret", p.getString("secret", null))
+                        .put("p_jour", a[0]).put("p_statut", a[1]).toString())).optString("erreur");
+                } catch (Refus e) { err = "REFUS"; }
+                synchronized (VERROU) {
+                    if (err.equals("INCONNU")) { oublier(); return; }   // widget coupé : on repropose « Relier »
+                    SharedPreferences.Editor e = p.edit();
+                    if (p.getString("attente", "").equals(a[0] + " " + a[1])) e.remove("attente");
+                    if (err.isEmpty()) {
+                        JSONObject d = lues(), moi = d.optJSONObject("moi");
+                        if (moi == null) d.put("moi", moi = new JSONObject());
+                        moi.put(a[0], a[1]);
+                        e.putString("donnees", d.toString()).putInt("reponses", p.getInt("reponses", 0) + 1).remove("erreur");
+                    }
+                    e.commit();
+                    if (!err.isEmpty()) erreur("Réponse refusée");
+                }
+            }
+        } finally { ENVOI.unlock(); }
     }
 
     private JSONObject lues() throws JSONException { return new JSONObject(p.getString("donnees", "{}")); }
@@ -148,6 +180,7 @@ final class Donnees {
             }
             Calendrier cal = new Calendrier(cr, cfg.getBoolean("ponts"), vac);
             JSONObject oui = d.optJSONObject("oui"), moi = d.optJSONObject("moi");
+            String[] att = attente();
             LocalDate a = maintenant.toLocalDate(); double h = maintenant.getHour() + maintenant.getMinute() / 60.0;
             List<Seance> out = new ArrayList<>();
             for (LocalDate j = a; j.isBefore(a.plusDays(JOURS)) && out.size() < MAX; j = j.plusDays(1)) {
@@ -156,7 +189,8 @@ final class Donnees {
                 Seance s = new Seance();
                 s.jour = j; s.debut = r[0]; s.fin = r[1]; s.ouverte = !j.isAfter(a.plusDays(LIMITE));
                 if (relie()) {
-                    if (moi != null && moi.has(j.toString())) s.moi = moi.getString(j.toString());
+                    if (att != null && att[0].equals(j.toString())) s.moi = att[1];
+                    else if (moi != null && moi.has(j.toString())) s.moi = moi.getString(j.toString());
                     else if (d.optInt("jamais", -1) == Calendrier.jour(j)) s.moi = "n";
                 }
                 if ("y".equals(s.moi)) s.noms.add("Toi");
@@ -166,7 +200,7 @@ final class Donnees {
                 out.add(s);
             }
             return out;
-        } catch (JSONException e) { throw new IllegalStateException(e); }
+        } catch (JSONException e) { p.edit().remove("donnees").commit(); return new ArrayList<>(); }   // copie illisible : la prochaine lecture la refait
     }
 
     // ---------- Réseau ----------
@@ -177,7 +211,9 @@ final class Donnees {
             h.setConnectTimeout(3500); h.setReadTimeout(5000);
             h.setRequestProperty("apikey", cfg.optString("cle")); h.setRequestProperty("Content-Type", "application/json");
             if (corps != null) { h.setRequestMethod("POST"); h.setDoOutput(true); h.getOutputStream().write(corps.getBytes(StandardCharsets.UTF_8)); }
-            if (h.getResponseCode() / 100 != 2) throw new IOException("http " + h.getResponseCode());
+            int n = h.getResponseCode();
+            if (n / 100 == 4 && n != 408 && n != 429) throw new Refus(n);
+            if (n / 100 != 2) throw new IOException("http " + n);
             try (InputStream in = h.getInputStream()) { return texte(in); }
         } finally { h.disconnect(); }
     }

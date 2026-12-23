@@ -18,21 +18,22 @@ public final class ApercuActivity extends Activity {
         LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); l.setPadding(8, 60, 8, 8); l.setBackgroundColor(0xFF888888); setContentView(l);
         LinearLayout r = new LinearLayout(this); l.addView(r);
         try {
-            poser(r, WidgetVolley.vue(this, d, null, WidgetVolley.Taille.PETIT), 165, 165);
+            poser(r, WidgetVolley.vue(this, d, WidgetVolley.Taille.PETIT), 165, 165);
             String j = d.prochaines(java.time.ZonedDateTime.now(Donnees.PARIS)).get(0).jour.toString();
             JSONObject v = new JSONObject().put("oui", new JSONObject().put(j, new JSONArray("[\"Bastien\",\"Camille\",\"Nadia\",\"Olivier\"]"))).put("moi", new JSONObject());
             p.edit().putString("cle", "x").putString("nom", "Paul").putLong("le", 1).putString("donnees", v.toString()).commit();
-            poser(r, WidgetVolley.vue(this, d, null, WidgetVolley.Taille.PETIT), 165, 165);
+            poser(r, WidgetVolley.vue(this, d, WidgetVolley.Taille.PETIT), 165, 165);
             LinearLayout r3 = new LinearLayout(this); l.addView(r3);
-            poser(r3, WidgetVolley.vue(this, d, null, WidgetVolley.Taille.LIGNE), 130, 60);
-            poser(r3, WidgetVolley.vue(this, d, null, WidgetVolley.Taille.COLONNE), 60, 130);
+            poser(r3, WidgetVolley.vue(this, d, WidgetVolley.Taille.LIGNE), 130, 60);
+            poser(r3, WidgetVolley.vue(this, d, WidgetVolley.Taille.COLONNE), 60, 130);
             v.getJSONObject("moi").put(j, "y"); p.edit().putString("donnees", v.toString()).commit();
-            poser(r3, WidgetVolley.vue(this, d, null, WidgetVolley.Taille.LIGNE), 100, 50);
-            poser(r3, WidgetVolley.vue(this, d, null, WidgetVolley.Taille.COLONNE), 48, 110);
+            poser(r3, WidgetVolley.vue(this, d, WidgetVolley.Taille.LIGNE), 100, 50);
+            poser(r3, WidgetVolley.vue(this, d, WidgetVolley.Taille.COLONNE), 48, 110);
+            LinearLayout r4 = new LinearLayout(this); l.addView(r4); poser(r4, WidgetVolley.vue(this, d, WidgetVolley.Taille.LONGUE), 170, 70);
             LinearLayout r2 = new LinearLayout(this); l.addView(r2);
-            poser(r2, WidgetVolley.vue(this, d, null, WidgetVolley.Taille.BAS), 130, 100);
-            poser(r2, WidgetVolley.vue(this, d, "Envoi…", WidgetVolley.Taille.PETIT), 200, 150);
-            poser(l, WidgetVolley.vue(this, d, null, WidgetVolley.Taille.GRAND), 300, 270);
+            poser(r2, WidgetVolley.vue(this, d, WidgetVolley.Taille.BAS), 130, 100);
+            d.choisir(j, "n"); poser(r2, WidgetVolley.vue(this, d, WidgetVolley.Taille.PETIT), 200, 150); p.edit().remove("attente").commit();
+            poser(l, WidgetVolley.vue(this, d, WidgetVolley.Taille.GRAND), 300, 270);
         } catch (Exception e) { throw new IllegalStateException(e); }
         p.edit().clear().commit();
     }

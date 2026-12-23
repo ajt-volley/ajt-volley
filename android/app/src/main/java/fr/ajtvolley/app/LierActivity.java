@@ -48,7 +48,7 @@ public final class LierActivity extends Activity {
         new Thread(() -> {
             boolean ok = true;
             try { t.faire(); } catch (Exception e) { ok = false; }
-            WidgetVolley.dessiner(this, null);
+            WidgetVolley.dessiner(this);
             boolean fait = ok;
             runOnUiThread(() -> { occupe = false; if (isDestroyed()) return; montrer(); if (!fait) texte.setText(R.string.reseau); });
         }).start();

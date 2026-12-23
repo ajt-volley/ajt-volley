@@ -1,6 +1,6 @@
 // Clé de signature de l'appli Android : créée une seule fois, gardée dans la base (table apk_cle, illisible depuis la page).
 // Toutes les versions doivent avoir la même clé, sinon Android refuse la mise à jour. Lancé par .github/workflows/apk.yml.
-// Usage : node scripts/cle-apk.mjs <dossier>   → écrit cle.p12 et cle.properties (jamais affichés)
+// Usage : node scripts/cle-apk.mjs <dossier>   → écrit cle.p12 et cle.mdp (jamais affichés)
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
@@ -24,4 +24,4 @@ if (!c) {
   c = lire(); console.log("Clé de signature créée.");
 } else console.log("Clé de signature : déjà créée.");
 fs.writeFileSync(p12, Buffer.from(c.p12, "base64"), { mode: 0o600 });
-fs.writeFileSync(path.join(dossier, "cle.properties"), `fichier=${p12}\nmdp=${c.mdp}\n`, { mode: 0o600 });
+fs.writeFileSync(path.join(dossier, "cle.mdp"), c.mdp + "\n", { mode: 0o600 });

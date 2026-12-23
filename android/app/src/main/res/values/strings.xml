@@ -1,14 +1,14 @@
 <resources>
     <string name="app_name">Volley AJT</string>
-    <string name="widget_nom">Volley AJT : Oui / Non</string>
+    <string name="widget_nom">Volley AJT : Oui / Non</string>
     <string name="widget_description">Prochaine séance et ta réponse en un geste</string>
     <string name="autoriser">Autoriser sur le site</string>
     <string name="poser">Poser le widget</string>
     <string name="fermer">Fermer</string>
-    <string name="lier_explication">Le widget affiche la prochaine séance et répond Oui ou Non à ta place, en un geste.\n\nLe site va s\'ouvrir : touche « Autoriser », puis reviens ici.</string>
-    <string name="lier_attente">Pas encore autorisé. Sur le site, touche « Autoriser », puis reviens ici.\n\nLe site ne connaît pas ton prénom ? Ouvre d\'abord ton lien perso dans ce navigateur.</string>
+    <string name="lier_explication">Le widget affiche la prochaine séance et répond Oui ou Non à ta place, en un geste.\n\nLe site va s\'ouvrir : touche « Autoriser », puis reviens ici.</string>
+    <string name="lier_attente">Pas encore autorisé. Sur le site, touche « Autoriser », puis reviens ici.\n\nLe site ne connaît pas ton prénom ? Ouvre d\'abord ton lien perso dans ce navigateur.</string>
     <string name="lier_poser">C\'est bon, le widget répond pour %1$s.\n\nIl reste à le poser sur l\'écran d\'accueil.</string>
-    <string name="lier_poser_main">C\'est bon, le widget répond pour %1$s.\n\nPour le poser : appui long sur l\'écran d\'accueil, Widgets, Volley AJT.</string>
+    <string name="lier_poser_main">C\'est bon, le widget répond pour %1$s.\n\nPour le poser : appui long sur l\'écran d\'accueil, Widgets, Volley AJT.</string>
     <string name="lier_fini">C\'est bon, le widget répond pour %1$s.</string>
     <string name="reseau">Pas de réseau, ou site indisponible. Réessaie dans un instant.</string>
     <string name="asset_statements" translatable="false">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://ajt-volley.github.io\"}}]</string>

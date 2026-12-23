@@ -25,59 +25,59 @@ public final class WidgetVolley extends AppWidgetProvider {
     static final String REPONDRE = "fr.ajtvolley.app.REPONDRE";
     private static final int[] LIGNES = { R.id.ligne1, R.id.ligne2, R.id.ligne3 }, JOURS = { R.id.jour1, R.id.jour2, R.id.jour3 }, NOMBRES = { R.id.nombre1, R.id.nombre2, R.id.nombre3 };
 
-    @Override public void onUpdate(Context c, AppWidgetManager m, int[] ids) { dessiner(c, null); Actualisation.lancer(c); }
-    @Override public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle o) { dessiner(c, null); }
+    @Override public void onUpdate(Context c, AppWidgetManager m, int[] ids) { dessiner(c); Actualisation.lancer(c); }
+    @Override public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle o) { dessiner(c); }
 
     @Override public void onReceive(Context c, Intent i) {
         if (!REPONDRE.equals(i.getAction())) { super.onReceive(c, i); return; }
         String jour = i.getStringExtra("jour"), statut = i.getStringExtra("statut");
         if (jour == null || statut == null) return;
-        dessiner(c, "Envoi…");
+        new Donnees(c).choisir(jour, statut);
+        dessiner(c);   // le choix s'affiche tout de suite
         PendingResult fin = goAsync();
         new Thread(() -> {
             try {
                 Donnees d = new Donnees(c);
-                try { d.repondre(jour, statut); }
-                catch (Exception e) { d.erreur("Pas envoyé, réessaie"); }
-                dessiner(c, null);
+                try { d.envoyer(); } catch (Exception e) { d.erreur("Envoi dès le réseau"); }
+                dessiner(c);
                 Actualisation.lancer(c);
             } finally { fin.finish(); }
         }).start();
     }
 
-    /** Tailles minimales, en dp, de chaque présentation, de la plus petite à la plus grande. LIGNE : 2 cases de large sur 1 ; COLONNE : 1 sur 2. */
+    /** Tailles minimales, en dp, de chaque présentation, de la plus petite à la plus grande. LIGNE et LONGUE : 2 cases ou plus de large sur 1 ; COLONNE : 1 sur 2. */
     enum Taille {
-        COLONNE(40, 100), LIGNE(100, 40), BAS(110, 100), PETIT(110, 150), GRAND(230, 270);
+        COLONNE(40, 100), LIGNE(100, 40), LONGUE(150, 40), BAS(110, 100), PETIT(110, 150), GRAND(230, 270);
         final int largeur, hauteur;
         Taille(int l, int h) { largeur = l; hauteur = h; }
     }
 
     static boolean pose(Context c) { return AppWidgetManager.getInstance(c).getAppWidgetIds(new ComponentName(c, WidgetVolley.class)).length > 0; }
 
-    /** message : remplace la ligne d'horaires (envoi en cours). */
-    static void dessiner(Context c, String message) {
+    static void dessiner(Context c) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
         Donnees d = new Donnees(c);
         for (int id : m.getAppWidgetIds(new ComponentName(c, WidgetVolley.class))) {
             RemoteViews v;
             if (Build.VERSION.SDK_INT >= 31) {
                 Map<SizeF, RemoteViews> t = new HashMap<>();
-                for (Taille x : Taille.values()) t.put(new SizeF(x.largeur, x.hauteur), vue(c, d, message, x));
+                for (Taille x : Taille.values()) t.put(new SizeF(x.largeur, x.hauteur), vue(c, d, x));
                 v = new RemoteViews(t);
             } else {
                 Bundle o = m.getAppWidgetOptions(id);   // téléphone droit : largeur minimale, hauteur maximale
                 int w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH), h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT);
                 Taille x = w >= h ? Taille.LIGNE : Taille.COLONNE;
                 for (Taille y : Taille.values()) if (w >= y.largeur && h >= y.hauteur) x = y;
-                v = vue(c, d, message, x);
+                v = vue(c, d, x);
             }
             m.updateAppWidget(id, v);
         }
     }
 
-    static RemoteViews vue(Context c, Donnees d, String message, Taille taille) {
-        boolean grand = taille == Taille.GRAND, bas = taille == Taille.BAS, mini = taille == Taille.LIGNE || taille == Taille.COLONNE;
-        RemoteViews v = new RemoteViews(c.getPackageName(), grand ? R.layout.widget_grand : taille == Taille.LIGNE ? R.layout.widget_ligne : taille == Taille.COLONNE ? R.layout.widget_colonne : R.layout.widget_petit);
+    static RemoteViews vue(Context c, Donnees d, Taille taille) {
+        boolean grand = taille == Taille.GRAND, bas = taille == Taille.BAS, ligne = taille == Taille.LIGNE || taille == Taille.LONGUE, mini = ligne || taille == Taille.COLONNE;
+        String message = d.erreur() != null ? d.erreur() : d.attente() != null ? "Envoi…" : null;   // à la place de l'heure
+        RemoteViews v = new RemoteViews(c.getPackageName(), grand ? R.layout.widget_grand : ligne ? R.layout.widget_ligne : taille == Taille.COLONNE ? R.layout.widget_colonne : R.layout.widget_petit);
         ZonedDateTime la = ZonedDateTime.now(Donnees.PARIS);
         List<Donnees.Seance> L = d.prochaines(la);
         Donnees.Seance s = L.isEmpty() ? null : L.get(0);
@@ -85,11 +85,11 @@ public final class WidgetVolley extends AppWidgetProvider {
         if (!mini) v.setTextViewText(R.id.presents, !connu || s == null ? "Volley AJT" : s.presents + (s.presents > 1 ? " présents" : " présent"));
         v.setTextViewText(R.id.date, s == null ? "Pause" : date(s.jour));
         String quand = s == null ? "Pas de séance prévue" : heure(s.debut) + " à " + heure(s.fin);
-        if (!mini) v.setTextViewText(R.id.horaires, message != null ? message : d.erreur() != null ? d.erreur() : quand);
+        if (!mini) v.setTextViewText(R.id.horaires, message != null ? message : quand);
         if (bas || mini) {   // pas la place pour 4 lignes : la date (ou le message) et les boutons
             if (bas) { v.setViewVisibility(R.id.presents, View.GONE); v.setViewVisibility(R.id.horaires, View.GONE); }
             String court = s == null ? "Pause" : mini ? date(s.jour).replaceAll(" \\S+$", "") : date(s.jour);
-            v.setTextViewText(R.id.date, message != null ? message : d.erreur() != null ? d.erreur() : taille == Taille.LIGNE && s != null ? court + " · " + heure(s.debut) : court);
+            v.setTextViewText(R.id.date, message != null ? message : !ligne || s == null ? court : court + " · " + heure(s.debut) + (taille == Taille.LONGUE && connu ? " · " + s.presents + " oui" : ""));
         }
         v.setOnClickPendingIntent(R.id.fond, ecran(c, SiteActivity.class));
 

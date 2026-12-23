@@ -17,8 +17,9 @@ public final class Actualisation extends JobService {
     @Override public boolean onStartJob(JobParameters p) {
         new Thread(() -> {
             boolean echec = false;
-            try { new Donnees(this).actualiser(); } catch (Exception e) { echec = true; }   // l'ancienne copie reste affichée
-            WidgetVolley.dessiner(this, null);
+            Donnees d = new Donnees(this);
+            try { d.envoyer(); d.actualiser(); } catch (Exception e) { echec = true; }   // l'ancienne copie reste affichée
+            WidgetVolley.dessiner(this);
             jobFinished(p, echec);
         }).start();
         return true;
