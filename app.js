@@ -1,7 +1,7 @@
 // Interface de la page. Règles du calendrier : js/calendrier.js ; accès aux données : js/api.js.
 // ?v= : même numéro partout (index.html et imports), vérifié par tests/page.test.mjs.
-import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=22";
-import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter} from "./js/api.js?v=22";
+import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=23";
+import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter} from "./js/api.js?v=23";
 (function(){
 const CFG=window.VOLLEY_CONFIG||{};
 const LIEU=Object.assign({nom:"Collège du Taillan-Médoc",adresse:"129 Av. de Soulac, 33320 Le Taillan-Médoc",lat:null,lon:null},CFG.lieu||{});
@@ -866,7 +866,7 @@ function lienWidget(){
  openD($("wgdlg"));
  if(!/^[0-9a-f-]{36}$/i.test(k)){$("wgtxt").textContent="";err("Lien incomplet : retouche « Autoriser » dans le widget.");return}
  if(!comptes.length){$("wgtxt").textContent="Ce navigateur ne connaît pas encore ton prénom.";
-  $("wgst").textContent="Ouvre d'abord ton lien perso ici (Mon prénom → Mon lien perso, là où tu réponds d'habitude), puis retouche « Autoriser » dans le widget.";return}
+  $("wgst").textContent="Tu réponds d'habitude dans un autre navigateur ? Reviens dans l'appli et touche « Autre navigateur ». Sinon, ouvre ici ton lien perso (Mon prénom → Mon lien perso, là où tu réponds d'habitude), puis recommence.";return}
  $("wgtxt").textContent="Il pourra seulement répondre Oui ou Non à ta place. Continue uniquement si tu viens de toucher « Autoriser » dans ton widget.";
  comptes.forEach(c=>{const b=document.createElement("button");b.type="button";b.className="btn";b.textContent="Autoriser pour "+c.nom;
   b.onclick=async()=>{const T=[...box.children],libre=()=>T.forEach(x=>{x.disabled=false});T.forEach(x=>{x.disabled=true});err("");

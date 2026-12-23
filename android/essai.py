@@ -1,6 +1,6 @@
 """Essai de bout en bout sur un téléphone virtuel (apk.yml, propositions) : base de test, prénoms inventés.
 Installe l'appli, relie un joueur, pose le widget sur l'écran d'accueil, répond, coupe le réseau, retire l'autorisation."""
-import base64, os, re, subprocess, sys, time, urllib.request
+import base64, json, os, re, subprocess, sys, time, urllib.request
 import xml.etree.ElementTree as ET
 
 BASE, PAQUET = "postgresql://postgres:postgres@localhost:5432/postgres", "fr.ajtvolley.app"
@@ -37,6 +37,11 @@ def attendre(q, voulu, delai=30):
 def ouvrir(ecran): adb("shell", "am", "start", "-W", "-n", f"{PAQUET}/.{ecran}")
 def accueil(): adb("shell", "input", "keyevent", "HOME"); time.sleep(4)   # l'écran d'accueil virtuel est lent
 def coupure(x): urllib.request.urlopen(f"http://localhost:3000/coupure?{x}").read()
+def ouvertures(code, n, delai=45):   # le navigateur a-t-il vraiment ouvert le lien d'autorisation, n fois ?
+    fin = time.time() + delai
+    while (k := json.load(urllib.request.urlopen("http://localhost:3000/vus")).count(f"#widget={code}")) < n:
+        if time.time() > fin: photo("echec"); print("À l'écran :", [x.get("text") for x in noeuds() if x.get("text")]); raise SystemExit(f"::error::« Autoriser sur le site » n'a pas ouvert le site ({k} fois sur {n})")
+        time.sleep(1)
 def etape(t): print("✓", t, flush=True)
 
 api = int(adb("shell", "getprop", "ro.build.version.sdk")); print("Android API", api)
@@ -58,11 +63,14 @@ if api >= 29: adb("shell", "cmd", "uimode", "night", "no", ok=False)
 adb("shell", "wm", "density", "reset"); adb("uninstall", PAQUET); etape("aperçu dessiné")
 
 # 2. Version finale (code réduit), serveur d'essai
+adb("shell", "echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line"); adb("shell", "am", "set-debug-app", "--persistent", "com.android.chrome", ok=False)   # sans l'accueil de Chrome
 adb("logcat", "-c"); adb("install", "android/app/build/outputs/apk/release/app-release.apk")
 ouvrir("SiteActivity"); time.sleep(5); accueil(); etape("site ouvert")
-ouvrir("LierActivity"); trouver("Autoriser sur le site"); photo("lier"); toucher("Autoriser sur le site")
+ouvrir("LierActivity"); trouver("^Autoriser sur le site$"); photo("lier"); toucher("^Autoriser sur le site$")
 attendre("select count(*) from widgets where cle is null", "1"); etape("demande créée")
-adb("shell", "am", "force-stop", "com.android.chrome", ok=False); ouvrir("LierActivity"); trouver("Pas encore autorisé")
+code = sql("select code from widgets where cle is null"); ouvertures(code, 1); photo("site-autoriser"); etape("site ouvert sur la demande")
+accueil(); ouvrir("LierActivity"); trouver("Pas encore autorisé"); trouver("^Autre navigateur$"); photo("attente"); toucher("^Autoriser sur le site$"); ouvertures(code, 2); etape("site ouvert une 2e fois")
+accueil(); ouvrir("LierActivity"); trouver("Pas encore autorisé")
 S = "select secret from joueurs where cle = 'zoé b.'"
 sql(f"select widget_lier(({S}), (select code from widgets where cle is null))")
 accueil(); ouvrir("LierActivity"); trouver("répond pour Zoé B\\."); etape("joueur relié")
@@ -95,7 +103,7 @@ etape("aucun plantage")
 
 # Captures réduites dans le journal (données inventées seulement)
 from PIL import Image
-for n in ("apercu-clair", "apercu-sombre", "lier", "accueil", "sans-reseau"):
+for n in ("apercu-clair", "apercu-sombre", "lier", "attente", "site-autoriser", "accueil", "sans-reseau"):
     i = Image.open(f"captures/{n}.png").convert("RGB"); i.resize((420, 420 * i.height // i.width)).quantize(48).save("captures/petit.png")
     print("IMAGE", n); print(base64.b64encode(open("captures/petit.png", "rb").read()).decode(), flush=True)
 os.remove("captures/petit.png")

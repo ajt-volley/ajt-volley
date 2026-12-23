@@ -3,6 +3,7 @@
     <ImageView android:layout_width="96dp" android:layout_height="96dp" android:src="@mipmap/ic_launcher" android:importantForAccessibility="no" />
     <TextView android:id="@+id/texte" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:layout_marginBottom="28dp" android:gravity="center" android:textSize="18sp" android:textColor="@color/encre" />
     <Button android:id="@+id/bouton" style="@style/Bouton" android:layout_width="match_parent" android:layout_height="52dp" android:background="@drawable/bouton_plein" android:textAllCaps="false" />
+    <Button android:id="@+id/autre" style="@style/Bouton" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="12dp" android:background="@drawable/bouton_blanc" android:textAllCaps="false" android:text="@string/autre" />
     <Button android:id="@+id/fermer" style="@style/Bouton" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="12dp" android:background="@drawable/bouton_calme" android:textAllCaps="false" android:textColor="@color/encre" android:text="@string/fermer" />
 </LinearLayout>
 </ScrollView>
