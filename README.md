@@ -136,7 +136,7 @@ Chaque joueur peut activer, dans « Mon prénom », **🔔 Rappel sur ce télép
 
 Notifications bloquées ? Il y a 3 autorisations : le téléphone autorise le navigateur, le navigateur autorise le site, puis l'interrupteur du site. Toucher l'interrupteur affiche le chemin exact selon le navigateur détecté (Chrome, Brave, Samsung Internet, Firefox, Safari…) ; au retour sur la page, le rappel s'active tout seul. Sur Android, Chrome est conseillé, sans être imposé.
 
-**Installer l'appli** : petit lien « 📲 Installer l'appli » sous la liste des séances pour un joueur connecté (× = masqué 30 jours), et en bas de « Mon prénom ». Installation native quand le navigateur le permet, sinon les 2-3 gestes pour ce navigateur.
+**Installer l'appli** : un seul lien « 📲 Installer l'appli », sous la liste des séances pour un joueur connecté (× = masqué 30 jours) et en bas de « Mon prénom ». Sur Android 8 ou plus, il ouvre l'appli avec widget (la simple icône sans widget reste proposée dans la même fenêtre) ; sur iPhone et ordinateur, le site sur l'écran d'accueil : installation native quand le navigateur le permet, sinon les 2-3 gestes pour ce navigateur. Le lien disparaît quand le navigateur sait que l'appli Android est installée (Chrome ; ailleurs, il peut rester affiché).
 - Pastille sur l'icône de l'appli tant que la prochaine séance attend ta réponse (Android, iPhone, ordinateur).
 - **Appui long sur l'icône** (Android) : « Oui, je viens » / « Non, pas cette fois » pour la prochaine séance ; ces deux raccourcis peuvent être glissés sur l'écran d'accueil comme des boutons.
 
@@ -146,7 +146,7 @@ Mêmes règles que les relances : rien dès 8 oui, rien pour un « Jamais le lun
 
 Dossier `android/`. L'appli ouvre le site dans le navigateur du téléphone (le joueur garde son prénom et ses rappels) et ajoute un vrai widget d'écran d'accueil : prochaine séance, présents, **Oui / Non** en un geste. Taille de départ : 2 cases de large sur 1 de haut ; appui long pour l'agrandir ou le passer en 1 case de large sur 2 de haut. Android 8 ou plus ; sur iPhone, le site installé reste la solution.
 
-- **Télécharger** : « Mon prénom » → « 🤖 Appli Android avec widget Oui / Non », ou le lien direct `https://github.com/ajt-volley/ajt-volley/releases/latest/download/volley-ajt.apk`.
+- **Télécharger** : « Mon prénom » → « 📲 Installer l'appli avec widget Oui / Non », ou le lien direct `https://github.com/ajt-volley/ajt-volley/releases/latest/download/volley-ajt.apk`.
 - **Sans réseau** : la réponse est gardée et part toute seule au retour du réseau.
 - **Relier** : bouton « Relier » du widget (ou appui long sur l'icône → « Oui / Non ») → le site demande confirmation. Un joueur par téléphone. Pour couper : comme ci-dessous, changer le lien du joueur.
 - **Nouvelle version** : automatique à chaque fusion dans `main` qui touche `android/`, `config.js` ou `js/calendrier.js` (workflow **Appli Android**, page **Releases**). Le site, lui, se met à jour sans réinstaller ; l'appli se met à jour en ouvrant le nouveau fichier.

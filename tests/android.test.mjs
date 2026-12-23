@@ -35,3 +35,10 @@ test("Calendrier.java = js/calendrier.js, jour par jour de 2026 à 2030", { skip
     }
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
+
+test("le site et l'appli se reconnaissent (lien d'installation masqué une fois l'appli installée)", () => {
+  const lire = f => fs.readFileSync(new URL("../" + f, import.meta.url), "utf8");
+  const id = /applicationId "([^"]+)"/.exec(lire("android/app/build.gradle"))[1], man = JSON.parse(lire("manifest.webmanifest"));
+  assert.deepEqual(man.related_applications, [{ platform: "play", id }]); assert.equal(man.prefer_related_applications, false);
+  assert.match(lire("android/app/src/main/res/values/strings.xml"), /name="asset_statements".*https:\/\/ajt-volley\.github\.io\\"/);
+});
