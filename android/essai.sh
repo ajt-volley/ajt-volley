@@ -4,8 +4,13 @@ set -euo pipefail
 mkdir -p captures
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb logcat -c
+adb shell "echo '_ --disable-fre --no-default-browser-check --no-first-run' > /data/local/tmp/chrome-command-line"   # pas d'accueil de Chrome
+adb shell am set-debug-app --persistent com.android.chrome
 photo() { sleep 4; adb exec-out screencap -p > "captures/$1.png"; }
+D=$(adb shell wm density | grep -oE "[0-9]+" | tail -1)
+adb shell wm density $((D * 3 / 4))   # tout l'aperçu tient à l'écran
 adb shell am start -W -n fr.ajtvolley.app/.ApercuActivity; photo apercu
+adb shell wm density reset
 adb shell am start -W -n fr.ajtvolley.app/.LierActivity; photo lier
 adb shell am start -W -n fr.ajtvolley.app/.SiteActivity; sleep 8; photo site
 if adb logcat -d | grep -A25 'FATAL EXCEPTION' | grep -B2 -A25 'fr.ajtvolley.app'; then echo "::error::L'appli a planté."; exit 1; fi

@@ -45,6 +45,13 @@ public final class WidgetVolley extends AppWidgetProvider {
         }).start();
     }
 
+    /** Tailles minimales, en dp, de chaque présentation. */
+    enum Taille {
+        BAS(110, 90), PETIT(110, 150), GRAND(230, 270);
+        final int largeur, hauteur;
+        Taille(int l, int h) { largeur = l; hauteur = h; }
+    }
+
     static boolean pose(Context c) { return AppWidgetManager.getInstance(c).getAppWidgetIds(new ComponentName(c, WidgetVolley.class)).length > 0; }
 
     /** message : remplace la ligne d'horaires (envoi en cours). */
@@ -55,18 +62,21 @@ public final class WidgetVolley extends AppWidgetProvider {
             RemoteViews v;
             if (Build.VERSION.SDK_INT >= 31) {
                 Map<SizeF, RemoteViews> t = new HashMap<>();
-                t.put(new SizeF(110, 100), vue(c, d, message, false));
-                t.put(new SizeF(230, 260), vue(c, d, message, true));
+                for (Taille x : Taille.values()) t.put(new SizeF(x.largeur, x.hauteur), vue(c, d, message, x));
                 v = new RemoteViews(t);
             } else {
                 Bundle o = m.getAppWidgetOptions(id);
-                v = vue(c, d, message, o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) >= 230 && o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT) >= 260);
+                int w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH), h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT);
+                Taille x = Taille.BAS;
+                for (Taille y : Taille.values()) if ((w >= y.largeur || y != Taille.GRAND) && h >= y.hauteur) x = y;
+                v = vue(c, d, message, x);
             }
             m.updateAppWidget(id, v);
         }
     }
 
-    static RemoteViews vue(Context c, Donnees d, String message, boolean grand) {
+    static RemoteViews vue(Context c, Donnees d, String message, Taille taille) {
+        boolean grand = taille == Taille.GRAND, bas = taille == Taille.BAS;
         RemoteViews v = new RemoteViews(c.getPackageName(), grand ? R.layout.widget_grand : R.layout.widget_petit);
         ZonedDateTime la = ZonedDateTime.now(Donnees.PARIS);
         List<Donnees.Seance> L = d.prochaines(la);
@@ -76,6 +86,10 @@ public final class WidgetVolley extends AppWidgetProvider {
         v.setTextViewText(R.id.date, s == null ? "Pause" : date(s.jour));
         String quand = s == null ? "Pas de séance prévue" : heure(s.debut) + " à " + heure(s.fin);
         v.setTextViewText(R.id.horaires, message != null ? message : d.erreur() != null ? d.erreur() : quand);
+        if (bas) {   // trop bas pour 4 lignes : la date (ou le message) et les boutons
+            v.setViewVisibility(R.id.presents, View.GONE); v.setViewVisibility(R.id.horaires, View.GONE);
+            if (message != null || d.erreur() != null) v.setTextViewText(R.id.date, message != null ? message : d.erreur());
+        }
         v.setOnClickPendingIntent(R.id.fond, ecran(c, SiteActivity.class));
 
         boolean reponse = d.relie() && s != null && s.ouverte;
