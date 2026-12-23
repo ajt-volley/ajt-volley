@@ -165,5 +165,9 @@ test("appli Android : proposée sur Android, plus une fois le site ouvert depuis
   await page.goto(url); await page.click("#me"); await page.click("#apkrow"); await page.waitForSelector("#hok:text('Télécharger')");
   await page.goto(url + "?appli=1"); await page.click("#me"); await page.waitForSelector("#dlg[open]");
   assert.ok(await page.locator("#apkrow").isHidden()); assert.ok(await page.locator("#instrow").isHidden()); assert.ok(!page.url().includes("appli"));
+  await page.reload(); await page.click("#me"); assert.ok(await page.locator("#apkrow").isHidden());
+  // appli désinstallée : le navigateur la propose de nouveau, même après l'ancienne version du site
+  const p2 = await ctx.newPage(); await p2.goto(url); await p2.evaluate(() => { localStorage.setItem("vb_apk", "1"); localStorage.setItem("vb_inst", "fait"); }); await p2.reload();
+  await p2.click("#me"); await p2.waitForSelector("#dlg[open]"); assert.ok(await p2.locator("#apkrow").isVisible()); assert.ok(await p2.locator("#instrow").isVisible());
   await ctx.close();
 });

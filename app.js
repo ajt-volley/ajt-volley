@@ -1,7 +1,7 @@
 // Interface de la page. Règles du calendrier : js/calendrier.js ; accès aux données : js/api.js.
 // ?v= : même numéro partout (index.html et imports), vérifié par tests/page.test.mjs.
-import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=23";
-import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter} from "./js/api.js?v=23";
+import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=24";
+import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter} from "./js/api.js?v=24";
 (function(){
 const CFG=window.VOLLEY_CONFIG||{};
 const LIEU=Object.assign({nom:"Collège du Taillan-Médoc",adresse:"129 Av. de Soulac, 33320 Le Taillan-Médoc",lat:null,lon:null},CFG.lieu||{});
@@ -788,7 +788,11 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 // installation : invite native (Chrome, Edge, Samsung…) sinon gestes à faire selon le navigateur
 addEventListener("beforeinstallprompt",e=>{e.preventDefault();bip=e;renderInst()});
 addEventListener("appinstalled",()=>{bip=null;store.set("vb_inst","fait");renderInst();toast("Appli installée 📲 : ouvre Volley AJT depuis ton écran d'accueil.","",6000)});
-const peutInst=()=>!installee&&store.get("vb_inst")!=="fait"&&(!!bip||isIOS||isAndroid);
+// site ouvert par l'appli Android (?appli=1) : retenu pour cette visite seulement, car le site ne peut pas savoir si l'appli est désinstallée ensuite
+let dansAppli=false;try{dansAppli=sessionStorage.getItem("vb_appli")==="1"}catch(e){}
+if(new URLSearchParams(location.search).has("appli")){dansAppli=true;try{sessionStorage.setItem("vb_appli","1")}catch(e){}history.replaceState(null,"",location.pathname+location.hash)}
+if(store.get("vb_apk")){store.del("vb_apk");store.del("vb_inst")}   // ancienne version : masquait l'installation pour toujours
+const peutInst=()=>!installee&&!dansAppli&&store.get("vb_inst")!=="fait"&&(!!bip||isIOS||isAndroid);
 function renderInst(){const ok=peutInst(),r=$("instrow"),c=$("inst"),plus=store.get("vb_inst")||"";
  if(r)r.hidden=!ok;
  if(c)c.hidden=!ok||!comptes.length||(/^\d{4}-/.test(plus)&&plus>iso(new Date()))}
@@ -804,10 +808,9 @@ function aideInstall(pourNotif){const N=NAVN[nav];
   nav==="iosautre"?"Pas de « Sur l'écran d'accueil » ? Ouvre ce site dans <b>Safari</b>.":isAndroid&&nav!=="chrome"?"💡 Avec <b>Chrome</b>, les rappels et leurs boutons Oui / Non marchent le mieux.":"",
   "J'ai compris")}
 $("instgo").onclick=installer;$("instrow").onclick=()=>{closeD(dlg);installer()};
-// appli Android (dossier android/, publiée par apk.yml) : elle ouvre le site avec ?appli=1, plus rien à installer sur ce téléphone
+// appli Android (dossier android/, publiée par apk.yml) : toujours proposée dans le navigateur, jamais dans l'appli
 const APK="https://github.com/ajt-volley/ajt-volley/releases/latest/download/volley-ajt.apk";
-if(new URLSearchParams(location.search).has("appli")){store.set("vb_inst","fait");store.set("vb_apk","1");history.replaceState(null,"",location.pathname+location.hash)}
-$("apkrow").hidden=!isAndroid||store.get("vb_apk")==="1";
+$("apkrow").hidden=!isAndroid||dansAppli;
 $("apkrow").onclick=()=>{closeD(dlg);aide("Appli Android","Le site en appli, avec un widget pour répondre depuis l'écran d'accueil :",["Touche <b>Télécharger</b>, puis ouvre <b>volley-ajt.apk</b>","Android demande une autorisation : <b>Paramètres</b> → <b>Autoriser cette source</b> → <b>Installer</b>","Appui long sur l'icône <b>Volley AJT</b> → <b>Oui / Non</b>, puis suis les étapes"],"","Télécharger",()=>{location.href=APK})};
 $("instno").onclick=()=>{const d=new Date();d.setDate(d.getDate()+30);store.set("vb_inst",iso(d));renderInst()};
 // appui long sur l'icône (Android) : « Oui, je viens » / « Non » → ?act=y|n, réponse à la prochaine séance
