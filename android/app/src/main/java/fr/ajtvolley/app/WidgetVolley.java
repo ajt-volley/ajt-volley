@@ -77,18 +77,17 @@ public final class WidgetVolley extends AppWidgetProvider {
     static RemoteViews vue(Context c, Donnees d, Taille taille) {
         boolean grand = taille == Taille.GRAND, bas = taille == Taille.BAS, ligne = taille == Taille.LIGNE || taille == Taille.LONGUE, mini = ligne || taille == Taille.COLONNE;
         String message = d.erreur() != null ? d.erreur() : d.attente() != null ? "Envoi…" : null;   // à la place de l'heure
-        RemoteViews v = new RemoteViews(c.getPackageName(), grand ? R.layout.widget_grand : ligne ? R.layout.widget_ligne : taille == Taille.COLONNE ? R.layout.widget_colonne : R.layout.widget_petit);
+        RemoteViews v = new RemoteViews(c.getPackageName(), grand ? R.layout.widget_grand : ligne ? R.layout.widget_ligne : taille == Taille.COLONNE ? R.layout.widget_colonne : bas ? R.layout.widget_bas : R.layout.widget_petit);
         ZonedDateTime la = ZonedDateTime.now(Donnees.PARIS);
         List<Donnees.Seance> L = d.prochaines(la);
         Donnees.Seance s = L.isEmpty() ? null : L.get(0);
         boolean connu = d.le() > 0;
-        if (!mini) v.setTextViewText(R.id.presents, !connu || s == null ? "Volley AJT" : s.presents + (s.presents > 1 ? " présents" : " présent"));
+        if (!mini && !bas) v.setTextViewText(R.id.presents, !connu || s == null ? "Volley AJT" : s.presents + (s.presents > 1 ? " présents" : " présent"));
         v.setTextViewText(R.id.date, s == null ? "Pause" : date(s.jour));
         String quand = s == null ? "Pas de séance prévue" : heure(s.debut) + " à " + heure(s.fin);
-        if (!mini) v.setTextViewText(R.id.horaires, message != null ? message : quand);
-        if (bas || mini) {   // pas la place pour 4 lignes : la date (ou le message) et les boutons
-            if (bas) { v.setViewVisibility(R.id.presents, View.GONE); v.setViewVisibility(R.id.horaires, View.GONE); }
-            String court = s == null ? "Pause" : mini ? date(s.jour).replaceAll(" \\S+$", "") : date(s.jour);
+        if (!mini) v.setTextViewText(R.id.horaires, message != null ? message : bas && s != null ? heure(s.debut) + (connu ? " · " + s.presents + " oui" : "") : quand);
+        if (mini) {   // une seule ligne : la date et l'heure, ou le message
+            String court = s == null ? "Pause" : date(s.jour).replaceAll(" \\S+$", "");
             v.setTextViewText(R.id.date, message != null ? message : !ligne || s == null ? court : court + " · " + heure(s.debut) + (taille == Taille.LONGUE && connu ? " · " + s.presents + " oui" : ""));
         }
         v.setOnClickPendingIntent(R.id.fond, ecran(c, SiteActivity.class));

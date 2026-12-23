@@ -42,6 +42,8 @@ api = int(adb("shell", "getprop", "ro.build.version.sdk")); print("Android API",
 adb("root"); time.sleep(4); adb("wait-for-device")
 adb("shell", "settings", "put", "global", "window_animation_scale", "0", ok=False)
 
+adb("shell", "settings", "put", "global", "hide_error_dialogs", "1", ok=False)   # lanceur lent du téléphone virtuel
+
 # 1. Aperçu de toutes les tailles (version d'essai), clair et sombre
 adb("install", "-r", "android/app/build/outputs/apk/debug/app-debug.apk")
 d = int(re.findall(r"\d+", adb("shell", "wm", "density"))[-1]); adb("shell", "wm", "density", str(d * 7 // 10))
@@ -62,7 +64,7 @@ sql(f"select widget_lier(({S}), (select code from widgets where cle is null))")
 adb("shell", "input", "keyevent", "HOME"); time.sleep(1); ouvrir("LierActivity"); trouver("répond pour Zoé B\\."); etape("joueur relié")
 
 # 3. Pose sur l'écran d'accueil, puis réponses depuis le widget
-toucher("^Poser le widget$"); toucher("(?i)^add( to home screen| automatically)$"); trouver("(?i)^Le widget|répond pour"); time.sleep(3)
+toucher("^Poser le widget$"); toucher("(?i)^add to home screen$" if api >= 31 else "(?i)^add automatically$"); trouver("(?i)^Le widget|répond pour"); time.sleep(3)
 adb("shell", "input", "keyevent", "HOME"); time.sleep(2); trouver("^Oui, répondre"); photo("accueil")
 k = int(re.findall(r"\d+", adb("shell", "wm", "density"))[-1]) / 160
 for m in ("^Oui, ", "^Non, "):
