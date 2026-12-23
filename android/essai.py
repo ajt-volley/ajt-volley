@@ -66,10 +66,10 @@ adb("shell", "wm", "density", "reset"); adb("uninstall", PAQUET); etape("aperçu
 adb("shell", "echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line"); adb("shell", "am", "set-debug-app", "--persistent", "com.android.chrome", ok=False)   # sans l'accueil de Chrome
 adb("logcat", "-c"); adb("install", "android/app/build/outputs/apk/release/app-release.apk")
 ouvrir("SiteActivity"); time.sleep(5); accueil(); etape("site ouvert")
-ouvrir("LierActivity"); trouver("Autoriser sur le site"); photo("lier"); toucher("Autoriser sur le site")
+ouvrir("LierActivity"); trouver("^Autoriser sur le site$"); photo("lier"); toucher("^Autoriser sur le site$")
 attendre("select count(*) from widgets where cle is null", "1"); etape("demande créée")
 code = sql("select code from widgets where cle is null"); ouvertures(code, 1); photo("site-autoriser"); etape("site ouvert sur la demande")
-accueil(); ouvrir("LierActivity"); trouver("Pas encore autorisé"); trouver("^Autre navigateur$"); photo("attente"); toucher("Autoriser sur le site"); ouvertures(code, 2); etape("site ouvert une 2e fois")
+accueil(); ouvrir("LierActivity"); trouver("Pas encore autorisé"); trouver("^Autre navigateur$"); photo("attente"); toucher("^Autoriser sur le site$"); ouvertures(code, 2); etape("site ouvert une 2e fois")
 accueil(); ouvrir("LierActivity"); trouver("Pas encore autorisé")
 S = "select secret from joueurs where cle = 'zoé b.'"
 sql(f"select widget_lier(({S}), (select code from widgets where cle is null))")
