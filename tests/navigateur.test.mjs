@@ -162,14 +162,35 @@ test("sans réseau : la page s'ouvre avec les dernières réponses, en lecture s
   b.panne = false; await ctx.setOffline(false); await page.waitForSelector(`#list [data-k="${JOUR}"][data-v="y"]:not([disabled])`); await ctx.close();
 });
 
-test("appli Android : proposée sur Android, plus une fois le site ouvert depuis l'appli", async () => {
-  demo = true; const ctx = await nav.newContext({ userAgent: "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36", serviceWorkers: "block" }), page = await ctx.newPage();
-  await page.goto(url); await page.click("#me"); await page.click("#apkrow"); await page.waitForSelector("#hok:text('Télécharger')");
+const ANDROID = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36", IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1";
+test("installation sur Android : un seul lien, l'appli avec widget, plus rien une fois dans l'appli", async () => {
+  demo = true; const ctx = await nav.newContext({ userAgent: ANDROID, serviceWorkers: "block" }), page = await ctx.newPage(); let apk = 0;
+  await ctx.route("https://github.com/**", r => { apk++; return r.fulfill({ status: 204 }); });
+  await page.goto(url); await page.click("#me"); assert.equal(await page.locator("#dlg .instl:visible").count(), 1);
+  await page.click("#instrow:text('widget')"); await page.click("#hok:text('Télécharger')");
+  await page.waitForSelector("#hnote:text('étape 2')"); assert.ok(await page.locator("#hdlg").isVisible()); assert.equal(apk, 1);
+  await page.click("#halt"); await page.waitForSelector("#hok:text(\"J'ai compris\")"); assert.ok(await page.locator("#halt").isHidden());
   await page.goto(url + "?appli=1"); await page.click("#me"); await page.waitForSelector("#dlg[open]");
-  assert.ok(await page.locator("#apkrow").isHidden()); assert.ok(await page.locator("#instrow").isHidden()); assert.ok(!page.url().includes("appli"));
-  await page.reload(); await page.click("#me"); assert.ok(await page.locator("#apkrow").isHidden());
+  assert.ok(await page.locator("#instrow").isHidden()); assert.ok(!page.url().includes("appli"));
+  await page.reload(); await page.click("#me"); assert.ok(await page.locator("#instrow").isHidden());
   // appli désinstallée : le navigateur la propose de nouveau, même après l'ancienne version du site
   const p2 = await ctx.newPage(); await p2.goto(url); await p2.evaluate(() => { localStorage.setItem("vb_apk", "1"); localStorage.setItem("vb_inst", "fait"); }); await p2.reload();
-  await p2.click("#me"); await p2.waitForSelector("#dlg[open]"); assert.ok(await p2.locator("#apkrow").isVisible()); assert.ok(await p2.locator("#instrow").isVisible());
+  await p2.click("#me"); await p2.waitForSelector("#dlg[open]"); assert.ok(await p2.locator("#instrow").isVisible());
   await ctx.close();
+});
+
+test("installation : lien masqué quand l'appli Android est détectée, revient après désinstallation", async () => {
+  demo = true; const ctx = await nav.newContext({ userAgent: ANDROID, serviceWorkers: "block" }), page = await ctx.newPage();
+  await page.addInitScript(() => { window.la = [{ platform: "play", id: "fr.ajtvolley.app" }]; navigator.getInstalledRelatedApps = async () => window.la; });
+  await page.goto(url); await page.click("#me"); await page.waitForSelector("#instrow", { state: "hidden" }); await page.waitForSelector("#dlg[open]"); assert.ok(await page.locator("#instrow").isHidden());
+  await page.evaluate(() => { window.la = []; document.dispatchEvent(new Event("visibilitychange")); }); await page.waitForSelector("#instrow:visible"); await ctx.close();
+});
+
+test("installation sur iPhone et Android 7 : l'icône simple, sans parler de l'appli Android", async () => {
+  for (const userAgent of [IPHONE, ANDROID.replace("Android 14", "Android 7.1")]) {
+    demo = true; const ctx = await nav.newContext({ userAgent, serviceWorkers: "block" }), page = await ctx.newPage();
+    await page.goto(url); await page.click("#me"); assert.equal(await page.locator("#dlg .instl:visible").count(), 1);
+    assert.equal(await page.textContent("#instrow"), "📲 Installer l'appli"); await page.click("#instrow");
+    await page.waitForSelector("#hsteps:has-text(\"écran d'accueil\")"); assert.ok(await page.locator("#halt").isHidden()); await ctx.close();
+  }
 });
