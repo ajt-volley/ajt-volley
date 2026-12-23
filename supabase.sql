@@ -103,7 +103,7 @@ create table if not exists public.push_abos (
   primary key (endpoint, cle)
 );
 create unique index if not exists push_abos_jeton on public.push_abos(jeton);
--- Widget d'écran d'accueil (Android, appli Claude) : le widget ne reçoit jamais la clé du joueur, seulement son propre secret,
+-- Widget d'écran d'accueil (appli Android ou appli Claude) : le widget ne reçoit jamais la clé du joueur, seulement son propre secret,
 -- qui ne sert qu'à répondre. code = numéro montré dans le lien d'autorisation ; cle vide = pas encore autorisé (15 min).
 create table if not exists public.widgets (
   secret uuid primary key default gen_random_uuid(),
@@ -118,6 +118,13 @@ create table if not exists public.push_vapid (
   pub   text not null,
   priv  text not null
 );
+-- Clé de signature de l'appli Android (créée une fois par scripts/cle-apk.mjs) : la perdre obligerait chacun à réinstaller l'appli.
+create table if not exists public.apk_cle (
+  id   int primary key default 1 check (id = 1),
+  p12  text not null,
+  mdp  text not null
+);
+alter table public.apk_cle enable row level security;   -- aucune règle : accès uniquement par le script
 -- Journal des rappels envoyés (scripts/relance.mjs) : un même rappel ne part jamais deux fois, même si la tâche est relancée.
 -- cle = joueur (e-mail), jeton de l'abonnement (notification) ou vide (message Telegram). Vidé après 60 jours.
 create table if not exists public.envois (
@@ -150,7 +157,7 @@ drop policy if exists "lecture" on public.vacances;
 create policy "lecture" on public.vacances for select to anon, authenticated using (true);
 
 revoke all on public.joueurs, public.reponses, public.seances, public.vacances, public.admin, public.profils, public.renoms,
-  public.push_abos, public.push_vapid, public.envois, public.widgets from anon, authenticated;
+  public.push_abos, public.push_vapid, public.envois, public.widgets, public.apk_cle from anon, authenticated;
 grant select (cle, nom, cree) on public.joueurs to anon, authenticated;   -- jamais la clé secrète
 grant select on public.reponses to anon, authenticated;   -- écriture via repondre()
 grant select on public.seances, public.vacances to anon, authenticated;   -- écriture via les fonctions admin

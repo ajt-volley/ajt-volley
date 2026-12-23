@@ -1,0 +1,101 @@
+"""Essai de bout en bout sur un téléphone virtuel (apk.yml, propositions) : base de test, prénoms inventés.
+Installe l'appli, relie un joueur, pose le widget sur l'écran d'accueil, répond, coupe le réseau, retire l'autorisation."""
+import base64, os, re, subprocess, sys, time, urllib.request
+import xml.etree.ElementTree as ET
+
+BASE, PAQUET = "postgresql://postgres:postgres@localhost:5432/postgres", "fr.ajtvolley.app"
+os.makedirs("captures", exist_ok=True)
+
+def sh(*a, ok=True): return subprocess.run(a, check=ok, capture_output=True, text=True, timeout=120).stdout.strip()
+def adb(*a, ok=True): return sh("adb", *a, ok=ok)
+def sql(q): return sh("psql", BASE, "-qAtX", "-v", "ON_ERROR_STOP=1", "-c", q)
+def photo(nom):
+    with open(f"captures/{nom}.png", "wb") as f: subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, check=True)
+def noeuds():
+    for _ in range(5):
+        x = adb("exec-out", "uiautomator", "dump", "/dev/tty", ok=False); i, j = x.find("<?xml"), x.rfind("</hierarchy>")
+        if i >= 0 and j > 0: return list(ET.fromstring(x[i:j + 12]).iter("node"))
+        time.sleep(1)
+    return []
+def trouver(motif, delai=30):
+    fin = time.time() + delai
+    while True:
+        L = noeuds()
+        for n in L:
+            if n.get("text") and re.search(motif, n.get("text")) or n.get("content-desc") and re.search(motif, n.get("content-desc")): return n
+        if time.time() > fin:
+            photo("echec"); print("À l'écran :", [n.get("text") or n.get("content-desc") for n in L if n.get("text") or n.get("content-desc")]); print(adb("logcat", "-d", "-b", "crash", ok=False)[-3000:]); raise SystemExit(f"::error::Introuvable à l'écran : {motif}")
+        time.sleep(1)
+def bornes(n): return list(map(int, re.findall(r"\d+", n.get("bounds"))))
+def toucher(motif, delai=30):
+    a, b, c, d = bornes(trouver(motif, delai)); adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2))
+def attendre(q, voulu, delai=30):
+    fin = time.time() + delai
+    while (r := sql(q)) != voulu:
+        if time.time() > fin: photo("echec"); raise SystemExit(f"::error::Base : {q} = {r!r}, attendu {voulu!r}")
+        time.sleep(1)
+def ouvrir(ecran): adb("shell", "am", "start", "-W", "-n", f"{PAQUET}/.{ecran}")
+def accueil(): adb("shell", "input", "keyevent", "HOME"); time.sleep(4)   # l'écran d'accueil virtuel est lent
+def coupure(x): urllib.request.urlopen(f"http://localhost:3000/coupure?{x}").read()
+def etape(t): print("✓", t, flush=True)
+
+api = int(adb("shell", "getprop", "ro.build.version.sdk")); print("Android API", api)
+for _ in range(5):   # le démarrage du téléphone virtuel n'est pas toujours fini
+    if subprocess.run(["adb", "root"], capture_output=True).returncode == 0: break
+    time.sleep(5)
+time.sleep(4); adb("wait-for-device")
+adb("shell", "settings", "put", "global", "window_animation_scale", "0", ok=False)
+
+adb("shell", "settings", "put", "global", "hide_error_dialogs", "1", ok=False)   # lanceur lent du téléphone virtuel
+
+# 1. Aperçu de toutes les tailles (version d'essai), clair et sombre
+adb("install", "-r", "android/app/build/outputs/apk/debug/app-debug.apk")
+d = int(re.findall(r"\d+", adb("shell", "wm", "density"))[-1]); adb("shell", "wm", "density", str(d * 7 // 10))
+for mode, nom in (("no", "clair"), ("yes", "sombre")):
+    if api >= 29: adb("shell", "cmd", "uimode", "night", mode, ok=False)
+    adb("shell", "am", "force-stop", PAQUET); ouvrir("ApercuActivity"); time.sleep(3); photo("apercu-" + nom)
+if api >= 29: adb("shell", "cmd", "uimode", "night", "no", ok=False)
+adb("shell", "wm", "density", "reset"); adb("uninstall", PAQUET); etape("aperçu dessiné")
+
+# 2. Version finale (code réduit), serveur d'essai
+adb("logcat", "-c"); adb("install", "android/app/build/outputs/apk/release/app-release.apk")
+ouvrir("SiteActivity"); time.sleep(5); accueil(); etape("site ouvert")
+ouvrir("LierActivity"); trouver("Autoriser sur le site"); photo("lier"); toucher("Autoriser sur le site")
+attendre("select count(*) from widgets where cle is null", "1"); etape("demande créée")
+adb("shell", "am", "force-stop", "com.android.chrome", ok=False); ouvrir("LierActivity"); trouver("Pas encore autorisé")
+S = "select secret from joueurs where cle = 'zoé b.'"
+sql(f"select widget_lier(({S}), (select code from widgets where cle is null))")
+accueil(); ouvrir("LierActivity"); trouver("répond pour Zoé B\\."); etape("joueur relié")
+
+# 3. Pose sur l'écran d'accueil, puis réponses depuis le widget
+toucher("^Poser le widget$"); toucher("(?i)^add to home screen$" if api >= 31 else "(?i)^add automatically$"); trouver("(?i)^Le widget|répond pour"); time.sleep(3)
+accueil(); trouver("^Oui, répondre"); photo("accueil")
+k = int(re.findall(r"\d+", adb("shell", "wm", "density"))[-1]) / 160
+for m in ("^Oui, ", "^Non, "):
+    a, b, c, e = bornes(trouver(m)); print(f"  bouton {m} : {(c - a) / k:.0f} x {(e - b) / k:.0f} dp")
+    assert (e - b) / k >= 24 and (c - a) / k >= 40, "bouton trop petit"
+R = "select coalesce(string_agg(statut, ',' order by jour), '') from reponses where cle = 'zoé b.'"
+toucher("^Oui, répondre"); attendre(R, "y"); trouver("^Oui, c'est ta réponse"); photo("oui"); etape("Oui enregistré")
+toucher("^Non, répondre"); attendre(R, "n"); trouver("^Non, c'est ta réponse"); etape("Non enregistré")
+
+# 4. Sans réseau : le choix est gardé, puis envoyé tout seul
+coupure(1); toucher("^Oui, répondre"); trouver("^Oui, c'est ta réponse"); trouver("Envoi dès le réseau"); photo("sans-reseau"); assert sql(R) == "n"
+coupure(0); adb("shell", "cmd", "jobscheduler", "run", "-f", PAQUET, "1", ok=False); attendre(R, "y", 90); etape("réponse envoyée au retour du réseau")
+
+# 5. Autorisation retirée par l'admin
+sql("delete from widgets"); n = trouver("^Non, répondre|^Relier$")   # la relecture automatique a pu le voir avant nous
+if n.get("text") != "Relier": toucher("^Non, répondre|^Relier$")
+trouver("^Relier$"); assert sql(R) == "y"; etape("widget coupé : Relier")
+photo("coupe")
+
+J = adb("logcat", "-d")
+if m := re.search(r"FATAL EXCEPTION(?:.*\n){0,3}.*" + re.escape(PAQUET) + r"(?:.*\n){0,25}", J): print(m[0]); sys.exit("::error::L'appli a planté.")
+if "ANR in " + PAQUET in J: sys.exit("::error::L'appli a bloqué.")
+etape("aucun plantage")
+
+# Captures réduites dans le journal (données inventées seulement)
+from PIL import Image
+for n in ("apercu-clair", "apercu-sombre", "lier", "accueil", "sans-reseau"):
+    i = Image.open(f"captures/{n}.png").convert("RGB"); i.resize((420, 420 * i.height // i.width)).quantize(48).save("captures/petit.png")
+    print("IMAGE", n); print(base64.b64encode(open("captures/petit.png", "rb").read()).decode(), flush=True)
+os.remove("captures/petit.png")

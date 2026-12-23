@@ -1,0 +1,24 @@
+// Appli Android Volley AJT. Compilée par .github/workflows/apk.yml ; android/preparer.mjs doit être lancé avant (réglages + icône).
+plugins { id "com.android.application" }
+
+// Version finale : non signée ici, signée ensuite par apk.yml (la clé n'est jamais visible de Gradle ni de ses modules).
+// ESSAI_URL (propositions seulement) : même code, serveur d'essai en http et signature d'essai.
+def essai = System.getenv("ESSAI_URL") != null
+
+android {
+    namespace "fr.ajtvolley.app"
+    compileSdk 36
+    defaultConfig {
+        applicationId "fr.ajtvolley.app"
+        minSdk 26
+        targetSdk 36
+        manifestPlaceholders = [clair: essai]
+        versionCode((System.getenv("NUMERO") ?: "1") as int)
+        versionName "1." + (System.getenv("NUMERO") ?: "0")
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    sourceSets.main { assets.srcDirs += "genere/assets"; res.srcDirs += "genere/res" }
+    buildTypes { release { minifyEnabled true; proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"); if (essai) signingConfig signingConfigs.debug } }
+}
+
+dependencies { implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.5.0" }

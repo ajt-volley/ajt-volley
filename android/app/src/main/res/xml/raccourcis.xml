@@ -1,0 +1,5 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="widget" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/widget_nom">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="fr.ajtvolley.app" android:targetClass="fr.ajtvolley.app.LierActivity" />
+    </shortcut>
+</shortcuts>

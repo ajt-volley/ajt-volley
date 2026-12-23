@@ -1,0 +1,133 @@
+# Appli Android (dossier android/). Proposition (pull request) : compilation et essai sur un téléphone virtuel, sans aucun secret.
+# main : version signée, publiée dans Releases ; le site pointe toujours vers la dernière.
+name: Appli Android
+
+on:
+  pull_request:
+    paths: &chemins [android/**, config.js, js/calendrier.js, icon-maskable.png, scripts/cle-apk.mjs, .github/workflows/apk.yml]
+  push:
+    branches: [main]
+    paths: *chemins
+  workflow_dispatch:
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  essai:
+    name: Essai (Android ${{ matrix.api }})
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [28, 34, 36]   # ancien affichage (avant Android 12), courant, récent
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 3s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: "8.13"
+      - name: Compiler (serveur d'essai)
+        env:
+          ESSAI_URL: http://10.0.2.2:3000
+        run: |
+          node android/preparer.mjs
+          gradle -p android assembleDebug assembleRelease --console=plain
+      - name: Base et serveur d'essai
+        env:
+          DB: postgresql://postgres:postgres@localhost:5432/postgres
+        run: |
+          for f in tests/preparer-base.sql supabase.sql; do psql "$DB" -qX -v ON_ERROR_STOP=1 --single-transaction -f "$f"; done
+          psql "$DB" -qX -v ON_ERROR_STOP=1 -c "insert into joueurs(cle, nom) values ('zoé b.', 'Zoé B.'), ('ana', 'Ana'), ('bob & co', 'Bob & co')"
+          docker run -d --network host -e PGRST_DB_URI="$DB" -e PGRST_DB_ANON_ROLE=anon -e PGRST_DB_SCHEMAS=public -e PGRST_SERVER_PORT=3001 postgrest/postgrest:v12.2.3
+          nohup node android/serveur-essai.mjs > serveur.log 2>&1 &
+          sleep 5; curl -fsS "http://localhost:3000/rest/v1/joueurs?select=nom"
+          pip install -q --break-system-packages pillow
+      - name: Accélération du téléphone virtuel
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Essai de bout en bout
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: python3 android/essai.py
+      - name: Journal du serveur d'essai
+        if: always()
+        run: sort serveur.log | uniq -c
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: captures-${{ matrix.api }}
+          path: captures
+          retention-days: 7
+
+  publier:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write   # créer la version dans Releases
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: "8.13"
+      - run: node android/preparer.mjs
+      - name: Compiler
+        env:
+          NUMERO: ${{ github.run_number }}
+        run: gradle -p android assembleRelease --console=plain
+      - name: Clé de signature (créée une seule fois)
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: node scripts/cle-apk.mjs "$RUNNER_TEMP"
+      - name: Signer et vérifier
+        run: |
+          S=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          "$S/apksigner" sign --ks "$RUNNER_TEMP/cle.p12" --ks-key-alias ajt --ks-pass "file:$RUNNER_TEMP/cle.mdp" \
+            --out volley-ajt.apk android/app/build/outputs/apk/release/app-release-unsigned.apk
+          "$S/apksigner" verify --print-certs volley-ajt.apk | grep 'SHA-256' | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Publier
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMERO: ${{ github.run_number }}
+        run: |
+          gh release create "apk-$NUMERO" volley-ajt.apk --target "$GITHUB_SHA" --latest --title "Appli Android 1.$NUMERO" \
+            --notes "Télécharge **volley-ajt.apk** sur ton téléphone Android (8 ou plus), ouvre-le, puis autorise l'installation."
+      - name: Effacer la clé
+        if: always()
+        run: rm -f "$RUNNER_TEMP/cle.p12" "$RUNNER_TEMP/cle.mdp"

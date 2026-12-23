@@ -8,7 +8,7 @@ import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from "node:
 import { sql, sqlJson, lit } from "./base.mjs";
 
 // Ordre d'insertion : push_abos dépend de joueurs.
-const TABLES = ["joueurs", "reponses", "seances", "vacances", "profils", "renoms", "admin", "push_vapid", "push_abos", "widgets"];
+const TABLES = ["joueurs", "reponses", "seances", "vacances", "profils", "renoms", "admin", "push_vapid", "push_abos", "widgets", "apk_cle"];
 const ENTETE = Buffer.from("VOLLEY1\n");
 const derive = (cle, sel) => scryptSync(cle, sel, 32, { N: 2 ** 17, r: 8, p: 1, maxmem: 256 * 1024 * 1024 });
 
@@ -31,11 +31,12 @@ export function creer() {
   return sqlJson(`select json_build_object('le', now(), ${TABLES.map(t => `'${t}', (select coalesce(json_agg(x), '[]') from public.${t} x)`).join(", ")});`);
 }
 export function restaurer(d) {
-  d = { widgets: [], ...d };   // table absente des sauvegardes d'avant son ajout
+  d = { widgets: [], apk_cle: [], ...d };   // table absente des sauvegardes d'avant son ajout
   const abs = TABLES.filter(t => !Array.isArray(d[t]));
   if (abs.length) throw new Error("sauvegarde incomplète : " + abs.join(", "));
+  // clé de l'appli Android absente de la sauvegarde : celle de la base est gardée
   // tout ou rien ; push_vapid et admin compris : les téléphones abonnés et le code admin restent valables
-  sql(`begin;\n${[...TABLES].reverse().map(t => `delete from public.${t} where true;`).join("\n")}\n${
+  sql(`begin;\n${[...TABLES].reverse().filter(t => t !== "apk_cle" || d.apk_cle.length).map(t => `delete from public.${t} where true;`).join("\n")}\n${
     TABLES.map(t => `insert into public.${t} select * from json_populate_recordset(null::public.${t}, ${lit(JSON.stringify(d[t]))}::json);`).join("\n")}\ncommit;`);
 }
 const bilan = d => TABLES.slice(0, 5).map(t => `${d[t].length} ${t}`).join(" · ");

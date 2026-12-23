@@ -159,3 +159,11 @@ test("sans réseau : la page s'ouvre avec les dernières réponses, en lecture s
   await page.waitForSelector("#msg:text('Hors connexion')"); assert.match(await page.textContent(".row.next .l1"), /1 présent/); assert.ok(await oui(page).isDisabled());
   b.panne = false; await ctx.setOffline(false); await page.waitForSelector(`#list [data-k="${JOUR}"][data-v="y"]:not([disabled])`); await ctx.close();
 });
+
+test("appli Android : proposée sur Android, plus une fois le site ouvert depuis l'appli", async () => {
+  demo = true; const ctx = await nav.newContext({ userAgent: "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36", serviceWorkers: "block" }), page = await ctx.newPage();
+  await page.goto(url); await page.click("#me"); await page.click("#apkrow"); await page.waitForSelector("#hok:text('Télécharger')");
+  await page.goto(url + "?appli=1"); await page.click("#me"); await page.waitForSelector("#dlg[open]");
+  assert.ok(await page.locator("#apkrow").isHidden()); assert.ok(await page.locator("#instrow").isHidden()); assert.ok(!page.url().includes("appli"));
+  await ctx.close();
+});

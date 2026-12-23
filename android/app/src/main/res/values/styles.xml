@@ -1,0 +1,10 @@
+<resources>
+    <style name="Volley" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/fond</item><item name="android:statusBarColor">@color/fond</item><item name="android:navigationBarColor">@color/fond</item>
+    </style>
+    <style name="Bouton">
+        <item name="android:layout_height">44dp</item><item name="android:gravity">center</item><item name="android:maxLines">1</item>
+        <item name="android:textSize">16sp</item><item name="android:textStyle">bold</item><item name="android:textColor">@color/sur_clair</item>
+    </style>
+    <style name="Petit"><item name="android:maxLines">1</item><item name="android:ellipsize">end</item><item name="android:textSize">14sp</item><item name="android:textColor">@color/doux</item></style>
+</resources>

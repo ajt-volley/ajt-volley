@@ -31,7 +31,7 @@ test("droits : seules les fonctions prévues sont appelables depuis la page", ()
     "push_retirer", "rappel_stop", "renommer_joueur", "repondre", "reponse_mail", "reponse_push", "widget_creer", "widget_etat", "widget_lier", "widget_repondre"]);
 });
 test("droits : secrets illisibles, aucune écriture directe", () => {
-  for (const t of ["admin", "profils", "renoms", "push_abos", "push_vapid", "envois", "widgets"]) interdit(`select * from ${t};`);
+  for (const t of ["admin", "profils", "renoms", "push_abos", "push_vapid", "envois", "widgets", "apk_cle"]) interdit(`select * from ${t};`);
   interdit("select secret from joueurs;"); interdit("select * from joueurs;");
   interdit(`insert into reponses(cle, nom, jour, statut) values ('x', 'x', '${demain}', 'y');`);
   interdit("delete from reponses;"); interdit("update joueurs set nom = 'x';"); interdit("delete from seances;"); interdit("insert into vacances values ('2027-01-01','2027-01-02','x');");
@@ -125,6 +125,8 @@ test("sauvegarde puis restauration : base identique", () => {
   const avant = creer();
   sql("delete from reponses where true; delete from joueurs where true; delete from profils where true; delete from admin where true;");
   restaurer(avant);
+  sql("insert into apk_cle(p12, mdp) values ('a', 'b');"); restaurer(avant);   // sauvegarde d'avant l'appli : la clé reste
+  assert.equal(sql("select p12 from apk_cle"), "a"); sql("delete from apk_cle where true;");
   const apres = creer(); delete avant.le; delete apres.le;
   assert.deepEqual(apres, avant); assert.ok(apres.push_abos.length + apres.joueurs.length > 1);
   assert.ok(rpc("repondre", ana, [{ jour: demain, statut: "y" }]).ok);

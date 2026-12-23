@@ -24,10 +24,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Volley AJT">
-<link rel="stylesheet" href="app.css?v=21">
+<link rel="stylesheet" href="app.css?v=22">
 <script src="js/supabase-2.119.2.js" defer></script>
 <script src="config.js" defer></script>
-<script type="module" src="app.js?v=21"></script>
+<script type="module" src="app.js?v=22"></script>
 </head>
 <body>
 <header>
@@ -92,6 +92,7 @@
    <h4>📱 Comme une appli</h4>
    <p>Touche <b>📲 Installer l'appli</b> (sous la liste des séances, ou dans « Mon prénom ») : le site installe l'icône ou t'indique les 2-3 gestes pour ton navigateur. iPhone : Safari, <b>Partager</b>, puis <b>Sur l'écran d'accueil</b>. Android : menu <b>⋮</b>, puis <b>Installer l'appli</b> ou <b>Ajouter à l'écran d'accueil</b>. Conseil Android : avec <b>Chrome</b>, les rappels et leurs boutons Oui / Non marchent le mieux (Brave, Samsung, Firefox fonctionnent aussi, avec plus de réglages).</p>
    <p>Android : un <b>appui long sur l'icône</b> propose <b>Oui, je viens</b> / <b>Non, pas cette fois</b> pour la prochaine séance (glisse-les sur l'écran d'accueil pour en faire des boutons). Sur iPhone, les notifications ne marchent qu'avec l'appli installée ainsi.</p>
+   <p><b>Widget Android</b> : « Mon prénom » → <b>🤖 Appli Android avec widget Oui / Non</b>. Ouvre le fichier téléchargé et autorise l'installation. Ensuite, appui long sur l'icône → <b>Oui / Non</b> pour relier et poser le widget : prochaine séance, présents et ta réponse, directement sur l'écran d'accueil.</p>
    <p class="hint">Pas de séance pendant les vacances scolaires (zone A), les jours fériés et les ponts : voir le calendrier ci-dessous.</p>
   </details>
   <details>
@@ -132,6 +133,7 @@
  <label class="notifb" id="notifrow" hidden><span><b>🔔 Rappel sur ce téléphone</b><small id="notifs"></small></span><input type="checkbox" id="notif" role="switch" aria-describedby="notifs"></label>
  <button class="addp" type="button" id="addrow" hidden><b>+ Une autre personne</b><small>Enfant, conjoint… chacun garde ses propres réponses</small></button>
  <button type="button" class="lnk instl" id="instrow" hidden>📲 Installer l'appli sur ce téléphone</button>
+ <button type="button" class="lnk instl" id="apkrow" hidden>🤖 Appli Android avec widget Oui / Non</button>
  <form id="fnom" novalidate>
   <label><span id="flbl">Ton prénom</span><input id="nnom" placeholder="ex. Paul ou Paul B." autocomplete="given-name" autocapitalize="words" enterkeyhint="go" maxlength="40" required></label>
   <p class="hint" id="nhint">Ajoute l'initiale de ton nom si ton prénom est courant (ex. Paul B.).</p>

@@ -1,7 +1,7 @@
 // Interface de la page. Règles du calendrier : js/calendrier.js ; accès aux données : js/api.js.
 // ?v= : même numéro partout (index.html et imports), vérifié par tests/page.test.mjs.
-import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=21";
-import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter} from "./js/api.js?v=21";
+import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=22";
+import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter} from "./js/api.js?v=22";
 (function(){
 const CFG=window.VOLLEY_CONFIG||{};
 const LIEU=Object.assign({nom:"Collège du Taillan-Médoc",adresse:"129 Av. de Soulac, 33320 Le Taillan-Médoc",lat:null,lon:null},CFG.lieu||{});
@@ -804,6 +804,11 @@ function aideInstall(pourNotif){const N=NAVN[nav];
   nav==="iosautre"?"Pas de « Sur l'écran d'accueil » ? Ouvre ce site dans <b>Safari</b>.":isAndroid&&nav!=="chrome"?"💡 Avec <b>Chrome</b>, les rappels et leurs boutons Oui / Non marchent le mieux.":"",
   "J'ai compris")}
 $("instgo").onclick=installer;$("instrow").onclick=()=>{closeD(dlg);installer()};
+// appli Android (dossier android/, publiée par apk.yml) : elle ouvre le site avec ?appli=1, plus rien à installer sur ce téléphone
+const APK="https://github.com/ajt-volley/ajt-volley/releases/latest/download/volley-ajt.apk";
+if(new URLSearchParams(location.search).has("appli")){store.set("vb_inst","fait");store.set("vb_apk","1");history.replaceState(null,"",location.pathname+location.hash)}
+$("apkrow").hidden=!isAndroid||store.get("vb_apk")==="1";
+$("apkrow").onclick=()=>{closeD(dlg);aide("Appli Android","Le site en appli, avec un widget pour répondre depuis l'écran d'accueil :",["Touche <b>Télécharger</b>, puis ouvre <b>volley-ajt.apk</b>","Android demande une autorisation : <b>Paramètres</b> → <b>Autoriser cette source</b> → <b>Installer</b>","Appui long sur l'icône <b>Volley AJT</b> → <b>Oui / Non</b>, puis suis les étapes"],"","Télécharger",()=>{location.href=APK})};
 $("instno").onclick=()=>{const d=new Date();d.setDate(d.getDate()+30);store.set("vb_inst",iso(d));renderInst()};
 // appui long sur l'icône (Android) : « Oui, je viens » / « Non » → ?act=y|n, réponse à la prochaine séance
 let actQ=null;
@@ -867,9 +872,9 @@ function lienWidget(){
   b.onclick=async()=>{const T=[...box.children],libre=()=>T.forEach(x=>{x.disabled=false});T.forEach(x=>{x.disabled=true});err("");
    try{const j=await cleDe(c);if(!j){closeD($("wgdlg"));return}
     const r=await api.widgetLier(j,k);
-    if(r&&r.ok){box.textContent="";$("wgtxt").textContent="C'est fait : le widget répond pour "+r.nom+".";$("wgst").textContent="Reviens au widget et touche « C'est fait ».";return}
+    if(r&&r.ok){box.textContent="";$("wgtxt").textContent="C'est fait : le widget répond pour "+r.nom+".";$("wgst").textContent="Reviens au widget (touche « C'est fait » s'il le propose).";return}
     libre();if(r&&r.erreur==="JETON"){closeD($("wgdlg"));perdu(c,"JETON")}
-    else err(r&&r.erreur==="PERIME"?"Demande trop ancienne : dans le widget, touche « C'est fait », puis « Autoriser ».":"Erreur.")}
+    else err(r&&r.erreur==="PERIME"?"Demande trop ancienne : dans le widget, touche « C'est fait » s'il le propose, puis « Autoriser ».":"Erreur.")}
    catch(e){libre();err(RESEAU)}};
   box.append(b)})}
 lienWidget();addEventListener("hashchange",lienWidget);
