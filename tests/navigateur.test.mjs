@@ -198,6 +198,12 @@ test("nouvelle version de l'appli : bandeau, masquage jusqu'à la suivante, rien
   await page.click("#majno"); assert.ok(await page.locator("#maj").isHidden()); await page.reload(); await page.waitForSelector(".row.next"); assert.ok(await page.locator("#maj").isHidden());
   await page.click("#me"); await page.waitForSelector("#instrow:text('Mettre à jour'):visible");   // reste accessible dans « Mon prénom »
   n = 31; await page.evaluate(() => localStorage.removeItem("vb_apkv")); await page.goto(url + "?appli=1&v=30"); await page.waitForSelector("#maj:visible");
+  // vérification à la demande : à jour, puis nouvelle version, puis panne ; la mise en mémoire (15 min) ne compte pas
+  await page.goto(url + "?appli=1&v=31"); await page.click("#me"); await page.click("#majv:text('appli 1.31')"); await page.waitForSelector("#majv:text('à jour (version 1.31)')");
+  await ctx.route("https://api.github.com/**", r => r.fulfill({ status: 200, headers: { "access-control-allow-origin": "*" }, json: {} })); await page.click("#majv"); await page.waitForSelector("#majv:text('impossible')");
+  await ctx.unroute("https://api.github.com/**"); await ctx.route("https://api.github.com/**", r => r.fulfill({ headers: { "access-control-allow-origin": "*" }, json: { tag_name: "apk-32" } }));
+  await page.goto(url + "?appli=1&v=12"); await page.evaluate(() => localStorage.setItem("vb_apkv", "12 " + Date.now())); await page.reload(); await page.click("#me"); await page.click("#majv:text('appli 1.12')");
+  await page.waitForSelector("#hdt:text('Mettre à jour')");
   assert.deepEqual(erreurs, []); await ctx.close();
 });
 

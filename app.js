@@ -1,7 +1,7 @@
 // Interface de la page. Règles du calendrier : js/calendrier.js ; accès aux données : js/api.js.
 // ?v= : même numéro partout (index.html et imports), vérifié par tests/page.test.mjs.
-import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=26";
-import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter} from "./js/api.js?v=26";
+import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=27";
+import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter} from "./js/api.js?v=27";
 (function(){
 const CFG=window.VOLLEY_CONFIG||{};
 const LIEU=Object.assign({nom:"Collège du Taillan-Médoc",adresse:"129 Av. de Soulac, 33320 Le Taillan-Médoc",lat:null,lon:null},CFG.lieu||{});
@@ -813,11 +813,14 @@ document.addEventListener("visibilitychange",()=>{if(document.visibilityState===
 const MAJ_DIRECTE=22;   // à partir de cette version, l'appli se met à jour elle-même (MajActivity)
 let majN=0;             // numéro de la nouvelle version, 0 = rien à signaler
 function versionAppli(){const [v,t]=(store.get("vb_appv")||"").split(" ").map(Number);return Date.now()-t<60*864e5?v:null}
-async function chercheMaj(){if(!appliAndroid)return;const v=versionAppli();let n=0;
- if(v!==null){const [m,t]=(store.get("vb_apkv")||"").split(" ").map(Number);n=m||0;
-  if(!(Date.now()-t<6*36e5))try{const r=await fetch("https://api.github.com/repos/ajt-volley/ajt-volley/releases/latest",{signal:AbortSignal.timeout(8000)});
-   const k=r.ok&&/^apk-(\d+)$/.exec((await r.json()).tag_name);if(k){n=+k[1];store.set("vb_apkv",n+" "+Date.now())}}catch(e){}}
- majN=v!==null&&n>v?n:0;renderInst()}
+// force : bouton « Vérifier les mises à jour » ; renvoie false si GitHub ne répond pas
+async function chercheMaj(force){if(!appliAndroid)return;const v=versionAppli();let n=0,lu=false;
+ if(v!==null||force){const [m,t]=(store.get("vb_apkv")||"").split(" ").map(Number);n=m||0;
+  if(force||!(Date.now()-t<9e5))try{const r=await fetch("https://api.github.com/repos/ajt-volley/ajt-volley/releases/latest",{signal:AbortSignal.timeout(8000)});
+   const k=r.ok&&/^apk-(\d+)$/.exec((await r.json()).tag_name);if(k){n=+k[1];lu=true;store.set("vb_apkv",n+" "+Date.now())}}catch(e){}}
+ majN=(v!==null||lu)&&n>(v||0)?n:0;renderInst();return lu}   // version installée inconnue : on propose la dernière
+$("majv").onclick=async()=>{const b=$("majv");b.disabled=true;b.textContent="Vérification…";const lu=await chercheMaj(true);b.disabled=false;
+ if(lu&&majN)majGo();else b.textContent=lu?"✅ Appli à jour (version 1."+versionAppli()+")":"Vérification impossible. Réessaie dans un instant."};
 function majGo(){closeD(dlg);if(!dansAppli){store.set("vb_majno",String(majN));renderInst()}   // dans le navigateur, on ne sait pas si la mise à jour a été faite : on ne redemande pas
  if(versionAppli()>=MAJ_DIRECTE)location.href="intent://maj#Intent;scheme=volleyajt;package=fr.ajtvolley.app;S.browser_fallback_url="+encodeURIComponent(APK)+";end";
  else aideAppli(true)}
@@ -827,6 +830,7 @@ const peutInst=()=>!installee&&!dansAppli&&!appliLa&&store.get("vb_inst")!=="fai
 function renderInst(){const ok=peutInst(),r=$("instrow"),c=$("inst"),plus=store.get("vb_inst")||"";
  $("maj").hidden=!majN||store.get("vb_majno")===String(majN);
  if(r){r.hidden=!majN&&!ok&&!(appliAndroid&&!dansAppli&&!appliLa);r.textContent=majN?"🔄 Mettre à jour l'appli (version 1."+majN+")":INST}
+ const m=$("majv"),v=versionAppli();m.hidden=!!majN||!appliAndroid||!(dansAppli||appliLa);if(!m.disabled)m.textContent="🔄 Vérifier les mises à jour"+(v?" (appli 1."+v+")":"");
  if(c)c.hidden=!!majN||!ok||!comptes.length||(/^\d{4}-/.test(plus)&&plus>iso(new Date()))}
 function installer(){if(appliAndroid)aideAppli();else installSimple()}
 async function installSimple(){
