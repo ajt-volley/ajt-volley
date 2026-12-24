@@ -24,12 +24,20 @@ public final class ApercuActivity extends Activity {
             p.edit().putString("cle", "x").putString("nom", "Paul").putLong("le", 1).putString("donnees", v.toString()).commit();
             poser(r, WidgetVolley.vue(this, d, WidgetVolley.Taille.PETIT), 165, 165);
             LinearLayout r3 = new LinearLayout(this); l.addView(r3);
-            poser(r3, WidgetVolley.vue(this, d, WidgetVolley.Taille.LIGNE), 130, 60);
-            poser(r3, WidgetVolley.vue(this, d, WidgetVolley.Taille.COLONNE), 60, 130);
+            poser(r3, WidgetVolley.vue(this, d, WidgetVolley.Taille.LARGE), 229, 90);   // tailles relevées sur un vrai téléphone
+            poser(r3, WidgetVolley.vue(this, d, WidgetVolley.Taille.MINI), 62, 90);
+            poser(r3, WidgetVolley.vue(this, d, WidgetVolley.Taille.HAUTE), 62, 150);
+            LinearLayout r4 = new LinearLayout(this); l.addView(r4);
+            poser(r4, WidgetVolley.vue(this, d, WidgetVolley.Taille.DEUX), 130, 78);
+            poser(r4, WidgetVolley.vue(this, d, WidgetVolley.Taille.LIGNE), 110, 56);
             v.getJSONObject("moi").put(j, "y"); p.edit().putString("donnees", v.toString()).commit();
-            poser(r3, WidgetVolley.vue(this, d, WidgetVolley.Taille.LIGNE), 100, 50);
-            poser(r3, WidgetVolley.vue(this, d, WidgetVolley.Taille.COLONNE), 48, 110);
-            LinearLayout r4 = new LinearLayout(this); l.addView(r4); poser(r4, WidgetVolley.vue(this, d, WidgetVolley.Taille.LONGUE), 170, 70);
+            poser(r4, WidgetVolley.vue(this, d, WidgetVolley.Taille.COLONNE), 50, 110);
+            poser(r4, WidgetVolley.vue(this, d, WidgetVolley.Taille.MINI), 50, 74);
+            LinearLayout r5 = new LinearLayout(this); l.addView(r5);
+            poser(r5, WidgetVolley.vue(this, d, WidgetVolley.Taille.LARGE), 183, 78);
+            poser(r5, WidgetVolley.vue(this, d, WidgetVolley.Taille.LONGUE), 170, 56);
+            LinearLayout r6 = new LinearLayout(this); l.addView(r6);
+            poser(r6, WidgetVolley.vue(this, d, WidgetVolley.Taille.AISE), 187, 107);
             LinearLayout r2 = new LinearLayout(this); l.addView(r2);
             poser(r2, WidgetVolley.vue(this, d, WidgetVolley.Taille.BAS), 130, 100);
             d.choisir(j, "n"); poser(r2, WidgetVolley.vue(this, d, WidgetVolley.Taille.PETIT), 200, 150); p.edit().remove("attente").commit();
