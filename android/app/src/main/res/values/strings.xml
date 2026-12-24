@@ -1,7 +1,14 @@
 <resources>
     <string name="app_name">Volley AJT</string>
     <string name="widget_nom">Volley AJT : Oui / Non</string>
-    <string name="widget_description">Prochaine séance et ta réponse en un geste</string>
+    <string name="mini_nom">Mini : prochaine séance</string>
+    <string name="mini_description">Prochaine séance et ta réponse en un geste</string>
+    <string name="colonne_nom">Colonne : plusieurs séances</string>
+    <string name="colonne_description">Les prochaines séances, en format étroit</string>
+    <string name="liste_nom">Liste : séances et prénoms</string>
+    <string name="liste_description">Les prochaines séances et qui vient</string>
+    <string name="grand_nom">Grand : tout le mois</string>
+    <string name="grand_description">Un maximum de séances, avec les prénoms</string>
     <string name="autoriser">Autoriser sur le site</string>
     <string name="poser">Poser le widget</string>
     <string name="fermer">Fermer</string>

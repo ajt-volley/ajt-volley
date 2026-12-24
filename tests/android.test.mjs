@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync, execFileSync } from "node:child_process";
 import { creerCalendrier, addD } from "../js/calendrier.js";
+import { apercus } from "../android/apercus.mjs";
 
 const java = spawnSync("javac", ["-version"]).status === 0;
 if (!java && process.env.CI) throw new Error("javac absent");
@@ -41,4 +42,23 @@ test("le site et l'appli se reconnaissent (lien d'installation masqué une fois 
   const id = /applicationId "([^"]+)"/.exec(lire("android/app/build.gradle"))[1], man = JSON.parse(lire("manifest.webmanifest"));
   assert.deepEqual(man.related_applications, [{ platform: "play", id }]); assert.equal(man.prefer_related_applications, false);
   assert.match(lire("android/app/src/main/res/values/strings.xml"), /name="asset_statements".*https:\/\/ajt-volley\.github\.io\\"/);
+});
+
+test("4 formats du widget : chacun son nom, sa taille et son aperçu ; celui déjà posé ne bouge pas", () => {
+  const lire = f => fs.readFileSync(new URL("../android/app/src/main/" + f, import.meta.url), "utf8");
+  const R = [...lire("AndroidManifest.xml").matchAll(/<receiver android:name="(\.WidgetVolley[^"]*)"[^>]*label="@string\/(\w+)">.*?@xml\/(\w+)"/gs)].map(m => m.slice(1));
+  assert.deepEqual(R.map(r => r[0]), [".WidgetVolley", ".WidgetVolley$Colonne", ".WidgetVolley$Liste", ".WidgetVolley$Grand"]);
+  const A = apercus(n => lire(`res/layout/${n}.xml`)), textes = lire("res/values/strings.xml"), java = lire("java/fr/ajtvolley/app/WidgetVolley.java");
+  const tailles = R.map(([classe, nom, xml]) => {
+    const x = lire(`res/xml/${xml}.xml`), v = a => new RegExp(`android:${a}="([^"]+)"`).exec(x)[1];
+    if (classe.includes("$")) assert.match(java, new RegExp(`class ${classe.split("$")[1]} extends WidgetVolley`));
+    for (const t of [nom, v("description").split("/")[1]]) assert.match(textes, new RegExp(`name="${t}"`));
+    assert.ok(A[v("previewLayout").split("/")[1]], xml); assert.equal(v("resizeMode"), "horizontal|vertical");
+    assert.ok(fs.existsSync(new URL(`../android/app/src/main/res/drawable-nodpi/${v("previewImage").split("/")[1]}.webp`, import.meta.url)));
+    return v("targetCellWidth") + "x" + v("targetCellHeight");
+  });
+  assert.deepEqual(tailles, ["2x1", "2x3", "3x3", "4x4"]);
+  const n = x => x.match(/android:text="(✓ )?Oui"/g).length;
+  assert.deepEqual(Object.values(A).map(n), [1, 4, 4, 7]);
+  for (const x of Object.values(A)) assert.doesNotMatch(x, /android:id|undefined/);
 });

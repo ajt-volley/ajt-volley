@@ -24,9 +24,22 @@
             </intent-filter>
         </activity>
         <receiver android:name=".MajRecue" android:exported="false" />
-        <receiver android:name=".WidgetVolley" android:exported="false" android:label="@string/widget_nom">
+        <!-- 4 formats du même widget. Ne jamais renommer .WidgetVolley : les widgets déjà posés disparaîtraient. -->
+        <receiver android:name=".WidgetVolley" android:exported="false" android:label="@string/mini_nom">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget" />
+        </receiver>
+        <receiver android:name=".WidgetVolley$Colonne" android:exported="false" android:label="@string/colonne_nom">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_colonne" />
+        </receiver>
+        <receiver android:name=".WidgetVolley$Liste" android:exported="false" android:label="@string/liste_nom">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_liste" />
+        </receiver>
+        <receiver android:name=".WidgetVolley$Grand" android:exported="false" android:label="@string/grand_nom">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_grand" />
         </receiver>
         <service android:name=".Actualisation" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
