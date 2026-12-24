@@ -15,13 +15,21 @@ import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** Widget d'écran d'accueil : prochaine séance, présents, Oui / Non sans ouvrir l'appli. */
-public final class WidgetVolley extends AppWidgetProvider {
+/** Widget d'écran d'accueil : prochaine séance, présents, Oui / Non sans ouvrir l'appli.
+ *  4 formats proposés par Android, même widget : seuls la taille de départ et l'aperçu changent (res/xml/widget*.xml).
+ *  WidgetVolley = le mini ; ne pas le renommer, les widgets déjà posés disparaîtraient. */
+public class WidgetVolley extends AppWidgetProvider {
+    public static final class Colonne extends WidgetVolley { }
+    public static final class Liste extends WidgetVolley { }
+    public static final class Grand extends WidgetVolley { }
+    private static final Class<?>[] FORMATS = { WidgetVolley.class, Colonne.class, Liste.class, Grand.class };
+
     private static final String BALLON = "🏐 ";
     private static final String MAJ = " · MAJ ⬇";
     static final String REPONDRE = "fr.ajtvolley.app.REPONDRE";
@@ -58,12 +66,17 @@ public final class WidgetVolley extends AppWidgetProvider {
         int lignes(float h) { return this == LISTE || this == ETROITE ? Math.max(2, Math.min(9, (int) ((h - 34) / (this == LISTE ? 52 : 56)))) : 1; }
     }
 
-    static boolean pose(Context c) { return AppWidgetManager.getInstance(c).getAppWidgetIds(new ComponentName(c, WidgetVolley.class)).length > 0; }
+    /** Tous les widgets posés, quel que soit leur format de départ. */
+    private static int[] poses(Context c) {
+        AppWidgetManager m = AppWidgetManager.getInstance(c);
+        return Arrays.stream(FORMATS).flatMapToInt(k -> Arrays.stream(m.getAppWidgetIds(new ComponentName(c, k)))).toArray();
+    }
+    static boolean pose(Context c) { return poses(c).length > 0; }
 
     static void dessiner(Context c) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
         Donnees d = new Donnees(c);
-        for (int id : m.getAppWidgetIds(new ComponentName(c, WidgetVolley.class))) {
+        for (int id : poses(c)) {
             Bundle o = m.getAppWidgetOptions(id);   // téléphone droit : largeur minimale, hauteur maximale ; couché : l'inverse
             int w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH), h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT);
             RemoteViews v;

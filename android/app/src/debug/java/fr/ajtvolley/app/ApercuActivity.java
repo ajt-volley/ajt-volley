@@ -1,10 +1,16 @@
 package fr.ajtvolley.app;
 
 import android.app.Activity;
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.os.Bundle;
+import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import java.io.OutputStream;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -12,6 +18,10 @@ import org.json.JSONObject;
 public final class ApercuActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        if (getIntent().hasExtra("poser")) {   // pose un format sur l'écran d'accueil
+            getSystemService(AppWidgetManager.class).requestPinAppWidget(new ComponentName(getPackageName(), getIntent().getStringExtra("poser")), null, null); return;
+        }
+        if (getIntent().getBooleanExtra("formats", false)) { formats(); return; }
         SharedPreferences p = getSharedPreferences("volley", MODE_PRIVATE);
         p.edit().clear().commit();
         Donnees d = new Donnees(this);
@@ -43,6 +53,22 @@ public final class ApercuActivity extends Activity {
             d.choisir(j, "n"); poser(l, d, 187, 107); p.edit().remove("attente").commit();
         } catch (Exception e) { throw new IllegalStateException(e); }
         p.edit().clear().commit();
+    }
+    /** Les 4 aperçus de la liste des widgets, un fichier PNG chacun (repris par essai.py). */
+    private void formats() {
+        int[][] f = { { R.layout.apercu_mini, 149, 90 }, { R.layout.apercu_colonne, 149, 320 }, { R.layout.apercu_liste, 235, 320 }, { R.layout.apercu_grand, 320, 433 } };
+        String[] noms = { "mini", "colonne", "liste", "grand" };
+        float k = getResources().getDisplayMetrics().density;
+        for (int i = 0; i < f.length; i++) {
+            FrameLayout p = new FrameLayout(this);
+            p.addView(new android.widget.RemoteViews(getPackageName(), f[i][0]).apply(this, p));   // comme le fait l'écran d'accueil
+            int w = Math.round(f[i][1] * k), h = Math.round(f[i][2] * k);
+            for (int n = 0; n < 2; n++) {   // 2 fois : la taille automatique des textes se règle après la 1re
+                p.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)); p.layout(0, 0, w, h);
+            }
+            Bitmap image = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); p.draw(new Canvas(image));
+            try (OutputStream o = openFileOutput("apercu_" + noms[i] + ".png", MODE_PRIVATE)) { image.compress(Bitmap.CompressFormat.PNG, 100, o); } catch (java.io.IOException e) { throw new IllegalStateException(e); }
+        }
     }
     private void poser(LinearLayout l, Donnees d, int w, int h) {
         android.widget.RemoteViews v = WidgetVolley.vue(this, d, w, h);

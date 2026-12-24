@@ -71,7 +71,22 @@ for mode, nom in (("no", "clair"), ("yes", "sombre")):
     adb("shell", "am", "force-stop", PAQUET); ouvrir("ApercuActivity"); time.sleep(3); photo("apercu-" + nom)
     adb("shell", "am", "force-stop", PAQUET); adb("shell", "am", "start", "-W", "-n", f"{PAQUET}/.ApercuActivity", "--ez", "grand", "true"); time.sleep(3); photo("grand-" + nom)
 if api >= 29: adb("shell", "cmd", "uimode", "night", "no", ok=False)
-adb("shell", "wm", "density", "reset"); adb("uninstall", PAQUET); etape("aperçu dessiné")
+adb("shell", "wm", "density", "reset"); etape("aperçu dessiné")
+
+# 1 bis. Les 4 formats proposés par Android : aperçus de la liste, puis pose des trois grands
+adb("shell", "am", "force-stop", PAQUET); adb("shell", "am", "start", "-W", "-n", f"{PAQUET}/.ApercuActivity", "--ez", "formats", "true"); time.sleep(3)
+for n in ("mini", "colonne", "liste", "grand"):
+    with open(f"captures/apercu_{n}.png", "wb") as f: subprocess.run(["adb", "exec-out", "cat", f"/data/data/{PAQUET}/files/apercu_{n}.png"], stdout=f, check=True)
+    assert os.path.getsize(f"captures/apercu_{n}.png") > 2000, n
+def poses(): return set(re.findall(re.escape(PAQUET) + r"\.WidgetVolley(\$\w+)?\}?", adb("shell", "dumpsys", "appwidget").split("Widgets:")[-1].split("Hosts:")[0]))
+for n in ("Colonne", "Liste", "Grand"):
+    adb("shell", "am", "force-stop", PAQUET); adb("shell", f"am start -W -n {PAQUET}/.ApercuActivity --es poser '{PAQUET}.WidgetVolley${n}'")
+    toucher("(?i)^add to home screen$" if api >= 31 else "(?i)^add automatically$"); time.sleep(4); photo("pose-" + n)
+    assert "$" + n in poses(), f"{n} non posé : {poses()}"
+accueil(); photo("formats-accueil"); adb("uninstall", PAQUET); etape("4 formats : aperçus dessinés, grands formats posés")
+
+def brutes(noms):   # aperçus en pleine taille, à enregistrer dans res/drawable-nodpi
+    for n in noms: print("APERCU", n); print(base64.b64encode(open(f"captures/apercu_{n}.png", "rb").read()).decode(), flush=True)
 
 # 2. Version finale (code réduit), serveur d'essai
 adb("shell", "echo 'chrome --disable-fre --no-first-run --no-default-browser-check' > /data/local/tmp/chrome-command-line"); adb("shell", "am", "set-debug-app", "--persistent", "com.android.chrome", ok=False)   # sans l'accueil de Chrome
@@ -136,4 +151,5 @@ if m := re.search(r"FATAL EXCEPTION(?:.*\n){0,3}.*" + re.escape(PAQUET) + r"(?:.
 if "ANR in " + PAQUET in J: sys.exit("::error::L'appli a bloqué.")
 etape("aucun plantage")
 
-images(("apercu-clair", "grand-clair", "grand-sombre", "lier", "attente", "site-autoriser", "accueil", "sans-reseau", "maj", "maj-autoriser", "maj-android", "apres-maj"))
+images(("formats-accueil", "pose-Colonne", "pose-Liste", "pose-Grand", "apercu-clair", "grand-clair", "grand-sombre", "lier", "attente", "site-autoriser", "accueil", "sans-reseau", "maj", "maj-autoriser", "maj-android", "apres-maj"))
+if api == 34: brutes(("mini", "colonne", "liste", "grand"))
