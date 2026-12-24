@@ -55,4 +55,7 @@ function liste(lire, etroite, lignes) {
 }
 
 /** lire(nom) → texte de res/layout/<nom>.xml. Nombre de séances = Taille.lignes à la hauteur habituelle du format. */
-export const apercus = lire => ({ apercu_mini: mini(lire), apercu_colonne: liste(lire, true, 4), apercu_liste: liste(lire, false, 4), apercu_grand: liste(lire, false, 7) });
+export function apercus(lire) {
+  const sansId = x => x.replace(/ android:id="[^"]*"/g, "");   // inutiles dans un aperçu ; répétés à chaque séance, Android les refuse
+  return { apercu_mini: sansId(mini(lire)), apercu_colonne: sansId(liste(lire, true, 4)), apercu_liste: sansId(liste(lire, false, 4)), apercu_grand: sansId(liste(lire, false, 7)) };
+}

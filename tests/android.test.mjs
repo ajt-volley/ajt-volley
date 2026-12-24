@@ -57,7 +57,7 @@ test("4 formats du widget : chacun son nom, sa taille et son aperçu ; celui dé
     return v("targetCellWidth") + "x" + v("targetCellHeight");
   });
   assert.deepEqual(tailles, ["2x1", "2x3", "3x3", "4x4"]);
-  const n = x => x.split('+id/oui"').length - 1;
+  const n = x => x.match(/android:text="(✓ )?Oui"/g).length;
   assert.deepEqual(Object.values(A).map(n), [1, 4, 4, 7]);
-  for (const x of Object.values(A)) assert.doesNotMatch(x, /[^:]\/>\s*\/>|undefined/);
+  for (const x of Object.values(A)) assert.doesNotMatch(x, /android:id|undefined/);
 });
