@@ -82,7 +82,7 @@ Postez le lien dans le groupe WhatsApp « Volley-ball Taillan ». Sur téléphon
 
 - **Joueur** : « Mon prénom » → prénom → puis **Oui / Non** sur chaque séance. Toucher à nouveau le même bouton retire la réponse.
   « Tout oui / Tout non » répond pour toutes les séances du mois encore sans réponse. Toucher le nombre de présents affiche les noms. Les séances déjà passées du mois sont regroupées sur une ligne « ▸ N séances passées » (la toucher pour les revoir).
-  Plusieurs personnes sur un téléphone : toucher son prénom → « + Une autre personne ». Un prénom déjà pris est refusé (ajouter l'initiale : « Isabelle M. ») : personne ne peut répondre à la place d'un autre. Autre appareil (PC, tablette) : toucher son prénom → **🔗 Mon lien perso**, l'envoyer à soi-même et l'ouvrir sur l'autre appareil. L'aide « Comment ça marche ? » en bas de page reprend tout cela pour les joueurs.
+  Plusieurs personnes sur un téléphone : toucher son prénom → **👥 Autre personne** ; ensuite, toucher le prénom en haut puis celui de l'autre (« Répondre pour »). ✎ → « Retirer de cet appareil » enlève la personne affichée. Un prénom déjà pris est refusé (ajouter l'initiale : « Isabelle M. ») : personne ne peut répondre à la place d'un autre. Autre appareil (PC, tablette) : toucher son prénom → **🔗 Autre appareil** : son lien perso, à envoyer à soi-même et à ouvrir sur l'autre appareil. L'aide « Comment ça marche ? » en bas de page reprend tout cela pour les joueurs.
 - **Partager** : envoie dans WhatsApp le nombre et les noms des présents de la prochaine séance, avec le lien.
 - **Y aller** : itinéraire Google Maps, Waze ou Plans (iPhone) vers le collège.
 - **Administrateur** : bas de page → « Accès administrateur » → code. Un bouton ✎ apparaît sur chaque ligne et ouvre **une seule fenêtre** par séance :
@@ -120,13 +120,13 @@ Réglage unique :
 
 ## Anniversaire, e-mail et absence régulière (facultatif)
 
-Chaque joueur peut, s'il le souhaite : bouton de son prénom (en haut à droite) → **Infos** → en haut, **🏐 Mes jours de volley** (Lundi et jeudi / Lundi seulement / Jeudi seulement, enregistré dès le toucher), puis jour + mois, e-mail → **Enregistrer** (enregistré aussi automatiquement en fermant la fenêtre). Tout vider efface ses infos. Le petit « i » affiche l'explication.
+Chaque joueur peut, s'il le souhaite : bouton de son prénom (en haut à droite) → **🏐 Mes jours** (Les deux / Lundi / Jeudi), **🎂 Anniversaire** (jour + mois), **E-mail**. Tout s'enregistre tout seul (« ✓ Enregistré » sous le prénom). Tout vider efface ses infos. Le petit « i » affiche l'explication.
 - L'anniversaire (jour et mois, sans l'année) s'affiche 🎂 sur la séance la plus proche, dans le bouton Partager et dans les rappels WhatsApp.
-- « Jeudi seulement » (ou « Lundi seulement ») : le joueur est compté absent ces jours-là sans avoir à répondre, n'apparaît pas dans les « sans réponse » et n'est pas relancé. Il peut quand même répondre Oui une fois s'il vient exceptionnellement.
+- « Jeudi » (ou « Lundi ») dans **Mes jours** : le joueur est compté absent ces jours-là sans avoir à répondre, n'apparaît pas dans les « sans réponse » et n'est pas relancé. Il peut quand même répondre Oui une fois s'il vient exceptionnellement.
 - Les e-mails ne sont lisibles que par l'administrateur : **Administration → Joueurs → 🎂 Anniversaires et e-mails** (bouton « Copier les e-mails »).
 - « Retirer » un joueur (confirmation détaillée) libère son prénom et efface son anniversaire, son e-mail et ses rappels ; ses réponses restent, sauf case « Supprimer aussi ses réponses » cochée.
-- ✎ Renommer (admin dans Joueurs inscrits, ou le joueur via ✎ à côté de son prénom dans « Infos ») : ex. « Carlos » → « Carlos L. » ; réponses, anniversaire, e-mail et rappels gardés, nom déjà pris refusé. Les téléphones restés sur l'ancien nom passent seuls au nouveau.
-- Case **M'envoyer un rappel par e-mail si je n'ai pas répondu** : visible (en petit) dès qu'un e-mail est saisi, **cochée par défaut** pour un nouvel e-mail : rappel de service aux membres de l'association (intérêt légitime), décochable à tout moment et lien d'arrêt dans chaque e-mail ; un refus déjà enregistré est respecté. Voir « Rappels e-mail » ci-dessous.
+- ✎ Renommer (admin dans Joueurs inscrits, ou le joueur via ✎ à côté de son prénom) : ex. « Carlos » → « Carlos L. » ; réponses, anniversaire, e-mail et rappels gardés, nom déjà pris refusé. Les téléphones restés sur l'ancien nom passent seuls au nouveau.
+- Interrupteur **Rappel par e-mail** : visible dès qu'un e-mail est saisi, **activé par défaut** pour un nouvel e-mail : rappel de service aux membres de l'association (intérêt légitime), décochable à tout moment et lien d'arrêt dans chaque e-mail ; un refus déjà enregistré est respecté. Voir « Rappels e-mail » ci-dessous.
 
 ## Notifications sur le téléphone (gratuit, rien à configurer)
 
