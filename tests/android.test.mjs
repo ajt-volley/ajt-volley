@@ -54,6 +54,7 @@ test("4 formats du widget : chacun son nom, sa taille et son aperçu ; celui dé
     if (classe.includes("$")) assert.match(java, new RegExp(`class ${classe.split("$")[1]} extends WidgetVolley`));
     for (const t of [nom, v("description").split("/")[1]]) assert.match(textes, new RegExp(`name="${t}"`));
     assert.ok(A[v("previewLayout").split("/")[1]], xml); assert.equal(v("resizeMode"), "horizontal|vertical");
+    assert.ok(fs.existsSync(new URL(`../android/app/src/main/res/drawable-nodpi/${v("previewImage").split("/")[1]}.webp`, import.meta.url)));
     return v("targetCellWidth") + "x" + v("targetCellHeight");
   });
   assert.deepEqual(tailles, ["2x1", "2x3", "3x3", "4x4"]);

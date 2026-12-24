@@ -81,7 +81,7 @@ for n in ("mini", "colonne", "liste", "grand"):
 def poses(): return set(re.findall(re.escape(PAQUET) + r"\.WidgetVolley(\$\w+)?\}?", adb("shell", "dumpsys", "appwidget").split("Widgets:")[-1].split("Hosts:")[0]))
 for n in ("Colonne", "Liste", "Grand"):
     adb("shell", "am", "force-stop", PAQUET); adb("shell", f"am start -W -n {PAQUET}/.ApercuActivity --es poser '{PAQUET}.WidgetVolley${n}'")
-    toucher("(?i)^add to home screen$" if api >= 31 else "(?i)^add automatically$"); time.sleep(4); photo("pose-" + n)
+    toucher("(?i)^add to home screen$" if api >= 31 else "(?i)^add automatically$"); time.sleep(4)
     assert "$" + n in poses(), f"{n} non posé : {poses()}"
 accueil(); photo("formats-accueil"); adb("uninstall", PAQUET); etape("4 formats : aperçus dessinés, grands formats posés")
 
@@ -151,5 +151,5 @@ if m := re.search(r"FATAL EXCEPTION(?:.*\n){0,3}.*" + re.escape(PAQUET) + r"(?:.
 if "ANR in " + PAQUET in J: sys.exit("::error::L'appli a bloqué.")
 etape("aucun plantage")
 
-images(("formats-accueil", "pose-Colonne", "pose-Liste", "pose-Grand", "apercu-clair", "grand-clair", "grand-sombre", "lier", "attente", "site-autoriser", "accueil", "sans-reseau", "maj", "maj-autoriser", "maj-android", "apres-maj"))
+images(("formats-accueil", "apercu-clair", "grand-clair", "grand-sombre", "lier", "attente", "site-autoriser", "accueil", "sans-reseau", "maj", "maj-autoriser", "maj-android", "apres-maj"))
 if api == 34: brutes(("mini", "colonne", "liste", "grand"))

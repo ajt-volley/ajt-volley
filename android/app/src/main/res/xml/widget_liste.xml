@@ -1,4 +1,4 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android" android:minWidth="215dp" android:minHeight="220dp"
     android:targetCellWidth="3" android:targetCellHeight="3" android:minResizeWidth="40dp" android:minResizeHeight="40dp" android:resizeMode="horizontal|vertical"
-    android:updatePeriodMillis="1800000" android:initialLayout="@layout/widget_liste" android:previewLayout="@layout/apercu_liste" android:previewImage="@drawable/icone"
+    android:updatePeriodMillis="1800000" android:initialLayout="@layout/widget_liste" android:previewLayout="@layout/apercu_liste" android:previewImage="@drawable/apercu_liste"
     android:description="@string/liste_description" android:widgetCategory="home_screen" />
