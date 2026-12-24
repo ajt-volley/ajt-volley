@@ -37,6 +37,29 @@ final class Donnees {
 
     /** Adresse du site (config.json). */
     String site() { return cfg.optString("site"); }
+    /** Site ouvert par l'appli : il masque l'installation et compare la version (v) à la dernière publiée. */
+    String siteAppli() { return site() + "?appli=1&v=" + version(); }
+
+    // ---------- Mise à jour de l'appli ----------
+    int version() {
+        try { return ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionCode; }
+        catch (android.content.pm.PackageManager.NameNotFoundException e) { return 0; }
+    }
+    int derniere() { return p.getInt("derniere", 0); }
+    boolean maj() { return derniere() > version(); }
+    /** Dernière version publiée, lue dans la redirection de GitHub (« …/tag/apk-21 ») ; au plus toutes les 12 h sauf demande du joueur. */
+    void chercherMaj(boolean demande) throws IOException {
+        if (!demande && Math.abs(System.currentTimeMillis() - p.getLong("derniereLe", 0)) < 12 * 3600_000L) return;
+        HttpURLConnection h = (HttpURLConnection) new URL(cfg.optString("maj")).openConnection();
+        try {
+            h.setConnectTimeout(5000); h.setReadTimeout(8000); h.setInstanceFollowRedirects(false); h.setRequestMethod("HEAD");
+            String l = h.getHeaderField("Location");
+            java.util.regex.Matcher m = Pattern.compile("/apk-(\\d{1,8})$").matcher(l == null ? "" : l);
+            if (!m.find()) throw new IOException("version");
+            p.edit().putInt("derniere", Integer.parseInt(m.group(1))).putLong("derniereLe", System.currentTimeMillis()).commit();
+        } finally { h.disconnect(); }
+    }
+    String apk() { return cfg.optString("maj") + "/download/volley-ajt.apk"; }
 
     static final class Seance {
         LocalDate jour; double debut, fin; int presents; List<String> noms = new ArrayList<>();

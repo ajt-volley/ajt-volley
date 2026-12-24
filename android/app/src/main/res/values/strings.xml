@@ -15,5 +15,15 @@
     <string name="lier_poser_main">C\'est bon, le widget répond pour %1$s.\n\nPour le poser : appui long sur l\'écran d\'accueil, Widgets, Volley AJT.</string>
     <string name="lier_fini">C\'est bon, le widget répond pour %1$s.</string>
     <string name="reseau">Pas de réseau, ou site indisponible. Réessaie dans un instant.</string>
+    <string name="maj_titre">Mise à jour</string>
+    <string name="maj_cherche">Recherche d\'une nouvelle version…</string>
+    <string name="maj_prete">La version 1.%1$d est disponible.\n\nTon widget et tes réponses sont gardés.</string>
+    <string name="maj_bouton">Mettre à jour</string>
+    <string name="maj_autoriser">Android demande une autorisation, une seule fois.\n\nActive « Autoriser cette source » pour Volley AJT, puis reviens ici : la mise à jour démarre toute seule.</string>
+    <string name="maj_reglages">Ouvrir les réglages</string>
+    <string name="maj_telecharge">Téléchargement…</string>
+    <string name="maj_a_jour">Tu as la dernière version (1.%1$d).</string>
+    <string name="maj_site">Ouvrir le site</string>
+    <string name="maj_echec">La mise à jour n\'a pas pu s\'installer. Réessaie dans un instant.</string>
     <string name="asset_statements" translatable="false">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://ajt-volley.github.io\"}}]</string>
 </resources>

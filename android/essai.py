@@ -17,6 +17,12 @@ def noeuds():
         if i >= 0 and j > 0: return list(ET.fromstring(x[i:j + 12]).iter("node"))
         time.sleep(1)
     return []
+def images(noms):   # captures réduites dans le journal (données inventées seulement)
+    from PIL import Image
+    for n in noms:
+        i = Image.open(f"captures/{n}.png").convert("RGB"); i.resize((420, 420 * i.height // i.width)).quantize(48).save("captures/petit.png")
+        print("IMAGE", n); print(base64.b64encode(open("captures/petit.png", "rb").read()).decode(), flush=True)
+    os.remove("captures/petit.png")
 def trouver(motif, delai=30):
     fin = time.time() + delai
     while True:
@@ -24,7 +30,7 @@ def trouver(motif, delai=30):
         for n in L:
             if n.get("text") and re.search(motif, n.get("text")) or n.get("content-desc") and re.search(motif, n.get("content-desc")): return n
         if time.time() > fin:
-            photo("echec"); print("À l'écran :", [n.get("text") or n.get("content-desc") for n in L if n.get("text") or n.get("content-desc")]); print(adb("logcat", "-d", "-b", "crash", ok=False)[-3000:]); raise SystemExit(f"::error::Introuvable à l'écran : {motif}")
+            photo("echec"); images(("echec",)); print("À l'écran :", [n.get("text") or n.get("content-desc") for n in L if n.get("text") or n.get("content-desc")]); print(adb("logcat", "-d", "-b", "crash", ok=False)[-3000:]); raise SystemExit(f"::error::Introuvable à l'écran : {motif}")
         time.sleep(1)
 def bornes(n): return list(map(int, re.findall(r"\d+", n.get("bounds"))))
 def toucher(motif, delai=30):
@@ -36,6 +42,10 @@ def attendre(q, voulu, delai=30):
         time.sleep(1)
 def ouvrir(ecran): adb("shell", "am", "start", "-W", "-n", f"{PAQUET}/.{ecran}")
 def accueil(): adb("shell", "input", "keyevent", "HOME"); time.sleep(4)   # l'écran d'accueil virtuel est lent
+def relier():   # Android peut rouvrir le site par-dessus cet écran : on le ferme alors avec ×, comme le ferait le joueur
+    ouvrir("LierActivity")
+    if any(n.get("content-desc") == "Close tab" for n in noeuds()): print("  site resté ouvert : fermé"); toucher("^Close tab$")
+    trouver("Pas encore autorisé")
 def coupure(x): urllib.request.urlopen(f"http://localhost:3000/coupure?{x}").read()
 def ouvertures(code, n, delai=45):   # le navigateur a-t-il vraiment ouvert le lien d'autorisation, n fois ?
     fin = time.time() + delai
@@ -70,8 +80,8 @@ ouvrir("SiteActivity"); time.sleep(5); accueil(); etape("site ouvert")
 ouvrir("LierActivity"); trouver("^Autoriser sur le site$"); photo("lier"); toucher("^Autoriser sur le site$")
 attendre("select count(*) from widgets where cle is null", "1"); etape("demande créée")
 code = sql("select code from widgets where cle is null"); ouvertures(code, 1); photo("site-autoriser"); etape("site ouvert sur la demande")
-accueil(); ouvrir("LierActivity"); trouver("Pas encore autorisé"); trouver("^Autre navigateur$"); photo("attente"); toucher("^Autoriser sur le site$"); ouvertures(code, 2); etape("site ouvert une 2e fois")
-accueil(); ouvrir("LierActivity"); trouver("Pas encore autorisé")
+accueil(); relier(); trouver("^Autre navigateur$"); photo("attente"); toucher("^Autoriser sur le site$"); ouvertures(code, 2); etape("site ouvert une 2e fois")
+accueil(); relier()
 S = "select secret from joueurs where cle = 'zoé b.'"
 sql(f"select widget_lier(({S}), (select code from widgets where cle is null))")
 accueil(); ouvrir("LierActivity"); trouver("répond pour Zoé B\\."); etape("joueur relié")
@@ -103,14 +113,27 @@ if n.get("text") != "Relier": toucher("^Non, répondre|^Relier$")
 trouver("^Relier$"); assert sql(R) == "y"; etape("widget coupé : Relier")
 photo("coupe")
 
+# 6. Mise à jour depuis l'appli, ouverte comme par le bouton du site : autorisation, téléchargement, confirmation d'Android
+def version(): return re.search(r"versionCode=(\d+)", adb("shell", "dumpsys", "package", PAQUET))[1]
+assert version() == "1"
+accueil(); adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", "volleyajt://maj"); trouver("La version 1.99 est disponible"); photo("maj")
+toucher("(?i)^mettre à jour$"); trouver("Android demande une autorisation"); photo("maj-autoriser")
+toucher("^Ouvrir les réglages$"); toucher("(?i)^allow from this source$"); time.sleep(2); photo("maj-reglages")
+if adb("shell", "pidof", PAQUET, ok=False) == "" or not any(re.search("Téléchargement|(?i:^update$|^install$)", n.get("text") or "") for n in noeuds()): adb("shell", "input", "keyevent", "BACK")
+trouver("(?i)^(update|install)$"); photo("maj-android"); toucher("(?i)^(update|install)$")
+fin = time.time() + 60
+while version() != "99":
+    if time.time() > fin: photo("echec"); print("À l'écran :", [n.get("text") for n in noeuds() if n.get("text")]); sys.exit("::error::Mise à jour non installée")
+    time.sleep(2)
+etape("mise à jour installée")
+accueil()   # HOME depuis l'écran d'accueil ramène à la 1re page ; le widget est posé sur la suivante
+if not any(re.search("^Relier$|^Oui", n.get("text") or "") for n in noeuds()):
+    l, h = map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1]); adb("shell", "input", "swipe", str(l * 9 // 10), str(h // 2), str(l // 10), str(h // 2), "200"); time.sleep(3)
+trouver("^Relier$|^Oui"); photo("apres-maj"); etape("widget toujours en place")
+
 J = adb("logcat", "-d")
 if m := re.search(r"FATAL EXCEPTION(?:.*\n){0,3}.*" + re.escape(PAQUET) + r"(?:.*\n){0,25}", J): print(m[0]); sys.exit("::error::L'appli a planté.")
 if "ANR in " + PAQUET in J: sys.exit("::error::L'appli a bloqué.")
 etape("aucun plantage")
 
-# Captures réduites dans le journal (données inventées seulement)
-from PIL import Image
-for n in ("apercu-clair", "grand-clair", "grand-sombre", "lier", "attente", "site-autoriser", "accueil", "sans-reseau"):
-    i = Image.open(f"captures/{n}.png").convert("RGB"); i.resize((420, 420 * i.height // i.width)).quantize(48).save("captures/petit.png")
-    print("IMAGE", n); print(base64.b64encode(open("captures/petit.png", "rb").read()).decode(), flush=True)
-os.remove("captures/petit.png")
+images(("apercu-clair", "grand-clair", "grand-sombre", "lier", "attente", "site-autoriser", "accueil", "sans-reseau", "maj", "maj-autoriser", "maj-android", "apres-maj"))

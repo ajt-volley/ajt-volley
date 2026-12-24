@@ -50,7 +50,7 @@ public final class LierActivity extends Activity {
 
     private void autoriser(boolean choisir) {
         String[] code = new String[1];
-        fond(() -> code[0] = d.demander(), () -> { if (!ouvrir(Uri.parse(d.site() + "?appli=1#widget=" + code[0]), choisir)) texte.setText(getString(R.string.sans_navigateur, d.site())); });
+        fond(() -> code[0] = d.demander(), () -> { if (!ouvrir(Uri.parse(d.siteAppli() + "#widget=" + code[0]), choisir)) texte.setText(getString(R.string.sans_navigateur, d.site())); });
     }
 
     /** Ouvre la demande directement dans le navigateur qui sert aussi à l'icône de l'appli : c'est là que le joueur a son prénom.

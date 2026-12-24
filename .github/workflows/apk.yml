@@ -53,6 +53,8 @@ jobs:
           ESSAI_URL: http://10.0.2.2:3000
         run: |
           node android/preparer.mjs
+          NUMERO=99 gradle -p android assembleRelease --console=plain   # la « nouvelle version » de l'essai de mise à jour
+          cp android/app/build/outputs/apk/release/app-release.apk maj.apk
           gradle -p android assembleDebug assembleRelease --console=plain
       - name: Base et serveur d'essai
         env:
