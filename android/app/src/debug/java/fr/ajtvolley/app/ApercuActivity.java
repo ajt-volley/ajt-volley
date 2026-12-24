@@ -36,6 +36,8 @@ public final class ApercuActivity extends Activity {
             LinearLayout r5 = new LinearLayout(this); l.addView(r5);
             poser(r5, WidgetVolley.vue(this, d, WidgetVolley.Taille.LARGE), 183, 78);
             poser(r5, WidgetVolley.vue(this, d, WidgetVolley.Taille.LONGUE), 170, 56);
+            LinearLayout r6 = new LinearLayout(this); l.addView(r6);
+            poser(r6, WidgetVolley.vue(this, d, WidgetVolley.Taille.AISE), 187, 107);
             LinearLayout r2 = new LinearLayout(this); l.addView(r2);
             poser(r2, WidgetVolley.vue(this, d, WidgetVolley.Taille.BAS), 130, 100);
             d.choisir(j, "n"); poser(r2, WidgetVolley.vue(this, d, WidgetVolley.Taille.PETIT), 200, 150); p.edit().remove("attente").commit();
