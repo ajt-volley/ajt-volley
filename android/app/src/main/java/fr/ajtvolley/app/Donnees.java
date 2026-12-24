@@ -47,9 +47,9 @@ final class Donnees {
     }
     int derniere() { return p.getInt("derniere", 0); }
     boolean maj() { return derniere() > version(); }
-    /** Dernière version publiée, lue dans la redirection de GitHub (« …/tag/apk-21 ») ; au plus toutes les heures sauf demande du joueur. */
+    /** Dernière version publiée, lue dans la redirection de GitHub (« …/tag/apk-21 ») ; au plus toutes les 12 h sauf demande du joueur. */
     void chercherMaj(boolean demande) throws IOException {
-        if (!demande && Math.abs(System.currentTimeMillis() - p.getLong("derniereLe", 0)) < 3600_000L) return;
+        if (!demande && Math.abs(System.currentTimeMillis() - p.getLong("derniereLe", 0)) < 12 * 3600_000L) return;
         HttpURLConnection h = (HttpURLConnection) new URL(cfg.optString("maj")).openConnection();
         try {
             h.setConnectTimeout(5000); h.setReadTimeout(8000); h.setInstanceFollowRedirects(false); h.setRequestMethod("HEAD");

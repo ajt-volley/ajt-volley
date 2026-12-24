@@ -816,7 +816,7 @@ function versionAppli(){const [v,t]=(store.get("vb_appv")||"").split(" ").map(Nu
 // force : bouton « Vérifier les mises à jour » ; renvoie false si GitHub ne répond pas
 async function chercheMaj(force){if(!appliAndroid)return;const v=versionAppli();let n=0,lu=false;
  if(v!==null||force){const [m,t]=(store.get("vb_apkv")||"").split(" ").map(Number);n=m||0;
-  if(force||!(Date.now()-t<9e5))try{const r=await fetch("https://api.github.com/repos/ajt-volley/ajt-volley/releases/latest",{signal:AbortSignal.timeout(8000)});
+  if(force||!(Date.now()-t<6*36e5))try{const r=await fetch("https://api.github.com/repos/ajt-volley/ajt-volley/releases/latest",{signal:AbortSignal.timeout(8000)});
    const k=r.ok&&/^apk-(\d+)$/.exec((await r.json()).tag_name);if(k){n=+k[1];lu=true;store.set("vb_apkv",n+" "+Date.now())}}catch(e){}}
  majN=(v!==null||lu)&&n>(v||0)?n:0;renderInst();return lu}   // version installée inconnue : on propose la dernière
 $("majv").onclick=async()=>{const b=$("majv");b.disabled=true;b.textContent="Vérification…";const lu=await chercheMaj(true);b.disabled=false;
