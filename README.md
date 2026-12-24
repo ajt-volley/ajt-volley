@@ -144,7 +144,7 @@ Mêmes règles que les relances : rien dès 8 oui, rien pour un « Jamais le lun
 
 ## Appli Android et widget Oui / Non (tous les joueurs)
 
-Dossier `android/`. L'appli ouvre le site dans le navigateur du téléphone (le joueur garde son prénom et ses rappels) et ajoute un vrai widget d'écran d'accueil : prochaine séance, présents, **Oui / Non** en un geste. Taille de départ : 2 cases de large sur 1 de haut ; appui long pour l'agrandir ou le passer en 1 case de large sur 2 de haut. Android 8 ou plus ; sur iPhone, le site installé reste la solution.
+Dossier `android/`. L'appli ouvre le site dans le navigateur du téléphone (le joueur garde son prénom et ses rappels) et ajoute un vrai widget d'écran d'accueil : « Volley », jour, heure et nombre de présents de la prochaine séance, **Oui / Non** en un geste. En 1 case sur 1, le ballon 🏐 remplace le mot « Volley ». Taille de départ : 2 cases de large sur 1 de haut ; appui long pour l'agrandir ou le passer en 1 case de large sur 2 de haut. Android 8 ou plus ; sur iPhone, le site installé reste la solution.
 
 - **Télécharger** : « Mon prénom » → « 📲 Installer l'appli avec widget Oui / Non », ou le lien direct `https://github.com/ajt-volley/ajt-volley/releases/latest/download/volley-ajt.apk`.
 - **Sans réseau** : la réponse est gardée et part toute seule au retour du réseau.
