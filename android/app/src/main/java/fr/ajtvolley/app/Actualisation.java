@@ -19,6 +19,7 @@ public final class Actualisation extends JobService {
             boolean echec = false;
             Donnees d = new Donnees(this);
             try { d.envoyer(); d.actualiser(); } catch (Exception e) { echec = true; }   // l'ancienne copie reste affichée
+            try { d.chercherMaj(false); } catch (Exception e) { }   // sans importance : on réessaiera
             WidgetVolley.dessiner(this);
             jobFinished(p, echec);
         }).start();

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://data.education.gouv.fr; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://data.education.gouv.fr https://api.github.com; manifest-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Volley AJT Le Taillan — qui vient ?</title>
 <meta name="description" content="Séances de volley AJT au Collège du Taillan-Médoc, lundi et jeudi 17h30–19h30 : indique en un geste si tu viens.">
@@ -24,10 +24,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Volley AJT">
-<link rel="stylesheet" href="app.css?v=25">
+<link rel="stylesheet" href="app.css?v=26">
 <script src="js/supabase-2.119.2.js" defer></script>
 <script src="config.js" defer></script>
-<script type="module" src="app.js?v=25"></script>
+<script type="module" src="app.js?v=26"></script>
 </head>
 <body>
 <header>
@@ -47,6 +47,7 @@
   <button id="next" class="nb" aria-label="Mois suivant">›</button>
   <button id="today" class="tb">Aujourd'hui</button>
  </div>
+ <div id="maj" class="maj" role="status" hidden><span>🔄 <b>Nouvelle version de l'appli</b></span><button class="btn" type="button" id="majgo">Mettre à jour</button><button class="x" type="button" id="majno" aria-label="Masquer">×</button></div>
  <div id="sum" class="sum"></div>
  <div id="msg" role="status">Chargement…</div>
  <ol id="list" class="list" aria-label="Séances du mois"></ol>
@@ -92,6 +93,7 @@
    <h4>📱 Comme une appli</h4>
    <p>Touche <b>📲 Installer l'appli</b> (sous la liste des séances, ou en bas de « Mon prénom ») : le site te propose ce qui convient à ton téléphone. Le lien disparaît une fois l'appli installée, si ton navigateur sait la reconnaître.</p>
    <p><b>Android</b> : l'appli avec un <b>widget Oui / Non</b>. Ouvre le fichier téléchargé et autorise l'installation. Ensuite, appui long sur l'icône → <b>Oui / Non</b> pour relier et poser le widget : prochaine séance, présents et ta réponse, directement sur l'écran d'accueil. Agrandis-le (appui long) pour répondre à plusieurs séances. Tu préfères sans widget ? Dans la même fenêtre, touche <b>Plutôt une simple icône, sans widget</b>. Conseil : avec <b>Chrome</b>, les rappels et leurs boutons Oui / Non marchent le mieux (Brave, Samsung, Firefox fonctionnent aussi, avec plus de réglages).</p>
+   <p><b>Mise à jour de l'appli Android</b> : quand une nouvelle version sort, un bandeau <b>🔄 Nouvelle version de l'appli</b> apparaît en haut du site et <b>MAJ ⬇</b> dans le widget (à partir de 2 cases de large). Touche-le, puis <b>Mettre à jour</b> : ton widget et tes réponses sont gardés. La première fois, Android demande d'autoriser l'appli à installer ses mises à jour.</p>
    <p><b>iPhone</b> : dans Safari, <b>Partager</b>, puis <b>Sur l'écran d'accueil</b>. Les notifications ne marchent qu'avec l'appli installée ainsi.</p>
    <p class="hint">Pas de séance pendant les vacances scolaires (zone A), les jours fériés et les ponts : ces jours sont signalés directement dans la liste des séances.</p>
   </details>

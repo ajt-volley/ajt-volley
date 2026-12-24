@@ -275,6 +275,8 @@ dialog::backdrop{background:#050a16b3}
 .inst .lnk,.instl{font-size:13px}
 .inst .x{font-size:20px;min-width:36px;min-height:36px}
 .instl[hidden]{display:none}
+.maj{display:flex;align-items:center;gap:8px;margin:0 0 6px;padding:6px 4px 6px 12px;border-radius:10px;background:var(--card);border:1px solid var(--pri);font-size:14px}
+.maj span{flex:1}.maj .btn{width:auto;min-height:44px;padding:0 14px;font-size:14px;white-space:nowrap}.maj .x{min-width:44px;min-height:44px;font-size:20px}
 .lienb[hidden]{display:none}
 .dl .steps{margin:0;padding:0;list-style:none;counter-reset:st;display:grid;gap:10px}
 .dl .steps li{counter-increment:st;display:grid;grid-template-columns:26px 1fr;gap:10px;align-items:start;font-size:15px;line-height:1.4}

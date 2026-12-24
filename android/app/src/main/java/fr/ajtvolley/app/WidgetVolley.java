@@ -23,6 +23,7 @@ import java.util.Map;
 /** Widget d'écran d'accueil : prochaine séance, présents, Oui / Non sans ouvrir l'appli. */
 public final class WidgetVolley extends AppWidgetProvider {
     private static final String BALLON = "🏐 ";
+    private static final String MAJ = " · MAJ ⬇";
     static final String REPONDRE = "fr.ajtvolley.app.REPONDRE";
 
     @Override public void onUpdate(Context c, AppWidgetManager m, int[] ids) { dessiner(c); Actualisation.lancer(c); }
@@ -91,6 +92,8 @@ public final class WidgetVolley extends AppWidgetProvider {
         // toujours dire de quoi il s'agit : « Volley » en toutes lettres, ou le ballon quand la place manque
         String jour = s == null ? "Pause" : date(s.jour), court = jour.replaceAll(" \\S+$", ""), presents = s != null && connu ? presents(s.presents) : "";
         String quand = s == null ? "Pas de séance" : heure(s.debut) + (connu ? " · " + presents : "");
+        boolean maj = message == null && d.maj() && w >= 150 && (deux || !ligne && !colonne);
+        if (maj) { quand += MAJ; v.setOnClickPendingIntent(R.id.horaires, ecran(c, MajActivity.class)); }
         if (ligne) {
             String t = BALLON + (large ? "Volley · " + (deux ? jour : court).toLowerCase(Locale.FRENCH) : deux ? jour : court);
             v.setTextViewText(R.id.date, deux ? t : message != null ? message : s == null ? t : t + " · " + heure(s.debut));
@@ -134,7 +137,9 @@ public final class WidgetVolley extends AppWidgetProvider {
         String dans = s == null ? "Pas de séance" : n == 0 ? "Aujourd'hui" : n == 1 ? "Demain" : "Dans " + n + " jours";
         // étroit : l'heure commune est dans le titre, une seule fois
         v.setTextViewText(R.id.titre, !etroite ? BALLON + "Volley AJT" : message != null ? message : BALLON + "Volley" + (s == null ? " AJT" : " · " + heure(s.debut)));
-        v.setTextViewText(R.id.dans, etroite ? "" : message != null ? message : dans);
+        boolean maj = message == null && d.maj();   // nouvelle version de l'appli
+        v.setTextViewText(R.id.dans, maj ? etroite ? "MAJ ⬇" : "Mise à jour ⬇" : etroite ? "" : message != null ? message : dans);
+        if (maj) { v.setTextColor(R.id.dans, c.getColor(R.color.accent)); v.setOnClickPendingIntent(R.id.dans, ecran(c, MajActivity.class)); }
         v.setOnClickPendingIntent(R.id.fond, ecran(c, SiteActivity.class));
         v.setViewVisibility(R.id.action, repondre ? View.GONE : View.VISIBLE);
         if (!repondre) {

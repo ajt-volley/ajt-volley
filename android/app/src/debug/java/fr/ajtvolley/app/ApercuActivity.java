@@ -27,6 +27,7 @@ public final class ApercuActivity extends Activity {
                 v.getJSONObject("moi").put(j, "y").put(S.get(1).jour.toString(), "n"); p.edit().putString("donnees", v.toString()).commit();
                 l.removeAllViews();
                 LinearLayout a = new LinearLayout(this); l.addView(a); poser(a, d, 149, 320); poser(a, d, 235, 320);
+                p.edit().putInt("derniere", 99).commit();   // avec une mise à jour à signaler
                 LinearLayout b2 = new LinearLayout(this); l.addView(b2); poser(b2, d, 405, 440);
                 LinearLayout c = new LinearLayout(this); l.addView(c); poser(c, d, 180, 190); poser(c, d, 215, 140);
                 p.edit().clear().commit(); return;
@@ -38,7 +39,7 @@ public final class ApercuActivity extends Activity {
             v.getJSONObject("moi").put(j, "y"); p.edit().putString("donnees", v.toString()).commit();
             poser(r4, d, 50, 110); poser(r4, d, 50, 74);
             LinearLayout r5 = new LinearLayout(this); l.addView(r5); poser(r5, d, 183, 78); poser(r5, d, 170, 56);
-            LinearLayout r6 = new LinearLayout(this); l.addView(r6); poser(r6, d, 187, 107); poser(r6, d, 130, 100);
+            LinearLayout r6 = new LinearLayout(this); l.addView(r6); p.edit().putInt("derniere", 99).commit(); poser(r6, d, 187, 107); poser(r6, d, 183, 78); p.edit().remove("derniere").commit(); poser(r6, d, 130, 100);
             d.choisir(j, "n"); poser(l, d, 187, 107); p.edit().remove("attente").commit();
         } catch (Exception e) { throw new IllegalStateException(e); }
         p.edit().clear().commit();

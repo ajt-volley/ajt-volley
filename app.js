@@ -1,7 +1,7 @@
 // Interface de la page. Règles du calendrier : js/calendrier.js ; accès aux données : js/api.js.
 // ?v= : même numéro partout (index.html et imports), vérifié par tests/page.test.mjs.
-import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=25";
-import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter} from "./js/api.js?v=25";
+import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=26";
+import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter} from "./js/api.js?v=26";
 (function(){
 const CFG=window.VOLLEY_CONFIG||{};
 const LIEU=Object.assign({nom:"Collège du Taillan-Médoc",adresse:"129 Av. de Soulac, 33320 Le Taillan-Médoc",lat:null,lon:null},CFG.lieu||{});
@@ -798,18 +798,36 @@ addEventListener("beforeinstallprompt",e=>{e.preventDefault();bip=e;renderInst()
 addEventListener("appinstalled",()=>{bip=null;store.set("vb_inst","fait");renderInst();toast("Appli installée 📲 : ouvre Volley AJT depuis ton écran d'accueil.","",6000)});
 // site ouvert par l'appli Android (?appli=1) : retenu pour cette visite seulement, car le site ne peut pas savoir si l'appli est désinstallée ensuite
 let dansAppli=false;try{dansAppli=sessionStorage.getItem("vb_appli")==="1"}catch(e){}
-if(new URLSearchParams(location.search).has("appli")){dansAppli=true;try{sessionStorage.setItem("vb_appli","1")}catch(e){}history.replaceState(null,"",location.pathname+location.hash)}
+if(new URLSearchParams(location.search).has("appli")){dansAppli=true;try{sessionStorage.setItem("vb_appli","1")}catch(e){}store.set("vb_appv",(parseInt(new URLSearchParams(location.search).get("v"),10)||0)+" "+Date.now());history.replaceState(null,"",location.pathname+location.hash)}
 if(store.get("vb_apk")){store.del("vb_apk");store.del("vb_inst")}   // ancienne version : masquait l'installation pour toujours
 // un seul lien selon le téléphone : Android 8+ = l'appli avec widget (l'icône simple reste possible dans sa fenêtre), sinon le site sur l'écran d'accueil
 const appliAndroid=isAndroid&&+(/Android (\d+)/.exec(ua)||[0,8])[1]>=8;
 let appliLa=false;   // appli Android détectée sur ce téléphone (navigateurs qui le permettent, voir related_applications du manifest)
 async function chercheAppli(){if(!appliAndroid||!navigator.getInstalledRelatedApps)return;
- try{appliLa=(await navigator.getInstalledRelatedApps()).some(x=>x.platform==="play");renderInst()}catch(e){}}
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")chercheAppli()});
+ try{const x=(await navigator.getInstalledRelatedApps()).find(x=>x.platform==="play");appliLa=!!x;
+  if(x&&/^1\.\d+$/.test(x.version||""))store.set("vb_appv",x.version.slice(2)+" "+Date.now());
+  else if(!x&&nav==="chrome"&&!dansAppli)store.del("vb_appv");   // Chrome est fiable : appli désinstallée
+  renderInst()}catch(e){}}
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")chercheAppli().then(chercheMaj)});
+// mise à jour de l'appli : version installée (donnée par l'appli à chaque ouverture, ?v=, ou par Chrome) comparée à la dernière publiée sur GitHub
+const MAJ_DIRECTE=22;   // à partir de cette version, l'appli se met à jour elle-même (MajActivity)
+let majN=0;             // numéro de la nouvelle version, 0 = rien à signaler
+function versionAppli(){const [v,t]=(store.get("vb_appv")||"").split(" ").map(Number);return Date.now()-t<60*864e5?v:null}
+async function chercheMaj(){if(!appliAndroid)return;const v=versionAppli();let n=0;
+ if(v!==null){const [m,t]=(store.get("vb_apkv")||"").split(" ").map(Number);n=m||0;
+  if(!(Date.now()-t<6*36e5))try{const r=await fetch("https://api.github.com/repos/ajt-volley/ajt-volley/releases/latest",{signal:AbortSignal.timeout(8000)});
+   const k=r.ok&&/^apk-(\d+)$/.exec((await r.json()).tag_name);if(k){n=+k[1];store.set("vb_apkv",n+" "+Date.now())}}catch(e){}}
+ majN=v!==null&&n>v?n:0;renderInst()}
+function majGo(){closeD(dlg);if(!dansAppli){store.set("vb_majno",String(majN));renderInst()}   // dans le navigateur, on ne sait pas si la mise à jour a été faite : on ne redemande pas
+ if(versionAppli()>=MAJ_DIRECTE)location.href="intent://maj#Intent;scheme=volleyajt;package=fr.ajtvolley.app;S.browser_fallback_url="+encodeURIComponent(APK)+";end";
+ else aideAppli(true)}
+$("majgo").onclick=majGo;$("majno").onclick=()=>{store.set("vb_majno",String(majN));renderInst()};
+const INST=appliAndroid?"📲 Installer l'appli avec widget Oui / Non":"📲 Installer l'appli";
 const peutInst=()=>!installee&&!dansAppli&&!appliLa&&store.get("vb_inst")!=="fait"&&(!!bip||isIOS||isAndroid);
 function renderInst(){const ok=peutInst(),r=$("instrow"),c=$("inst"),plus=store.get("vb_inst")||"";
- if(r)r.hidden=!ok&&!(appliAndroid&&!dansAppli&&!appliLa);
- if(c)c.hidden=!ok||!comptes.length||(/^\d{4}-/.test(plus)&&plus>iso(new Date()))}
+ $("maj").hidden=!majN||store.get("vb_majno")===String(majN);
+ if(r){r.hidden=!majN&&!ok&&!(appliAndroid&&!dansAppli&&!appliLa);r.textContent=majN?"🔄 Mettre à jour l'appli (version 1."+majN+")":INST}
+ if(c)c.hidden=!!majN||!ok||!comptes.length||(/^\d{4}-/.test(plus)&&plus>iso(new Date()))}
 function installer(){if(appliAndroid)aideAppli();else installSimple()}
 async function installSimple(){
  if(bip){const e=bip;bip=null;try{await e.prompt();const r=await e.userChoice;if(r&&r.outcome==="accepted"){store.set("vb_inst","fait");renderInst()}}catch(x){}return}
@@ -822,16 +840,17 @@ function aideInstall(pourNotif){const N=NAVN[nav];
  aide("Installer l'appli",pourNotif?"Sur iPhone, les rappels ne marchent qu'avec l'appli installée. C'est rapide :":"Une icône sur ton écran d'accueil, comme une vraie appli. Dans "+N+" :",st,
   nav==="iosautre"?"Pas de « Sur l'écran d'accueil » ? Ouvre ce site dans <b>Safari</b>.":isAndroid&&nav!=="chrome"?"💡 Avec <b>Chrome</b>, les rappels et leurs boutons Oui / Non marchent le mieux.":"",
   "J'ai compris")}
-$("instgo").onclick=installer;$("instrow").onclick=()=>{closeD(dlg);installer()};
+$("instgo").onclick=installer;$("instrow").onclick=()=>{if(majN)majGo();else{closeD(dlg);installer()}};
 // appli Android (dossier android/, publiée par apk.yml) ; la fenêtre reste ouverte après « Télécharger » pour suivre les étapes
 const APK="https://github.com/ajt-volley/ajt-volley/releases/latest/download/volley-ajt.apk";
-function aideAppli(){
- const dl=()=>{location.href=APK;$("hok").textContent="Télécharger à nouveau";$("hnote").innerHTML="⬇️ Téléchargement lancé : passe à l'étape 2.";$("hnote").hidden=false};dl.garde=true;
+function aideAppli(maj){
+ const dl=()=>{location.href=APK;$("hok").textContent="Télécharger à nouveau";$("hnote").innerHTML="⬇️ Téléchargement lancé : passe à l'étape 2.<br>Bloqué à 100 % ? Ouvre "+SITE+" directement dans <b>"+NAVN[nav]+"</b> (menu <b>⋮</b> → <b>Ouvrir dans "+NAVN[nav]+"</b>) et recommence.";$("hnote").hidden=false};dl.garde=true;
+ if(maj){aide("Mettre à jour l'appli","Version 1."+majN+" disponible. Ton widget et tes réponses sont gardés :",["Touche <b>Télécharger</b> (si ton navigateur demande : <b>Télécharger quand même</b>)","Ouvre <b>volley-ajt.apk</b> : dans les notifications ou le dossier <b>Téléchargements</b>","Touche <b>Mettre à jour</b>. Les fois suivantes, l'appli le fera elle-même en un geste."],"","Télécharger",dl);return}
  aide("Installer l'appli","Avec un widget pour répondre <b>Oui / Non</b> depuis l'écran d'accueil, sans ouvrir le site :",["Touche <b>Télécharger</b> (si ton navigateur demande : <b>Télécharger quand même</b>)","Ouvre <b>volley-ajt.apk</b> : dans les notifications ou le dossier <b>Téléchargements</b>","Android demande une autorisation, c'est normal hors Play Store : <b>Paramètres</b> → <b>Autoriser cette source</b> → <b>Installer</b>","Appui long sur l'icône <b>Volley AJT</b> → <b>Oui / Non</b>, puis suis les étapes"],"","Télécharger",dl);
  $("halt").hidden=installee||store.get("vb_inst")==="fait"}
 $("halt").onclick=()=>{closeD($("hdlg"));installSimple()};
-if(appliAndroid)$("instrow").textContent=$("instgo").textContent="📲 Installer l'appli avec widget Oui / Non";
-chercheAppli();
+$("instgo").textContent=INST;
+chercheAppli().then(chercheMaj);
 $("instno").onclick=()=>{const d=new Date();d.setDate(d.getDate()+30);store.set("vb_inst",iso(d));renderInst()};
 // appui long sur l'icône (Android) : « Oui, je viens » / « Non » → ?act=y|n, réponse à la prochaine séance
 let actQ=null;

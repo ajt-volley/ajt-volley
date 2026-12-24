@@ -11,7 +11,7 @@ if (!c.supabaseUrl || !c.supabaseKey) throw new Error("config.js : supabaseUrl /
 fs.mkdirSync(ici("app/genere/assets/"), { recursive: true });
 fs.mkdirSync(ici("app/genere/res/drawable-nodpi/"), { recursive: true });
 fs.writeFileSync(ici("app/genere/assets/config.json"), JSON.stringify({
-  url: essai || c.supabaseUrl, site: essai ? essai + "/site/" : "https://ajt-volley.github.io/ajt-volley/", cle: c.supabaseKey, ponts: c.ponts !== false, creneaux: lireCreneaux(c),
+  url: essai || c.supabaseUrl, site: essai ? essai + "/site/" : "https://ajt-volley.github.io/ajt-volley/", maj: essai ? essai + "/maj/latest" : "https://github.com/ajt-volley/ajt-volley/releases/latest", cle: c.supabaseKey, ponts: c.ponts !== false, creneaux: lireCreneaux(c),
   vacances: (c.vacances || []).map(v => [v.debut, v.fin]) }));
 fs.copyFileSync(ici("../icon-maskable.png"), ici("app/genere/res/drawable-nodpi/icone.png"));
 console.log("Réglages et icône prêts.");

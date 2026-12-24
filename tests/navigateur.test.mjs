@@ -165,6 +165,7 @@ test("sans réseau : la page s'ouvre avec les dernières réponses, en lecture s
 const ANDROID = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36", IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1";
 test("installation sur Android : un seul lien, l'appli avec widget, plus rien une fois dans l'appli", async () => {
   demo = true; const ctx = await nav.newContext({ userAgent: ANDROID, serviceWorkers: "block" }), page = await ctx.newPage(); let apk = 0;
+  await ctx.route("https://api.github.com/**", r => r.fulfill({ status: 404 }));
   await ctx.route("https://github.com/**", r => { apk++; return r.fulfill({ status: 204 }); });
   await page.goto(url); await page.click("#me"); assert.equal(await page.locator("#dlg .instl:visible").count(), 1);
   await page.click("#instrow:text('widget')"); await page.click("#hok:text('Télécharger')");
@@ -184,6 +185,20 @@ test("installation : lien masqué quand l'appli Android est détectée, revient 
   await page.addInitScript(() => { window.la = [{ platform: "play", id: "fr.ajtvolley.app" }]; navigator.getInstalledRelatedApps = async () => window.la; });
   await page.goto(url); await page.click("#me"); await page.waitForSelector("#instrow", { state: "hidden" }); await page.waitForSelector("#dlg[open]"); assert.ok(await page.locator("#instrow").isHidden());
   await page.evaluate(() => { window.la = []; document.dispatchEvent(new Event("visibilitychange")); }); await page.waitForSelector("#instrow:visible"); await ctx.close();
+});
+
+test("nouvelle version de l'appli : bandeau, masquage jusqu'à la suivante, rien si à jour", async () => {
+  demo = true; const ctx = await nav.newContext({ userAgent: ANDROID, serviceWorkers: "block" }); let n = 30, appels = 0;
+  await ctx.route("https://api.github.com/**", r => { appels++; return r.fulfill({ headers: { "access-control-allow-origin": "*" }, json: { tag_name: "apk-" + n } }); });
+  const page = await ctx.newPage(), erreurs = []; page.on("console", m => m.type() === "error" && erreurs.push(m.text()));
+  await page.goto(url); await page.waitForSelector(".row.next"); assert.equal(appels, 0); assert.ok(await page.locator("#maj").isHidden());   // appli inconnue : aucune demande
+  await page.goto(url + "?appli=1&v=30"); await page.waitForFunction(() => localStorage.getItem("vb_apkv")); assert.ok(await page.locator("#maj").isHidden());
+  await page.goto(url + "?appli=1"); await page.waitForSelector("#maj:visible"); assert.equal(appels, 1);   // ancienne version, sans numéro : gestes à la main
+  await page.click("#majgo"); await page.waitForSelector("#hdt:text('Mettre à jour')"); assert.equal(await page.locator("#hsteps li").count(), 3); await page.click("#hdlg [data-close]");
+  await page.click("#majno"); assert.ok(await page.locator("#maj").isHidden()); await page.reload(); await page.waitForSelector(".row.next"); assert.ok(await page.locator("#maj").isHidden());
+  await page.click("#me"); await page.waitForSelector("#instrow:text('Mettre à jour'):visible");   // reste accessible dans « Mon prénom »
+  n = 31; await page.evaluate(() => localStorage.removeItem("vb_apkv")); await page.goto(url + "?appli=1&v=30"); await page.waitForSelector("#maj:visible");
+  assert.deepEqual(erreurs, []); await ctx.close();
 });
 
 test("installation sur iPhone et Android 7 : l'icône simple, sans parler de l'appli Android", async () => {
