@@ -207,6 +207,27 @@ test("nouvelle version de l'appli : bandeau, masquage jusqu'à la suivante, rien
   assert.deepEqual(erreurs, []); await ctx.close();
 });
 
+test("fenêtre du joueur : enregistrement automatique, plusieurs personnes, retrait, tient dans l'écran", async () => {
+  demo = true; const { page, ctx, erreurs } = await ouvrir(), prof = k => page.evaluate(k => JSON.parse(localStorage.getItem("vb_prof_" + k)), k);
+  await page.click("#me"); await inscrire(page, "Ana"); await page.click("#me");
+  assert.equal(await page.textContent("#dlgt"), "Ana"); assert.ok(await page.locator("#fnom").isHidden());
+  await page.click("#pjs button:text-is('Lundi')"); await page.waitForSelector("#perr2:text('✓ Enregistré')"); assert.equal((await prof("ana")).absent, 4);   // lundi seulement = absent le jeudi
+  await page.selectOption("#pjour", "13"); await page.waitForSelector("#perr2:text('Choisis aussi le mois')");
+  await page.selectOption("#pmois", "03"); await page.waitForSelector("#perr2:text('✓ Enregistré')"); assert.equal((await prof("ana")).anniv, "03-13");
+  await page.fill("#pmail", "ana@"); await page.press("#pmail", "Enter"); await page.waitForSelector("#perr2.ko:text('E-mail invalide')");
+  await page.fill("#pmail", "ana@exemple.fr"); await page.press("#pmail", "Enter"); await page.waitForSelector("#perr2:text('✓ Enregistré')"); assert.equal((await prof("ana")).rappel, true);
+  await page.click("#praplbl"); await page.waitForFunction(() => JSON.parse(localStorage.vb_prof_ana).rappel === false);
+  for (const width of [320, 375, 1280]) { await page.setViewportSize({ width, height: 640 }); assert.equal(await page.evaluate(() => { const d = document.getElementById("dlg"); return Math.max(d.scrollWidth - d.clientWidth, d.scrollHeight - d.clientHeight); }), 0, `largeur ${width}`); }
+  await page.fill("#pmail", "ana@club.fr"); await page.keyboard.press("Escape"); await page.waitForFunction(() => JSON.parse(localStorage.vb_prof_ana).email === "ana@club.fr");   // fermée sans quitter le champ
+  await page.click("#me"); await page.click("#plien"); assert.ok(await page.locator("#lienurl").isVisible());
+  await page.click("#addrow"); assert.ok(await page.locator("#lienurl").isHidden()); await inscrire(page, "Tom");
+  await page.click("#me"); assert.equal(await page.textContent("#dlgt"), "Tom"); assert.equal(await page.inputValue("#pmail"), "");
+  await page.click("#acclist [data-pick=ana]"); assert.equal(await page.textContent("#me"), "Ana ▾");
+  await page.click("#me"); await page.click("#pren"); await page.click("#rnout"); assert.equal(await page.textContent("#dlgt"), "Tom"); assert.ok(await page.locator("#accbox").isHidden());
+  await page.click("#pren"); await page.click("#rnout"); assert.equal(await page.textContent("#dlgt"), "Qui joue ?"); assert.ok(await page.locator("#fnom").isVisible()); assert.ok(await page.locator("#pren").isHidden());
+  assert.deepEqual(erreurs, []); await ctx.close();
+});
+
 test("installation sur iPhone et Android 7 : l'icône simple, sans parler de l'appli Android", async () => {
   for (const userAgent of [IPHONE, ANDROID.replace("Android 14", "Android 7.1")]) {
     demo = true; const ctx = await nav.newContext({ userAgent, serviceWorkers: "block" }), page = await ctx.newPage();
