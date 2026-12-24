@@ -17,6 +17,12 @@ def noeuds():
         if i >= 0 and j > 0: return list(ET.fromstring(x[i:j + 12]).iter("node"))
         time.sleep(1)
     return []
+def images(noms):   # captures réduites dans le journal (données inventées seulement)
+    from PIL import Image
+    for n in noms:
+        i = Image.open(f"captures/{n}.png").convert("RGB"); i.resize((420, 420 * i.height // i.width)).quantize(48).save("captures/petit.png")
+        print("IMAGE", n); print(base64.b64encode(open("captures/petit.png", "rb").read()).decode(), flush=True)
+    os.remove("captures/petit.png")
 def trouver(motif, delai=30):
     fin = time.time() + delai
     while True:
@@ -24,7 +30,7 @@ def trouver(motif, delai=30):
         for n in L:
             if n.get("text") and re.search(motif, n.get("text")) or n.get("content-desc") and re.search(motif, n.get("content-desc")): return n
         if time.time() > fin:
-            photo("echec"); print("À l'écran :", [n.get("text") or n.get("content-desc") for n in L if n.get("text") or n.get("content-desc")]); print(adb("logcat", "-d", "-b", "crash", ok=False)[-3000:]); raise SystemExit(f"::error::Introuvable à l'écran : {motif}")
+            photo("echec"); images(("echec",)); print("À l'écran :", [n.get("text") or n.get("content-desc") for n in L if n.get("text") or n.get("content-desc")]); print(adb("logcat", "-d", "-b", "crash", ok=False)[-3000:]); raise SystemExit(f"::error::Introuvable à l'écran : {motif}")
         time.sleep(1)
 def bornes(n): return list(map(int, re.findall(r"\d+", n.get("bounds"))))
 def toucher(motif, delai=30):
@@ -106,6 +112,7 @@ photo("coupe")
 # 6. Mise à jour depuis l'appli, ouverte comme par le bouton du site : autorisation, téléchargement, confirmation d'Android
 def version(): return re.search(r"versionCode=(\d+)", adb("shell", "dumpsys", "package", PAQUET))[1]
 assert version() == "1"
+adb("install", "-r", "android/app/build/outputs/apk/release/app-release.apk"); accueil(); etat0 = [n.get("text") for n in noeuds() if n.get("text")]; print("réinstallée par adb :", etat0)
 accueil(); adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", "volleyajt://maj"); trouver("La version 1.99 est disponible"); photo("maj")
 toucher("(?i)^mettre à jour$"); trouver("Android demande une autorisation"); photo("maj-autoriser")
 toucher("^Ouvrir les réglages$"); toucher("(?i)^allow from this source$"); time.sleep(2); photo("maj-reglages")
@@ -116,16 +123,14 @@ while version() != "99":
     if time.time() > fin: photo("echec"); print("À l'écran :", [n.get("text") for n in noeuds() if n.get("text")]); sys.exit("::error::Mise à jour non installée")
     time.sleep(2)
 etape("mise à jour installée")
-accueil(); trouver("^Relier$|^Oui"); photo("apres-maj"); etape("widget toujours en place")
+def etat(t):   # diagnostic : widget connu du système ? dessiné ?
+    photo(t); print(t, re.findall(r".*fr\.ajtvolley.*", adb("shell", "dumpsys", "appwidget"))[:12]); print([n.get("text") or n.get("content-desc") for n in noeuds() if n.get("package") and (n.get("text") or n.get("content-desc"))])
+accueil(); etat("apres-maj"); time.sleep(40); etat("apres-maj-40s"); print("\n".join(x for x in adb("logcat", "-d").splitlines() if re.search(r"AppWidget|PendingAppWidget|LauncherAppWidget|ajtvolley", x))[-9000:])
+trouver("^Relier$|^Oui"); etape("widget toujours en place")
 
 J = adb("logcat", "-d")
 if m := re.search(r"FATAL EXCEPTION(?:.*\n){0,3}.*" + re.escape(PAQUET) + r"(?:.*\n){0,25}", J): print(m[0]); sys.exit("::error::L'appli a planté.")
 if "ANR in " + PAQUET in J: sys.exit("::error::L'appli a bloqué.")
 etape("aucun plantage")
 
-# Captures réduites dans le journal (données inventées seulement)
-from PIL import Image
-for n in ("apercu-clair", "grand-clair", "grand-sombre", "lier", "attente", "site-autoriser", "accueil", "sans-reseau", "maj", "maj-autoriser", "maj-android", "apres-maj"):
-    i = Image.open(f"captures/{n}.png").convert("RGB"); i.resize((420, 420 * i.height // i.width)).quantize(48).save("captures/petit.png")
-    print("IMAGE", n); print(base64.b64encode(open("captures/petit.png", "rb").read()).decode(), flush=True)
-os.remove("captures/petit.png")
+images(("apercu-clair", "grand-clair", "grand-sombre", "lier", "attente", "site-autoriser", "accueil", "sans-reseau", "maj", "maj-autoriser", "maj-android", "apres-maj"))
