@@ -59,6 +59,7 @@ d = int(re.findall(r"\d+", adb("shell", "wm", "density"))[-1]); adb("shell", "wm
 for mode, nom in (("no", "clair"), ("yes", "sombre")):
     if api >= 29: adb("shell", "cmd", "uimode", "night", mode, ok=False)
     adb("shell", "am", "force-stop", PAQUET); ouvrir("ApercuActivity"); time.sleep(3); photo("apercu-" + nom)
+    adb("shell", "am", "force-stop", PAQUET); adb("shell", "am", "start", "-W", "-n", f"{PAQUET}/.ApercuActivity", "--ez", "grand", "true"); time.sleep(3); photo("grand-" + nom)
 if api >= 29: adb("shell", "cmd", "uimode", "night", "no", ok=False)
 adb("shell", "wm", "density", "reset"); adb("uninstall", PAQUET); etape("aperçu dessiné")
 
@@ -90,6 +91,12 @@ toucher("^Non, répondre"); attendre(R, "n"); trouver("^Non, c'est ta réponse")
 coupure(1); toucher("^Oui, répondre"); trouver("^Oui, c'est ta réponse"); trouver("Envoi dès le réseau"); photo("sans-reseau"); assert sql(R) == "n"
 coupure(0); adb("shell", "cmd", "jobscheduler", "run", "-f", PAQUET, "1", ok=False); attendre(R, "y", 90); etape("réponse envoyée au retour du réseau")
 
+# 4 bis. Widget agrandi : réponses à plusieurs séances sans réseau, aucune ne remplace l'autre
+jours = [sql(f"select to_char(current_date + {k}, 'YYYY-MM-DD')") for k in (20, 27, 34)]; coupure(1)
+for j, s in zip(jours, "yny"): adb("shell", "am", "broadcast", "-a", f"{PAQUET}.REPONDRE", "-n", f"{PAQUET}/.WidgetVolley", "--es", "jour", j, "--es", "statut", s); time.sleep(1)
+M = f"select coalesce(string_agg(statut, '' order by jour), '') from reponses where cle = 'zoé b.' and jour in ({', '.join(repr(j) for j in jours)})"; assert sql(M) == ""
+coupure(0); adb("shell", "cmd", "jobscheduler", "run", "-f", PAQUET, "1", ok=False); attendre(M, "yny", 90); sql(f"delete from reponses where jour in ({', '.join(repr(j) for j in jours)})"); etape("plusieurs réponses envoyées au retour du réseau")
+
 # 5. Autorisation retirée par l'admin
 sql("delete from widgets"); n = trouver("^Non, répondre|^Relier$")   # la relecture automatique a pu le voir avant nous
 if n.get("text") != "Relier": toucher("^Non, répondre|^Relier$")
@@ -103,7 +110,7 @@ etape("aucun plantage")
 
 # Captures réduites dans le journal (données inventées seulement)
 from PIL import Image
-for n in ("apercu-clair", "apercu-sombre", "lier", "attente", "site-autoriser", "accueil", "sans-reseau"):
+for n in ("apercu-clair", "grand-clair", "grand-sombre", "lier", "attente", "site-autoriser", "accueil", "sans-reseau"):
     i = Image.open(f"captures/{n}.png").convert("RGB"); i.resize((420, 420 * i.height // i.width)).quantize(48).save("captures/petit.png")
     print("IMAGE", n); print(base64.b64encode(open("captures/petit.png", "rb").read()).decode(), flush=True)
 os.remove("captures/petit.png")

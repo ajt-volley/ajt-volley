@@ -24,7 +24,6 @@ import java.util.Map;
 public final class WidgetVolley extends AppWidgetProvider {
     private static final String BALLON = "🏐 ";
     static final String REPONDRE = "fr.ajtvolley.app.REPONDRE";
-    private static final int[] LIGNES = { R.id.ligne1, R.id.ligne2, R.id.ligne3 }, JOURS = { R.id.jour1, R.id.jour2, R.id.jour3 }, NOMBRES = { R.id.nombre1, R.id.nombre2, R.id.nombre3 };
 
     @Override public void onUpdate(Context c, AppWidgetManager m, int[] ids) { dessiner(c); Actualisation.lancer(c); }
     @Override public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle o) { dessiner(c); }
@@ -47,11 +46,15 @@ public final class WidgetVolley extends AppWidgetProvider {
     }
 
     /** Tailles minimales, en dp, de chaque présentation, de la plus petite à la plus grande.
-     *  Largeur x hauteur en cases : MINI 1x1, COLONNE et HAUTE 1x2, LIGNE et LONGUE 2x1 très bas (une ligne de texte), DEUX et LARGE 2x1 (deux lignes), BAS et AISE 2x1 haut (trois lignes : les boutons ne grossissent pas). */
+     *  Largeur x hauteur en cases : MINI 1x1, COLONNE et HAUTE 1x2, LIGNE et LONGUE 2x1 très bas (une ligne de texte), DEUX et LARGE 2x1 (deux lignes), BAS et AISE 2x1 haut (trois lignes : les boutons ne grossissent pas).
+     *  ETROITE et LISTE : une ligne par séance avec ses Oui / Non, autant que la hauteur le permet (lignes). */
     enum Taille {
-        MINI(40, 40), COLONNE(40, 105), HAUTE(40, 145), LIGNE(100, 40), LONGUE(150, 40), DEUX(100, 76), LARGE(150, 76), BAS(110, 100), AISE(150, 98), PETIT(110, 150), GRAND(230, 270);
+        MINI(40, 40), COLONNE(40, 105), HAUTE(40, 145), LIGNE(100, 40), LONGUE(150, 40), DEUX(100, 76), LARGE(150, 76), BAS(110, 100), AISE(150, 98), ETROITE(110, 150), LISTE(215, 138);
         final int largeur, hauteur;
         Taille(int l, int h) { largeur = l; hauteur = h; }
+        static Taille pour(float w, float h) { Taille x = MINI; for (Taille y : values()) if (w >= y.largeur && h >= y.hauteur) x = y; return x; }
+        /** Nombre de séances affichées à cette hauteur (34 dp : titre et marges). */
+        int lignes(float h) { return this == LISTE || this == ETROITE ? Math.max(2, Math.min(9, (int) ((h - 34) / (this == LISTE ? 52 : 56)))) : 1; }
     }
 
     static boolean pose(Context c) { return AppWidgetManager.getInstance(c).getAppWidgetIds(new ComponentName(c, WidgetVolley.class)).length > 0; }
@@ -60,34 +63,34 @@ public final class WidgetVolley extends AppWidgetProvider {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
         Donnees d = new Donnees(c);
         for (int id : m.getAppWidgetIds(new ComponentName(c, WidgetVolley.class))) {
+            Bundle o = m.getAppWidgetOptions(id);   // téléphone droit : largeur minimale, hauteur maximale ; couché : l'inverse
+            int w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH), h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT);
             RemoteViews v;
-            if (Build.VERSION.SDK_INT >= 31) {
+            if (Build.VERSION.SDK_INT >= 31) {   // Android choisit la plus proche qui tient : toutes les présentations, plus les dimensions exactes du widget (16 au plus)
                 Map<SizeF, RemoteViews> t = new HashMap<>();
-                for (Taille x : Taille.values()) t.put(new SizeF(x.largeur, x.hauteur), vue(c, d, x));
+                for (Taille x : Taille.values()) t.put(new SizeF(x.largeur, x.hauteur), vue(c, d, x.largeur, x.hauteur));
+                for (int[] e : new int[][] { { w, h }, { o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH), o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT) } })
+                    if (Taille.pour(e[0], e[1]).lignes(e[1]) > 2) t.put(new SizeF(e[0] - 4, e[1] - 4), vue(c, d, e[0], e[1]));
                 v = new RemoteViews(t);
-            } else {
-                Bundle o = m.getAppWidgetOptions(id);   // téléphone droit : largeur minimale, hauteur maximale
-                int w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH), h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT);
-                Taille x = Taille.MINI;
-                for (Taille y : Taille.values()) if (w >= y.largeur && h >= y.hauteur) x = y;
-                v = vue(c, d, x);
-            }
+            } else v = vue(c, d, w, h);
             m.updateAppWidget(id, v);
         }
     }
 
-    static RemoteViews vue(Context c, Donnees d, Taille taille) {
-        boolean grand = taille == Taille.GRAND, colonne = taille == Taille.MINI || taille == Taille.COLONNE || taille == Taille.HAUTE;
+    static RemoteViews vue(Context c, Donnees d, float w, float h) {
+        Taille taille = Taille.pour(w, h);
+        if (taille == Taille.LISTE || taille == Taille.ETROITE) return liste(c, d, taille == Taille.ETROITE, taille.lignes(h));
+        boolean colonne = taille == Taille.MINI || taille == Taille.COLONNE || taille == Taille.HAUTE;
         boolean deux = taille == Taille.DEUX || taille == Taille.LARGE, large = taille == Taille.LONGUE || taille == Taille.LARGE, ligne = deux || large || taille == Taille.LIGNE;
-        String message = d.erreur() != null ? d.erreur() : d.attente() != null ? "Envoi…" : null;   // à la place de l'heure
-        RemoteViews v = new RemoteViews(c.getPackageName(), grand ? R.layout.widget_grand : ligne ? R.layout.widget_ligne : colonne ? R.layout.widget_colonne : taille == Taille.BAS || taille == Taille.AISE ? R.layout.widget_bas : R.layout.widget_petit);
+        String message = d.erreur() != null ? d.erreur() : !d.attente().isEmpty() ? "Envoi…" : null;   // à la place de l'heure
+        RemoteViews v = new RemoteViews(c.getPackageName(), ligne ? R.layout.widget_ligne : colonne ? R.layout.widget_colonne : R.layout.widget_bas);
         ZonedDateTime la = ZonedDateTime.now(Donnees.PARIS);
         List<Donnees.Seance> L = d.prochaines(la);
         Donnees.Seance s = L.isEmpty() ? null : L.get(0);
         boolean connu = d.le() > 0;
         // toujours dire de quoi il s'agit : « Volley » en toutes lettres, ou le ballon quand la place manque
         String jour = s == null ? "Pause" : date(s.jour), court = jour.replaceAll(" \\S+$", ""), presents = s != null && connu ? presents(s.presents) : "";
-        String quand = s == null ? "Pas de séance" : (grand ? heure(s.debut) + " à " + heure(s.fin) : heure(s.debut)) + (connu ? " · " + presents : "");
+        String quand = s == null ? "Pas de séance" : heure(s.debut) + (connu ? " · " + presents : "");
         if (ligne) {
             String t = BALLON + (large ? "Volley · " + (deux ? jour : court).toLowerCase(Locale.FRENCH) : deux ? jour : court);
             v.setTextViewText(R.id.date, deux ? t : message != null ? message : s == null ? t : t + " · " + heure(s.debut));
@@ -116,18 +119,47 @@ public final class WidgetVolley extends AppWidgetProvider {
             v.setTextViewText(R.id.action, d.relie() ? (colonne ? "Site" : "Voir le site") : "Relier");
             v.setOnClickPendingIntent(R.id.action, ecran(c, d.relie() ? SiteActivity.class : LierActivity.class));
         }
-        if (grand) {
-            long n = s == null ? 0 : ChronoUnit.DAYS.between(la.toLocalDate(), s.jour);
-            v.setTextViewText(R.id.dans, s == null ? "" : n == 0 ? "Aujourd'hui" : n == 1 ? "Demain" : "Dans " + n + " jours");
-            v.setTextViewText(R.id.noms, s == null ? "" : !connu ? "Pas encore de réponses lues" : s.noms.isEmpty() ? "Personne pour l'instant" : String.join(", ", s.noms));
-            for (int i = 0; i < 3; i++) {
-                Donnees.Seance x = i + 1 < L.size() ? L.get(i + 1) : null;
-                v.setViewVisibility(LIGNES[i], x == null ? View.INVISIBLE : View.VISIBLE);
-                if (x == null) continue;
-                v.setTextViewText(JOURS[i], date(x.jour));
-                v.setTextViewText(NOMBRES[i], presents(x.presents) + ("y".equals(x.moi) ? "  ✓" : "n".equals(x.moi) ? "  ✕" : ""));
-                v.setContentDescription(NOMBRES[i], presents(x.presents) + ("y".equals(x.moi) ? ", tu viens" : "n".equals(x.moi) ? ", tu ne viens pas" : ""));
+        return v;
+    }
+
+    /** Widget agrandi : une ligne par séance, chacune avec ses Oui / Non. */
+    private static RemoteViews liste(Context c, Donnees d, boolean etroite, int lignes) {
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_liste);
+        ZonedDateTime la = ZonedDateTime.now(Donnees.PARIS);
+        List<Donnees.Seance> L = d.prochaines(la);
+        Donnees.Seance s = L.isEmpty() ? null : L.get(0);
+        boolean connu = d.le() > 0, repondre = d.relie() && s != null && s.ouverte;
+        String message = d.erreur() != null ? d.erreur() : !d.attente().isEmpty() ? "Envoi…" : null;
+        long n = s == null ? 0 : ChronoUnit.DAYS.between(la.toLocalDate(), s.jour);
+        String dans = s == null ? "Pas de séance" : n == 0 ? "Aujourd'hui" : n == 1 ? "Demain" : "Dans " + n + " jours";
+        // étroit : l'heure commune est dans le titre, une seule fois
+        v.setTextViewText(R.id.titre, !etroite ? BALLON + "Volley AJT" : message != null ? message : BALLON + "Volley" + (s == null ? " AJT" : " · " + heure(s.debut)));
+        v.setTextViewText(R.id.dans, etroite ? "" : message != null ? message : dans);
+        v.setOnClickPendingIntent(R.id.fond, ecran(c, SiteActivity.class));
+        v.setViewVisibility(R.id.action, repondre ? View.GONE : View.VISIBLE);
+        if (!repondre) {
+            v.setTextViewText(R.id.action, d.relie() ? "Voir le site" : "Relier");
+            v.setOnClickPendingIntent(R.id.action, ecran(c, d.relie() ? SiteActivity.class : LierActivity.class));
+            lignes = Math.max(1, lignes - 1);   // la place du bouton
+        }
+        v.removeAllViews(R.id.seances);
+        for (int i = 0; i < Math.min(lignes, L.size()); i++) {
+            Donnees.Seance x = L.get(i);
+            if (repondre && !x.ouverte) break;   // trop loin pour répondre
+            RemoteViews r = new RemoteViews(c.getPackageName(), etroite ? R.layout.widget_seance_etroite : R.layout.widget_seance);
+            if (etroite) {
+                r.setTextViewText(R.id.date, date(x.jour).replaceAll(" \\S+$", "") + (x.debut == s.debut ? "" : " · " + heure(x.debut)));
+                r.setTextViewText(R.id.presents, connu ? presents(x.presents) : "");
+            } else {
+                r.setViewVisibility(R.id.trait, i == 0 ? View.INVISIBLE : View.VISIBLE);
+                r.setTextViewText(R.id.date, date(x.jour));
+                r.setTextViewText(R.id.horaires, heure(x.debut) + (connu ? " · " + presents(x.presents) : ""));
+                r.setTextViewText(R.id.noms, String.join(", ", x.noms));
+                r.setViewVisibility(R.id.noms, x.noms.isEmpty() ? View.GONE : View.VISIBLE);
             }
+            r.setViewVisibility(R.id.reponses, repondre ? View.VISIBLE : View.GONE);
+            if (repondre) { bouton(c, r, R.id.oui, x, "y", "Oui"); bouton(c, r, R.id.non, x, "n", "Non"); }
+            v.addView(R.id.seances, r);
         }
         return v;
     }
@@ -135,11 +167,11 @@ public final class WidgetVolley extends AppWidgetProvider {
     private static void bouton(Context c, RemoteViews v, int id, Donnees.Seance s, String statut, String mot) {
         boolean choisi = statut.equals(s.moi);
         v.setTextViewText(id, choisi ? (statut.equals("y") ? "✓ " : "✕ ") + mot : mot);
-        v.setContentDescription(id, choisi ? mot + ", c'est ta réponse" : mot + ", répondre pour le " + date(s.jour));
+        v.setContentDescription(id, choisi ? mot + ", c'est ta réponse pour le " + date(s.jour) : mot + ", répondre pour le " + date(s.jour));
         v.setInt(id, "setBackgroundResource", choisi ? R.drawable.bouton_plein : s.moi == null ? R.drawable.bouton_blanc : R.drawable.bouton_calme);
         v.setTextColor(id, c.getColor(choisi || s.moi == null ? R.color.sur_clair : R.color.encre));
         Intent i = new Intent(c, WidgetVolley.class).setAction(REPONDRE).putExtra("jour", s.jour.toString()).putExtra("statut", statut).addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
-        PendingIntent p = PendingIntent.getBroadcast(c, statut.equals("y") ? 1 : 2, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent p = PendingIntent.getBroadcast(c, (int) s.jour.toEpochDay() * 2 + (statut.equals("y") ? 1 : 0), i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         v.setOnClickPendingIntent(id, p);
         v.setOnClickPendingIntent(statut.equals("y") ? R.id.zone_oui : R.id.zone_non, p);   // sans effet dans les présentations qui n'ont pas cette zone
     }

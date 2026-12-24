@@ -1,0 +1,15 @@
+<!-- Une séance dans le widget étroit et haut : jour et présents, puis Oui / Non dessous. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="17dp" android:layout_marginTop="4dp" android:paddingHorizontal="14dp" android:orientation="horizontal">
+        <TextView android:id="@+id/date" android:includeFontPadding="false" android:layout_width="0dp" android:layout_height="17dp" android:gravity="center_vertical" android:maxLines="1" android:ellipsize="end" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="9sp" android:autoSizeMaxTextSize="14sp" android:textStyle="bold" android:textColor="@color/encre" android:layout_weight="1" />
+        <TextView android:id="@+id/presents" android:includeFontPadding="false" android:layout_width="wrap_content" android:layout_height="17dp" android:gravity="center_vertical" android:maxLines="1" android:textSize="12sp" android:textColor="@color/doux" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/reponses" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+        <FrameLayout android:id="@+id/zone_oui" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:paddingStart="10dp" android:paddingTop="3dp" android:paddingEnd="3dp" android:paddingBottom="3dp">
+            <TextView android:id="@+id/oui" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:paddingHorizontal="4dp" android:maxLines="1" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="15sp" android:textStyle="bold" android:textColor="@color/sur_clair" android:background="@drawable/bouton_blanc" android:text="Oui" />
+        </FrameLayout>
+        <FrameLayout android:id="@+id/zone_non" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:paddingStart="3dp" android:paddingTop="3dp" android:paddingEnd="10dp" android:paddingBottom="3dp">
+            <TextView android:id="@+id/non" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:paddingHorizontal="4dp" android:maxLines="1" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="15sp" android:textStyle="bold" android:textColor="@color/sur_clair" android:background="@drawable/bouton_blanc" android:text="Non" />
+        </FrameLayout>
+    </LinearLayout>
+</LinearLayout>

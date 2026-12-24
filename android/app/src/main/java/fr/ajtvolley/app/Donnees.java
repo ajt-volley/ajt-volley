@@ -14,6 +14,7 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.locks.ReentrantLock;
@@ -123,33 +124,45 @@ final class Donnees {
     // ---------- Réponse ----------
     /** Garde le choix du joueur : affiché aussitôt, envoyé par envoyer() maintenant ou dès que le réseau revient. */
     void choisir(String jour, String statut) {
-        synchronized (VERROU) { p.edit().putString("attente", jour + " " + statut).remove("erreur").commit(); }
+        synchronized (VERROU) { Map<String, String> a = attente(); a.put(jour, statut); p.edit().putString("attente", ecrire(a)).remove("erreur").commit(); }
     }
 
-    /** [jour, statut] pas encore envoyé, ou null. Une séance passée n'est plus envoyée. */
-    String[] attente() {
-        String[] a = p.getString("attente", "").split(" ");
-        return a.length == 2 && relie() && a[0].compareTo(LocalDate.now(PARIS).toString()) >= 0 ? a : null;
+    /** Réponses pas encore envoyées, jour → statut (gardées « jour statut;jour statut »). Une séance passée n'est plus envoyée. */
+    Map<String, String> attente() {
+        Map<String, String> r = new LinkedHashMap<>();
+        if (relie()) for (String x : p.getString("attente", "").split(";")) {
+            String[] a = x.split(" ");
+            if (a.length == 2 && a[0].compareTo(LocalDate.now(PARIS).toString()) >= 0) r.put(a[0], a[1]);
+        }
+        return r;
+    }
+    private static String ecrire(Map<String, String> a) {
+        StringBuilder t = new StringBuilder();
+        for (Map.Entry<String, String> x : a.entrySet()) t.append(t.length() == 0 ? "" : ";").append(x.getKey()).append(' ').append(x.getValue());
+        return t.toString();
     }
 
-    /** Envoie le choix en attente (le dernier si le joueur a changé d'avis). Exception = pas de réseau, le choix reste en attente. */
+    /** Envoie les choix en attente, un par un (le dernier si le joueur a changé d'avis). Exception = pas de réseau ou trop long : le reste attend Actualisation. */
     void envoyer() throws IOException, JSONException {
         if (!ENVOI.tryLock()) return;   // déjà en cours : la boucle prendra le dernier choix
         try {
-            for (String[] a; (a = attente()) != null;) {
-                String err;
+            long debut = System.nanoTime();
+            for (Map<String, String> tous; !(tous = attente()).isEmpty();) {
+                if (System.nanoTime() - debut > 4_000_000_000L) throw new IOException("long");   // Android n'accorde que 10 s à un toucher
+                String jour = tous.keySet().iterator().next(), statut = tous.get(jour), err;
                 try {
                     err = new JSONObject(appel("rpc/widget_repondre", new JSONObject().put("p_secret", p.getString("secret", null))
-                        .put("p_jour", a[0]).put("p_statut", a[1]).toString())).optString("erreur");
+                        .put("p_jour", jour).put("p_statut", statut).toString())).optString("erreur");
                 } catch (Refus e) { err = "REFUS"; }
                 synchronized (VERROU) {
                     if (err.equals("INCONNU")) { oublier(); return; }   // widget coupé : on repropose « Relier »
                     SharedPreferences.Editor e = p.edit();
-                    if (p.getString("attente", "").equals(a[0] + " " + a[1])) e.remove("attente");
+                    Map<String, String> reste = attente();
+                    if (statut.equals(reste.get(jour))) { reste.remove(jour); e.putString("attente", ecrire(reste)); }
                     if (err.isEmpty()) {
                         JSONObject d = lues(), moi = d.optJSONObject("moi");
                         if (moi == null) d.put("moi", moi = new JSONObject());
-                        moi.put(a[0], a[1]);
+                        moi.put(jour, statut);
                         e.putString("donnees", d.toString()).putInt("reponses", p.getInt("reponses", 0) + 1).remove("erreur");
                     }
                     e.commit();
@@ -180,7 +193,7 @@ final class Donnees {
             }
             Calendrier cal = new Calendrier(cr, cfg.getBoolean("ponts"), vac);
             JSONObject oui = d.optJSONObject("oui"), moi = d.optJSONObject("moi");
-            String[] att = attente();
+            Map<String, String> att = attente();
             LocalDate a = maintenant.toLocalDate(); double h = maintenant.getHour() + maintenant.getMinute() / 60.0;
             List<Seance> out = new ArrayList<>();
             for (LocalDate j = a; j.isBefore(a.plusDays(JOURS)) && out.size() < MAX; j = j.plusDays(1)) {
@@ -189,7 +202,7 @@ final class Donnees {
                 Seance s = new Seance();
                 s.jour = j; s.debut = r[0]; s.fin = r[1]; s.ouverte = !j.isAfter(a.plusDays(LIMITE));
                 if (relie()) {
-                    if (att != null && att[0].equals(j.toString())) s.moi = att[1];
+                    if (att.containsKey(j.toString())) s.moi = att.get(j.toString());
                     else if (moi != null && moi.has(j.toString())) s.moi = moi.getString(j.toString());
                     else if (d.optInt("jamais", -1) == Calendrier.jour(j)) s.moi = "n";
                 }
