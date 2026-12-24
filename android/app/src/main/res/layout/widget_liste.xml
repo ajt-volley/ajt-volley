@@ -1,0 +1,9 @@
+<!-- Widget agrandi : une ligne (widget_seance ou widget_seance_etroite) par séance, ajoutées dans « seances ». -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/fond" android:theme="@style/Volley" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:paddingTop="10dp" android:paddingBottom="6dp" android:background="@drawable/fond_widget">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="18dp" android:paddingHorizontal="16dp" android:orientation="horizontal">
+        <TextView android:id="@+id/titre" android:layout_width="0dp" android:layout_height="18dp" android:gravity="center_vertical" android:maxLines="1" android:ellipsize="end" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="9sp" android:autoSizeMaxTextSize="13sp" android:textStyle="bold" android:textColor="@color/encre" android:layout_weight="1" android:text="🏐 Volley AJT" />
+        <TextView android:id="@+id/dans" android:layout_width="wrap_content" android:layout_height="18dp" android:gravity="center_vertical" android:maxLines="1" android:textSize="12sp" android:textColor="@color/doux" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/seances" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" />
+    <TextView android:id="@+id/action" style="@style/Bouton" android:layout_width="match_parent" android:layout_marginHorizontal="12dp" android:layout_marginTop="4dp" android:layout_marginBottom="6dp" android:background="@drawable/bouton_plein" android:text="Relier" />
+</LinearLayout>
