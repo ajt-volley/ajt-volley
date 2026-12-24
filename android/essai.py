@@ -112,7 +112,6 @@ photo("coupe")
 # 6. Mise à jour depuis l'appli, ouverte comme par le bouton du site : autorisation, téléchargement, confirmation d'Android
 def version(): return re.search(r"versionCode=(\d+)", adb("shell", "dumpsys", "package", PAQUET))[1]
 assert version() == "1"
-adb("install", "-r", "android/app/build/outputs/apk/release/app-release.apk"); accueil(); etat0 = [n.get("text") for n in noeuds() if n.get("text")]; print("réinstallée par adb :", etat0)
 accueil(); adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", "volleyajt://maj"); trouver("La version 1.99 est disponible"); photo("maj")
 toucher("(?i)^mettre à jour$"); trouver("Android demande une autorisation"); photo("maj-autoriser")
 toucher("^Ouvrir les réglages$"); toucher("(?i)^allow from this source$"); time.sleep(2); photo("maj-reglages")
@@ -123,10 +122,10 @@ while version() != "99":
     if time.time() > fin: photo("echec"); print("À l'écran :", [n.get("text") for n in noeuds() if n.get("text")]); sys.exit("::error::Mise à jour non installée")
     time.sleep(2)
 etape("mise à jour installée")
-def etat(t):   # diagnostic : widget connu du système ? dessiné ?
-    photo(t); print(t, re.findall(r".*fr\.ajtvolley.*", adb("shell", "dumpsys", "appwidget"))[:12]); print([n.get("text") or n.get("content-desc") for n in noeuds() if n.get("package") and (n.get("text") or n.get("content-desc"))])
-accueil(); etat("apres-maj"); time.sleep(40); etat("apres-maj-40s"); print("\n".join(x for x in adb("logcat", "-d").splitlines() if re.search(r"AppWidget|PendingAppWidget|LauncherAppWidget|ajtvolley", x))[-9000:])
-trouver("^Relier$|^Oui"); etape("widget toujours en place")
+accueil()   # HOME depuis l'écran d'accueil ramène à la 1re page ; le widget est posé sur la suivante
+if not any(re.search("^Relier$|^Oui", n.get("text") or "") for n in noeuds()):
+    l, h = map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1]); adb("shell", "input", "swipe", str(l * 9 // 10), str(h // 2), str(l // 10), str(h // 2), "200"); time.sleep(3)
+trouver("^Relier$|^Oui"); photo("apres-maj"); etape("widget toujours en place")
 
 J = adb("logcat", "-d")
 if m := re.search(r"FATAL EXCEPTION(?:.*\n){0,3}.*" + re.escape(PAQUET) + r"(?:.*\n){0,25}", J): print(m[0]); sys.exit("::error::L'appli a planté.")
