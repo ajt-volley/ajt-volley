@@ -42,6 +42,10 @@ def attendre(q, voulu, delai=30):
         time.sleep(1)
 def ouvrir(ecran): adb("shell", "am", "start", "-W", "-n", f"{PAQUET}/.{ecran}")
 def accueil(): adb("shell", "input", "keyevent", "HOME"); time.sleep(4)   # l'écran d'accueil virtuel est lent
+def relier():   # Android peut rouvrir le site par-dessus cet écran : on le ferme alors avec ×, comme le ferait le joueur
+    ouvrir("LierActivity")
+    if any(n.get("content-desc") == "Close tab" for n in noeuds()): print("  site resté ouvert : fermé"); toucher("^Close tab$")
+    trouver("Pas encore autorisé")
 def coupure(x): urllib.request.urlopen(f"http://localhost:3000/coupure?{x}").read()
 def ouvertures(code, n, delai=45):   # le navigateur a-t-il vraiment ouvert le lien d'autorisation, n fois ?
     fin = time.time() + delai
@@ -76,8 +80,8 @@ ouvrir("SiteActivity"); time.sleep(5); accueil(); etape("site ouvert")
 ouvrir("LierActivity"); trouver("^Autoriser sur le site$"); photo("lier"); toucher("^Autoriser sur le site$")
 attendre("select count(*) from widgets where cle is null", "1"); etape("demande créée")
 code = sql("select code from widgets where cle is null"); ouvertures(code, 1); photo("site-autoriser"); etape("site ouvert sur la demande")
-accueil(); ouvrir("LierActivity"); trouver("Pas encore autorisé"); trouver("^Autre navigateur$"); photo("attente"); toucher("^Autoriser sur le site$"); ouvertures(code, 2); etape("site ouvert une 2e fois")
-accueil(); ouvrir("LierActivity"); trouver("Pas encore autorisé")
+accueil(); relier(); trouver("^Autre navigateur$"); photo("attente"); toucher("^Autoriser sur le site$"); ouvertures(code, 2); etape("site ouvert une 2e fois")
+accueil(); relier()
 S = "select secret from joueurs where cle = 'zoé b.'"
 sql(f"select widget_lier(({S}), (select code from widgets where cle is null))")
 accueil(); ouvrir("LierActivity"); trouver("répond pour Zoé B\\."); etape("joueur relié")
