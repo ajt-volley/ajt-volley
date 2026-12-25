@@ -47,7 +47,7 @@ Sans clés Supabase, la page fonctionne en **mode démonstration** (données sur
    **Project Settings → Data API** : copiez la **Project URL**. N'utilisez jamais la clé `secret` / `service_role`.
 5. Dans `config.js`, remplacez seulement ces deux lignes :
    ```js
-   supabaseUrl: "https://VOTRE-ID.supabase.co",
+   supabaseUrl: "https://VOTRE-ID.supabase.co",   // et la même adresse dans index.html, ligne Content-Security-Policy (2 fois)
    supabaseKey: "sb_publishable_...",
    ```
 
@@ -202,11 +202,19 @@ Le résumé du run (Actions → run → Summary) ne contient que des nombres : l
 
 L'offre gratuite de Supabase ne sauvegarde pas la base. Le workflow **Sauvegarde de la base** le fait chaque dimanche, chiffré, et garde 90 jours d'historique.
 
-1. Invente une phrase de **20 caractères ou plus** et note-la dans ton gestionnaire de mots de passe (sans elle, les sauvegardes sont illisibles).
-2. GitHub → dépôt → **Settings → Secrets and variables → Actions → New repository secret** : Name `SAUVEGARDE_CLE`, Secret = la phrase → **Add secret**.
+1. Dans ton gestionnaire de mots de passe, **génère** un mot de passe aléatoire de 32 caractères et enregistre-le (sans lui, les sauvegardes sont illisibles). Pas de phrase inventée : le dépôt est public, le fichier chiffré est donc téléchargeable par d'autres.
+2. GitHub → dépôt → **Settings → Secrets and variables → Actions → New repository secret** : Name `SAUVEGARDE_CLE`, Secret = ce mot de passe → **Add secret**.
 3. **Actions → Sauvegarde de la base → Run workflow → Run workflow** (case vide). Vérification : coche verte et un fichier `base` en bas du run.
 
 Restaurer : ouvrir le run de la sauvegarde voulue, copier le numéro à la fin de son adresse (`…/actions/runs/NUMÉRO`), puis **Run workflow** avec ce numéro. **Toute la base est remplacée** par cette sauvegarde ; l'état actuel est sauvegardé juste avant.
+
+## Sécurité
+
+- **Changer le code administrateur** (12 caractères ou plus conseillés, sans espace) : Supabase → **SQL Editor** → **New query** → `select public.definir_code_admin('nouveau-code');` → **Run**. Résultat attendu : `Code administrateur enregistré`. Efface ensuite la requête de l'historique du SQL Editor. Chaque téléphone admin redemandera le code.
+- 5 codes faux = 15 min de blocage. Les adresses Internet d'où l'admin s'est connecté depuis moins de 30 jours ont leur propre compteur : un inconnu ne peut pas bloquer l'admin. Message 🔐 sur Telegram en cas de blocage. Seule une empreinte de l'adresse est gardée, 30 jours au plus.
+- Limites par adresse Internet et par heure : 20 inscriptions, 20 demandes de widget. Un prénom contenant un lien est refusé, les caractères invisibles sont retirés.
+- **Contrôle du site et de la base en service** : workflow **Contrôle de sécurité**, chaque lundi et après chaque mise à jour de la base. À la main : **Actions → Contrôle de sécurité → Run workflow**. Résultat attendu : coche verte et « Tout est bon » dans le résumé. Un ❌ nomme la protection qui manque.
+- Connexion des tâches GitHub à la base chiffrée ; certificat de Supabase dans `certs/` (valable jusqu'en avril 2031).
 
 ## Contrôles automatiques
 

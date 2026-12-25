@@ -23,7 +23,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7
+        with:
+          persist-credentials: false
       - name: Vérifier le secret
         env:
           DB_URL: ${{ secrets.SUPABASE_DB_URL }}
@@ -35,11 +37,19 @@ jobs:
       - name: Exécuter supabase.sql
         env:
           DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          PGSSLMODE: require   # jamais en clair
         run: psql "$DB_URL" -v ON_ERROR_STOP=1 --single-transaction -f supabase.sql
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce   # v7
         with:
           node-version: 22
       - name: Clés des notifications (créées une seule fois)
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          PGSSLMODE: require   # jamais en clair
         run: node scripts/vapid.mjs
+
+  controle:   # la base et le site en service sont-ils bien protégés ? (lecture seule)
+    needs: sql
+    uses: ./.github/workflows/controle.yml
+    secrets:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}

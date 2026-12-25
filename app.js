@@ -1,8 +1,10 @@
 // Interface de la page. Règles du calendrier : js/calendrier.js ; accès aux données : js/api.js.
 // ?v= : même numéro partout (index.html et imports), vérifié par tests/page.test.mjs.
-import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=28";
-import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter} from "./js/api.js?v=28";
+import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=29";
+import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter} from "./js/api.js?v=29";
 (function(){
+// page cachée dans un autre site (cadre) : rien ne s'affiche, pour qu'on ne puisse pas faire toucher Oui / Non à l'insu du joueur
+if(self!==top){document.body.textContent="";const l=document.createElement("a");l.href=location.pathname;l.target="_blank";l.rel="noopener";l.textContent="Ouvrir le site du volley";document.body.append(l);return}
 const CFG=window.VOLLEY_CONFIG||{};
 const LIEU=Object.assign({nom:"Collège du Taillan-Médoc",adresse:"129 Av. de Soulac, 33320 Le Taillan-Médoc",lat:null,lon:null},CFG.lieu||{});
 const CLUB=CFG.club||"Volley AJT";

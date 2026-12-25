@@ -31,7 +31,7 @@ test("droits : seules les fonctions prévues sont appelables depuis la page", ()
     "push_retirer", "rappel_stop", "renommer_joueur", "repondre", "reponse_mail", "reponse_push", "widget_creer", "widget_etat", "widget_lier", "widget_repondre"]);
 });
 test("droits : secrets illisibles, aucune écriture directe", () => {
-  for (const t of ["admin", "profils", "renoms", "push_abos", "push_vapid", "envois", "widgets", "apk_cle"]) interdit(`select * from ${t};`);
+  for (const t of ["admin", "profils", "renoms", "push_abos", "push_vapid", "envois", "widgets", "apk_cle", "securite"]) interdit(`select * from ${t};`);
   interdit("select secret from joueurs;"); interdit("select * from joueurs;");
   interdit(`insert into reponses(cle, nom, jour, statut) values ('x', 'x', '${demain}', 'y');`);
   interdit("delete from reponses;"); interdit("update joueurs set nom = 'x';"); interdit("delete from seances;"); interdit("insert into vacances values ('2027-01-01','2027-01-02','x');");
@@ -67,7 +67,7 @@ test("profil, réponse par e-mail, arrêt des rappels", () => {
   assert.doesNotMatch(anon("select * from anniversaires();"), /@/);
 });
 test("notification : abonnement puis réponse", () => {
-  assert.ok(rpc("push_abonner", bob, "https://push.exemple/abcdefghij", "A".repeat(87), "B".repeat(22)).ok);
+  assert.ok(rpc("push_abonner", bob, "https://fcm.googleapis.com/fcm/send/abcdefghij", "A".repeat(87), "B".repeat(22)).ok);
   const j = sql("select jeton from push_abos;");
   assert.equal(rpc("reponse_push", j, demain, "y").nom, "Bob"); assert.equal(rpc("reponse_push", j, demain, "z").erreur, "INVALIDE");
 });
@@ -109,6 +109,49 @@ test("admin : séance, vacances, lien changé, blocage après 5 codes faux", () 
   assert.equal(rpc("admin_connexion", "faux").erreur, "BLOQUE"); assert.equal(rpc("admin_connexion", CODE).erreur, "BLOQUE");
   sql("update admin set bloque_jusqua = null;"); assert.ok(rpc("admin_connexion", CODE).ok);
 });
+// ---------- attaques ----------
+/** Appel fait depuis une adresse Internet donnée (en-tête posé par le pare-feu de Supabase). */
+const depuis = (ip, f, ...a) => JSON.parse(sql(`set role anon; set request.headers = '${JSON.stringify({ "cf-connecting-ip": ip })}'; select public.${f}(${a.map(x => x === null ? "null" : lit(x)).join(", ")});`));
+test("admin : un inconnu ne peut ni bloquer l'admin, ni essayer plus de 5 codes en changeant d'adresse", () => {
+  sql("update admin set code_hash = crypt('code-admin', gen_salt('bf', 6)); delete from securite;".replaceAll("crypt(", "extensions.crypt(").replaceAll("gen_salt(", "extensions.gen_salt("));
+  assert.ok(depuis("9.9.9.9", "admin_connexion", CODE).ok);
+  assert.match(sql("select code_hash from admin;"), /^\$2a\$10\$/); assert.ok(depuis("9.9.9.9", "admin_connexion", CODE).ok);   // hachage renforcé, même code
+  for (let i = 1; i <= 4; i++) assert.equal(depuis("6.6.6." + i, "admin_connexion", "faux").erreur, "CODE");
+  assert.equal(depuis("6.6.6.5", "admin_connexion", "faux").erreur, "BLOQUE"); assert.equal(depuis("6.6.6.6", "admin_connexion", CODE).erreur, "BLOQUE");
+  assert.ok(depuis("9.9.9.9", "admin_connexion", CODE).ok);                                    // l'admin travaille
+  assert.equal(depuis("6.6.6.7", "admin_connexion", CODE).erreur, "BLOQUE");                   // sans débloquer les inconnus
+  for (let i = 0; i < 4; i++) assert.equal(depuis("9.9.9.9", "admin_connexion", "faux").erreur, "CODE");
+  assert.equal(depuis("9.9.9.9", "admin_connexion", "faux").erreur, "BLOQUE"); assert.equal(depuis("9.9.9.9", "admin_connexion", CODE).erreur, "BLOQUE");
+  assert.equal(sql("select count(*) from securite where quoi = 'admin_bloque';"), "2");
+  assert.equal(sql("select count(*) from securite where qui like '%.%' or qui like '%:%';"), "0");   // jamais l'adresse elle-même
+  assert.ok(depuis("2001:db8:1:2::1", "admin_connexion", "x").erreur); sql("update admin set echecs = 0, bloque_jusqua = null; delete from securite;");
+  assert.ok(depuis("2001:db8:1:2::1", "admin_connexion", CODE).ok); assert.ok(depuis("2001:db8:1:2:ffff::9", "admin_connexion", CODE).ok);
+  assert.equal(sql("select count(*) from securite;"), "1");                                    // IPv6 : même réseau /64
+  assert.ok(depuis("n'importe quoi".replace("'", ""), "admin_connexion", CODE).ok); assert.ok(rpc("admin_connexion", CODE).ok);
+  sql("delete from securite;");
+});
+test("limites par adresse : les autres ne sont pas gênés", () => {
+  for (let i = 0; i < 20; i++) assert.ok(depuis("6.6.6.6", "inscrire", "robot" + i).ok);
+  assert.equal(depuis("6.6.6.6", "inscrire", "robot20").erreur, "TROP"); assert.ok(depuis("7.7.7.7", "inscrire", "robot21").ok);
+  for (let i = 0; i < 20; i++) assert.ok(depuis("6.6.6.6", "widget_creer").ok);
+  assert.equal(depuis("6.6.6.6", "widget_creer").erreur, "TROP"); assert.ok(depuis("7.7.7.7", "widget_creer").ok);
+  sql("insert into joueurs(cle, nom) select 'robot vieux' || i, 'robot' from generate_series(1, 6) i;");
+  for (let i = 1; i <= 5; i++) assert.ok(depuis("6.6.6.6", "cle_existante", "robot vieux" + i).ok);
+  assert.equal(depuis("6.6.6.6", "cle_existante", "robot vieux6").erreur, "TROP"); assert.equal(depuis("6.6.6.6", "cle_existante", "robot vieux1").erreur, "DEJA");
+  sql("delete from joueurs where cle like 'robot%'; delete from widgets where cle is null; delete from securite;");
+});
+test("prénoms : ni lien, ni sosie invisible ; prénoms ordinaires intacts", () => {
+  for (const n of ["Gagne https://x.y", "bit.ly/abc", "www.x", "Promo toto.fr", "\u200b", "a@b.com"]) assert.equal(rpc("inscrire", n).erreur, "INVALIDE", n);
+  assert.equal(rpc("inscrire", "A\u200bna B.\u202e").erreur, "PRIS"); assert.equal(rpc("renommer_joueur", ana, "www.x").erreur, "INVALIDE");
+  for (const n of ["J.Paul", "Marie.D", "Jean-Co", "Zoé 🏐", "Paul/Marie", "Bob & co", "L'Hélène", "Анна"]) assert.equal(sql(`select nettoyer_nom(${lit(n)});`), n);
+});
+test("notifications et e-mails : pas de serveur inconnu, pas de boîte inondée", () => {
+  const abo = u => rpc("push_abonner", ana, u, "A".repeat(87), "B".repeat(22));
+  for (const u of ["https://attaquant.exemple/abcdefghij", "https://fcm.googleapis.com.attaquant.fr/abcdef", "https://x@attaquant.fr/fcm.googleapis.com/", "https://script.google.com/macros/abcdef"]) assert.equal(abo(u).erreur, "INVALIDE", u);
+  for (const u of ["https://updates.push.services.mozilla.com/wpush/v2/abc", "https://web.push.apple.com/abcdefgh", "https://wns2-par02p.notify.windows.com/w/?token=abc", "https://jmt17.google.com/fcm/send/abc"]) assert.ok(abo(u).ok, u);
+  sql("delete from push_abos where cle = 'ana b.'; insert into profils(cle, email) select 'x' || i, 'tiers@exemple.fr' from generate_series(1, 5) i;");
+  assert.equal(rpc("joueur_profil", ana, "Tiers@exemple.fr", null, null, true).erreur, "INVALIDE"); sql("delete from profils where cle like 'x_';");
+});
 test("un robot ne peut pas remplir la liste (60 inscriptions par heure)", () => {
   sql("insert into joueurs(cle, nom) select 'robot' || i, 'robot' || i from generate_series(1, 60) i;");
   assert.equal(rpc("inscrire", "Zoé").erreur, "TROP"); assert.equal(rpc("inscrire", "robot1").erreur, "PRIS");
@@ -128,13 +171,14 @@ test("sauvegarde puis restauration : base identique", () => {
   sql("insert into apk_cle(p12, mdp) values ('a', 'b');"); restaurer(avant);   // sauvegarde d'avant l'appli : la clé reste
   assert.equal(sql("select p12 from apk_cle"), "a"); sql("delete from apk_cle where true;");
   const apres = creer(); delete avant.le; delete apres.le;
+  for (const d of [avant, apres]) for (const t in d) d[t].sort((a, b) => JSON.stringify(a) < JSON.stringify(b) ? -1 : 1);   // l'ordre des lignes ne compte pas
   assert.deepEqual(apres, avant); assert.ok(apres.push_abos.length + apres.joueurs.length > 1);
   assert.ok(rpc("repondre", ana, [{ jour: demain, statut: "y" }]).ok);
 });
 test("rappel de bout en bout : un seul message malgré plusieurs passages, e-mail en panne signalé une fois", async t => {
   const { passage } = await import("../scripts/relance.mjs");
   Object.assign(process.env, { TELEGRAM_TOKEN: "t", TELEGRAM_CHAT_ID: "1", SMTP_USER: "asso@exemple.fr", SMTP_PASS: "x", SMTP_HOST: "127.0.0.1" });
-  sql(`delete from envois; delete from seances; delete from vacances; delete from push_abos; delete from reponses;
+  sql(`delete from securite; delete from envois; delete from seances; delete from vacances; delete from push_abos; delete from reponses;
     insert into seances(jour, annulee, debut, fin) values ('${demain}', false, 17.5, 19.5); update profils set email = 'ana@exemple.fr', rappel = true;`);
   const recus = [], logs = [];
   for (const m of ["log", "error"]) t.mock.method(console, m, x => logs.push(String(x)));
@@ -153,4 +197,7 @@ test("rappel de bout en bout : un seul message malgré plusieurs passages, e-mai
   assert.equal(sql("select count(*) from envois where canal = 'mail';"), "0");   // libéré : réessayé au passage suivant
   assert.doesNotMatch(logs.join("\n"), /Ana|exemple\.fr/);                       // journaux publics
   assert.ok(await passage({ ...veille, h: 23 }, cfg)); assert.equal(recus.length, 2);
+  sql("insert into securite(quoi) values ('admin_bloque');");                    // codes admin faux : prévenu une seule fois
+  await passage({ ...veille, h: 23 }, cfg); await passage({ ...veille, h: 23.25 }, cfg);
+  assert.equal(recus.length, 3); assert.match(recus[2], /^🔐/);
 });

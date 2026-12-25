@@ -8,7 +8,7 @@ import vm from "node:vm";
 import { creerCalendrier, annivDe, addD, dow } from "../js/calendrier.js";
 import { CRENEAUX, paris, dus } from "./creneaux.mjs";
 import { T, composer, composerAnniv, composerMail, composerPush } from "./messages.mjs";
-import { clientPublic, envois, sqlJson } from "./base.mjs";
+import { clientPublic, envois, sql, sqlJson } from "./base.mjs";
 import { telegram, envoyerMail, fermerMail, diagSmtp, aideSmtp, smtpUser, pousser, sansAdresse } from "./canaux.mjs";
 import { resume } from "./journal.mjs";
 
@@ -130,6 +130,15 @@ async function traiter(c, p, { cfg, test }) {
   resume([`### Relance « ${c.ton} » envoyée sur Telegram (séance du ${jour})`, "", `${oui} oui · ${non} non · ${sans.length} sans réponse`]);
 }
 
+/** Codes administrateur faux en série depuis 24 h : l'organisateur est prévenu sur Telegram, une fois par jour. */
+async function alerteAdmin(p) {
+  if (!process.env.TELEGRAM_TOKEN) return;
+  const n = +sql("select count(*) from securite where quoi = 'admin_bloque' and le > now() - interval '24 hours';");
+  if (!n || !envois.reserver(p.jour, "alerte-admin", "telegram", [""]).size) return;
+  try { await telegram(`🔐 Site volley : 5 codes administrateur faux d'affilée, ${n} fois en 24 h. Si ce n'est pas toi, change le code (README, « Changer le code administrateur »).`, { bouton: false }); }
+  catch (e) { envois.liberer(p.jour, "alerte-admin", "telegram", [""]); throw e; }
+}
+
 /** Un passage planifié : tout ce qui est dû à l'heure p. Renvoie false si un créneau a échoué. */
 export async function passage(p, cfg) {
   let ok = true;
@@ -137,6 +146,7 @@ export async function passage(p, cfg) {
     try { await traiter(c, p, { cfg, test: false }); }
     catch (e) { console.error(`::error::${c.ton} : ${sansAdresse(e.message)}`); ok = false; }
   }
+  try { await alerteAdmin(p); } catch (e) { console.error("::error::Alerte de sécurité impossible : " + sansAdresse(e.message)); }
   envois.purger();
   return ok;
 }

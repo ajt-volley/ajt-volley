@@ -4,7 +4,8 @@ import { SITE } from "./messages.mjs";
 import { sqlJson, sql, lit } from "./base.mjs";
 import { resume } from "./journal.mjs";
 
-export const sansAdresse = t => String(t || "").replace(/[^\s<>@]+@[^\s<>@]+/g, "***").replace(/https?:\/\/\S+/g, "***").slice(0, 160);
+// Une seule ligne, sans « :: » : un texte venu d'ailleurs ne peut pas se faire passer pour une commande GitHub Actions.
+export const sansAdresse = t => String(t || "").replace(/[^\s<>@]+@[^\s<>@]+/g, "***").replace(/https?:\/\/\S+/g, "***").replace(/[\s\x00-\x1f\x7f]+/g, " ").replace(/::|##\[/g, " ").slice(0, 160);
 
 // Envoi sur Telegram (API officielle, gratuite, sans risque de ban) au bot privé de l'organisateur,
 // avec un bouton qui ouvre WhatsApp, message pré-rempli : il ne reste qu'à choisir le groupe.
@@ -77,7 +78,7 @@ export async function pousser(liste, charge, ttl) {
   const cles = sqlJson("select json_build_object('pub', pub, 'priv', priv) from push_vapid where id = 1");
   if (!cles) return { ok: 0, ko: ["clés VAPID pas encore créées (workflow « Mise à jour Supabase »)"], echecs: liste.map(a => a.jeton), morts: 0 };
   const wp = (await import("web-push")).default;
-  const opts = { vapidDetails: { subject: SITE, publicKey: cles.pub, privateKey: cles.priv }, TTL: Math.max(600, Math.min(ttl, 4 * 86400)), urgency: "high" };
+  const opts = { vapidDetails: { subject: SITE, publicKey: cles.pub, privateKey: cles.priv }, TTL: Math.max(600, Math.min(ttl, 4 * 86400)), urgency: "high", timeout: 10000 };   // un serveur muet ne bloque pas les suivants
   let ok = 0, morts = 0; const ko = [], echecs = [];
   for (const a of liste) {
     try {

@@ -21,6 +21,9 @@ test("politique de sécurité : rien en ligne, rien d'un autre site", () => {
   assert.ok(!/<style|\sstyle="|\son[a-z]+="/.test(html), "style ou événement en ligne");
   for (const m of html.matchAll(/<(?:script|link)[^>]+(?:src|href)="([^"]+)"/g)) assert.ok(!/^https?:/.test(m[1]), m[1]);
   assert.ok(!html.includes("ADRESSE-DU-SITE"));
+  // la page ne peut parler qu'à NOTRE projet Supabase : même adresse que config.js
+  const hote = /supabaseUrl: "https:\/\/([^"]+)"/.exec(lire("config.js"))[1];
+  assert.deepEqual([...html.matchAll(/(?:https|wss):\/\/([\w.*-]*supabase\.co)/g)].map(m => m[1]), [hote, hote]);
 });
 test("tous les fichiers cités existent", () => {
   const f = [...html.matchAll(/(?:src|href)="([^"#?:]+)/g)].map(m => m[1]), man = JSON.parse(lire("manifest.webmanifest"));
@@ -31,6 +34,13 @@ test("démonstration et Supabase offrent les mêmes fonctions", () => {
   const a = lire("js/api.js"), noms = d => [...a.slice(a.indexOf(`const ${d}={`), a.indexOf("\n};", a.indexOf(`const ${d}={`))).matchAll(/(?:^ |[},])async (\w+)\(/gm)].map(m => m[1]).filter(n => n[0] !== "_").sort();
   assert.ok(noms("local").length > 20);
   assert.deepEqual(noms("local"), noms("distant"));
+});
+test("actions GitHub épinglées par empreinte, base jamais jointe en clair", () => {
+  for (const f of fs.readdirSync(new URL("../.github/workflows/", import.meta.url))) {
+    const y = lire(".github/workflows/" + f);
+    for (const [, u] of y.matchAll(/uses: (\S+)/g)) assert.match(u, /^\.\/|@[0-9a-f]{40}$/, f + " : " + u);
+    if (/run: .*(psql|node scripts\/(vapid|cle-apk|relance|sauvegarde|controle))/.test(y)) assert.match(y, /PGSSLMODE: (require|verify-full)/, f);
+  }
 });
 test("aucun secret dans le dépôt", () => {
   for (const f of ["config.js", "app.js", "js/api.js", "sw.js", "supabase.sql"]) assert.doesNotMatch(lire(f), /sb_secret_|postgres(ql)?:\/\/\S+:\S+@|BEGIN (RSA |EC )?PRIVATE/);
