@@ -111,8 +111,8 @@ dialog::backdrop{background:#050a16b3}
 .dl h3{margin:0;font-size:20px;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .x{border:0;background:none;color:var(--mute);font-size:28px;min-width:44px;min-height:44px;line-height:1}
 .dl form{display:grid;gap:10px}
-.dl label{font-size:14px;font-weight:600;display:grid;gap:4px}
-.dl input,.dl select{min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);color:var(--ink);width:100%}
+.dl label,.porte label{font-size:14px;font-weight:600;display:grid;gap:4px}
+.dl input,.porte input,.dl select{min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);color:var(--ink);width:100%}
 .dl .chk{display:flex;align-items:center;gap:10px;min-height:40px}
 .dl .chk input{width:22px;height:22px;min-height:0;padding:0;margin:0;accent-color:var(--pri)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -285,5 +285,5 @@ dialog::backdrop{background:#050a16b3}
 #vdlg h4{margin:0}#vfern{margin-left:.35em}
 /* ---- appareil sans lien du club ---- */
 .porte{margin:12px 0;padding:18px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card)}.porte[hidden]{display:none}
-.porte h3{margin:0 0 8px}.porte form{display:grid;gap:10px;margin:14px 0 8px}.porte input{width:100%}
+.porte h3{margin:0 0 8px}.porte form{display:grid;gap:10px;margin:14px 0 8px}
 .ferme #sum,.ferme #todo,.ferme #msg,.ferme #list,.ferme .mbar,.ferme #addbtn,.ferme #inst{display:none}
