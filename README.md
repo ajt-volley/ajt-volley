@@ -214,7 +214,7 @@ Restaurer : ouvrir le run de la sauvegarde voulue, copier le numéro à la fin d
 - 5 codes faux = 15 min de blocage. Les adresses Internet d'où l'admin s'est connecté depuis moins de 30 jours ont leur propre compteur : un inconnu ne peut pas bloquer l'admin. Message 🔐 sur Telegram en cas de blocage. Seule une empreinte de l'adresse est gardée, 30 jours au plus.
 - Limites par adresse Internet et par heure : 20 inscriptions, 20 demandes de widget. Un prénom contenant un lien est refusé, les caractères invisibles sont retirés.
 - **Contrôle du site et de la base en service** : workflow **Contrôle de sécurité**, chaque lundi et après chaque mise à jour de la base. À la main : **Actions → Contrôle de sécurité → Run workflow**. Résultat attendu : coche verte et « Tout est bon » dans le résumé. Un ❌ nomme la protection qui manque.
-- Connexion des tâches GitHub à la base chiffrée ; certificat de Supabase dans `certs/` (valable jusqu'en avril 2031).
+- Connexion des tâches GitHub à la base : chiffrée, et refusée si le serveur n'est pas celui de Supabase ; certificat de Supabase dans `certs/` (valable jusqu'en avril 2031).
 
 ## Contrôles automatiques
 

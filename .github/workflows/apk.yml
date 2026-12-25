@@ -143,7 +143,8 @@ jobs:
       - name: Clé de signature (créée une seule fois)
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-          PGSSLMODE: require   # jamais en clair
+          PGSSLMODE: verify-full   # chiffré, et serveur authentifié
+          PGSSLROOTCERT: certs/supabase-ca.crt
         run: node scripts/cle-apk.mjs "$RUNNER_TEMP"
       - name: Signer et vérifier
         run: |
