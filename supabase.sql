@@ -136,7 +136,7 @@ create table if not exists public.envois (
   primary key (jour, ton, canal, cle)
 );
 -- Mémoire de sécurité (15 min à 30 jours) : qui = empreinte de l'adresse Internet (jamais l'adresse elle-même), vide si inconnue.
--- admin_ok = connexion admin réussie, admin_ko = code faux, admin_bloque = blocage (alerte Telegram), inscrire / widget / cle = demandes.
+-- admin_ok = connexion admin réussie, admin_ko = code faux, admin_bloque = blocage (alerte Telegram), inscrire / widget = demandes.
 create table if not exists public.securite (
   quoi  text not null,
   qui   text not null default '',
@@ -476,20 +476,12 @@ begin
   return json_build_object('ok', true, 'cle', c, 'nom', n);
 end $$;
 
--- Migration : un appareil déjà connecté avant les clés secrètes récupère celle de son joueur,
--- une seule fois par joueur (le 1er appareil) et seulement jusqu'au 1er février 2027. Ensuite : lien perso.
+-- Ancienne récupération automatique de clé (appareils d'avant les clés secrètes) : fermée le 25/12/2026, car le premier
+-- venu pouvait prendre l'identité d'un joueur jamais revenu. Ne donne plus aucune clé : lien perso, envoyé par l'admin.
+-- Gardée pour les pages déjà ouvertes, qui l'appellent encore.
 create or replace function public.cle_existante(p_cle text) returns json
-language plpgsql security definer set search_path = public, pg_temp as $$
-declare s uuid;
-begin
-  if now() >= timestamptz '2027-02-01 00:00 Europe/Paris' then return json_build_object('erreur', 'DEJA'); end if;
-  if exists (select 1 from joueurs where cle = p_cle and not remis) and trop('cle', 5, '1 day') then return json_build_object('erreur', 'TROP'); end if;
-  update joueurs set remis = true where cle = p_cle and not remis returning secret into s;
-  if s is null then
-    return json_build_object('erreur', case when exists (select 1 from joueurs where cle = p_cle) then 'DEJA' else 'INCONNU' end);
-  end if;
-  return json_build_object('ok', true, 'jeton', s);
-end $$;
+language sql stable security definer set search_path = public, pg_temp as $$
+  select json_build_object('erreur', case when exists (select 1 from joueurs where cle = p_cle) then 'DEJA' else 'INCONNU' end) $$;
 
 -- Réponses Oui/Non (statut vide = effacer) du joueur désigné par sa clé secrète : impossible pour un autre.
 -- Tout est vérifié avant d'écrire : la liste passe en entier ou pas du tout. Séances d'hier à +400 jours.
@@ -681,5 +673,4 @@ do $$ begin alter publication supabase_realtime add table public.vacances; excep
 
 -- ---------- Ensuite (NOUVELLE requête), en remplaçant mon-code : ----------
 --   select public.definir_code_admin('mon-code');
--- ---------- Ménage annuel (facultatif) : réponses de plus d'un an ----------
---   delete from public.reponses where jour < to_char(now() - interval '1 year', 'YYYY-MM-DD');
+-- Réponses de plus d'un an : effacées automatiquement par les tâches de rappel (scripts/base.mjs, purger).

@@ -26,7 +26,7 @@ test("politique de sécurité : rien en ligne, rien d'un autre site", () => {
   assert.deepEqual([...html.matchAll(/(?:https|wss):\/\/([\w.*-]*supabase\.co)/g)].map(m => m[1]), [hote, hote]);
 });
 test("tous les fichiers cités existent", () => {
-  const f = [...html.matchAll(/(?:src|href)="([^"#?:]+)/g)].map(m => m[1]), man = JSON.parse(lire("manifest.webmanifest"));
+  const f = [...html.matchAll(/(?:src|href)="(?!https?:)([^"#?:]+)/g)].map(m => m[1]), man = JSON.parse(lire("manifest.webmanifest"));
   f.push(...man.icons.map(i => i.src), ...man.shortcuts.flatMap(s => s.icons.map(i => i.src)), ...[...app.matchAll(/from "\.\/([^"?]+)/g)].map(m => m[1]));
   for (const x of f) assert.ok(fs.existsSync(new URL("../" + x, import.meta.url)), x);
 });
