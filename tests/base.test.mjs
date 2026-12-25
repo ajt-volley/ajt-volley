@@ -135,9 +135,8 @@ test("limites par adresse : les autres ne sont pas gênés", () => {
   assert.equal(depuis("6.6.6.6", "inscrire", "robot20").erreur, "TROP"); assert.ok(depuis("7.7.7.7", "inscrire", "robot21").ok);
   for (let i = 0; i < 20; i++) assert.ok(depuis("6.6.6.6", "widget_creer").ok);
   assert.equal(depuis("6.6.6.6", "widget_creer").erreur, "TROP"); assert.ok(depuis("7.7.7.7", "widget_creer").ok);
-  sql("insert into joueurs(cle, nom) select 'robot vieux' || i, 'robot' from generate_series(1, 6) i;");
-  for (let i = 1; i <= 5; i++) assert.ok(depuis("6.6.6.6", "cle_existante", "robot vieux" + i).ok);
-  assert.equal(depuis("6.6.6.6", "cle_existante", "robot vieux6").erreur, "TROP"); assert.equal(depuis("6.6.6.6", "cle_existante", "robot vieux1").erreur, "DEJA");
+  sql("insert into joueurs(cle, nom) values ('robot vieux', 'robot');");                       // ancien joueur jamais revenu : sa clé n'est donnée à personne
+  assert.deepEqual(depuis("6.6.6.6", "cle_existante", "robot vieux"), { erreur: "DEJA" }); assert.equal(sql("select remis from joueurs where cle = 'robot vieux';"), "f");
   sql("delete from joueurs where cle like 'robot%'; delete from widgets where cle is null; delete from securite;");
 });
 test("prénoms : ni lien, ni sosie invisible ; prénoms ordinaires intacts", () => {
@@ -198,6 +197,8 @@ test("rappel de bout en bout : un seul message malgré plusieurs passages, e-mai
   assert.doesNotMatch(logs.join("\n"), /Ana|exemple\.fr/);                       // journaux publics
   assert.ok(await passage({ ...veille, h: 23 }, cfg)); assert.equal(recus.length, 2);
   sql("insert into securite(quoi) values ('admin_bloque');");                    // codes admin faux : prévenu une seule fois
+  const vieux = j => sql(`insert into reponses(cle, nom, jour, statut) values ('ana b.', 'Ana B.', '${j}', 'y');`); vieux(addD(auj, -370)); vieux(addD(auj, -350));
   await passage({ ...veille, h: 23 }, cfg); await passage({ ...veille, h: 23.25 }, cfg);
   assert.equal(recus.length, 3); assert.match(recus[2], /^🔐/);
+  assert.equal(sql(`select string_agg(jour, ',') from reponses where jour < '${addD(auj, -300)}';`), addD(auj, -350));   // effacées après un an, pas avant
 });

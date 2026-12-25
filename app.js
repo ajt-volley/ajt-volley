@@ -1,7 +1,7 @@
 // Interface de la page. Règles du calendrier : js/calendrier.js ; accès aux données : js/api.js.
 // ?v= : même numéro partout (index.html et imports), vérifié par tests/page.test.mjs.
-import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=29";
-import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter} from "./js/api.js?v=29";
+import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=30";
+import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter} from "./js/api.js?v=30";
 (function(){
 // page cachée dans un autre site (cadre) : rien ne s'affiche, pour qu'on ne puisse pas faire toucher Oui / Non à l'insu du joueur
 if(self!==top){document.body.textContent="";const l=document.createElement("a");l.href=location.pathname;l.target="_blank";l.rel="noopener";l.textContent="Ouvrir le site du volley";document.body.append(l);return}
@@ -230,7 +230,7 @@ function cleDe(c){if(c.j)return Promise.resolve(c.j);
   delete migr[c.cle];if(k&&!k.j&&r&&r.erreur==="DEJA")perdu(k,"DEJA");return ""},e=>{delete migr[c.cle];throw e}))}
 // clé refusée (changée par l'admin, joueur retiré) ou déjà remise à un autre appareil : on retire ce joueur de l'appareil
 function perdu(c,why){const J=jetLoc();delete J[c.cle];D.put("vb_jet",J);if(why==="JETON")D.del("vb_prof_"+c.cle);logout(c.cle);if(dlg.open)renderAcc();
- toast(why==="DEJA"?c.nom+" répond déjà depuis un autre appareil. Pour répondre aussi ici, ouvre ton lien perso (touche ton prénom, puis 🔗, sur l'autre appareil) ou demande-le à l'admin."
+ toast(why==="DEJA"?"Pour répondre ici en tant que "+c.nom+", ouvre ton lien perso : touche ton prénom puis 🔗 sur l'appareil où tu réponds, ou demande-le à l'admin."
   :"Cet appareil n'est plus reconnu pour "+c.nom+". Demande ton lien perso à l'admin.","err",10000)}
 function logout(cle){comptes=comptes.filter(c=>c.cle!==cle);if(actif===cle)actif=comptes[0]?comptes[0].cle:"";saveComptes();render();baseMsg()}
 // renommage (par le joueur, l'admin ou détecté au démarrage) : met à jour les joueurs de cet appareil
