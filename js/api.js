@@ -16,13 +16,10 @@ const A=code=>code==="0000";
 const uuid=()=>crypto.randomUUID?crypto.randomUUID():"10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
 const secCle=j=>{const S=D.get("vb_demo_sec",{});return Object.keys(S).find(k=>S[k]===j)||null};
 const local={
- async existe(cle){return !!D.get("vb_demo_noms",{})[cle]},
  async inscrire(nom){nom=normNom(nom);const cle=cleOf(nom),N=D.get("vb_demo_noms",{}),S=D.get("vb_demo_sec",{});if(!nom||nom.length>40)return {erreur:"INVALIDE"};if(N[cle])return {erreur:"PRIS"};
   N[cle]=nom;S[cle]=uuid();D.put("vb_demo_noms",N);D.put("vb_demo_sec",S);return {ok:true,cle,nom,jeton:S[cle]}},
  async lien(j){const c=secCle(j),N=D.get("vb_demo_noms",{});return c&&N[c]?{ok:true,cle:c,nom:N[c]}:{erreur:"JETON"}},
- async migre(cle){const S=D.get("vb_demo_sec",{});if(!D.get("vb_demo_noms",{})[cle])return {erreur:"INCONNU"};if(S[cle])return {erreur:"DEJA"};S[cle]=uuid();D.put("vb_demo_sec",S);return {ok:true,jeton:S[cle]}},
  async adminLien(code,cle,nouveau){if(!A(code))return {erreur:"CODE"};const S=D.get("vb_demo_sec",{});if(!D.get("vb_demo_noms",{})[cle])return {erreur:"INCONNU"};if(nouveau||!S[cle])S[cle]=uuid();D.put("vb_demo_sec",S);return {ok:true,jeton:S[cle]}},
- async nomDe(cle){return D.get("vb_demo_noms",{})[cle]||null},
  async mois(a,b){const de=k=>D.get(k,[]).filter(r=>r.jour>=a&&r.jour<b);return {reponses:de("vb_demo_rep"),seances:de("vb_demo_seances")}},
  async fiches(){const N=D.get("vb_demo_noms",{}),P=Object.entries(D.get("vb_demo_prof",{})).filter(([c])=>N[c]);
   return {joueurs:Object.entries(N).map(([cle,nom])=>({cle,nom})),anniversaires:P.filter(([,p])=>p.anniv).map(([c,p])=>({nom:N[c],anniv:p.anniv})),absences:P.filter(([,p])=>p.absent!=null).map(([c,p])=>({cle:c,nom:N[c],jour:p.absent}))}},
@@ -52,7 +49,6 @@ const local={
    const M=D.get("vb_demo_renoms",{});delete M[c];for(const k in M)if(M[k]===cle)M[k]=c;M[cle]=c;D.put("vb_demo_renoms",M)}
   return {ok:true,cle:c,nom}},
  async adminRenommer(code,cle,nom){return A(code)?this._ren(cle,nom):{erreur:"CODE"}},
- async renomme(cle){const c=D.get("vb_demo_renoms",{})[cle],n=c&&D.get("vb_demo_noms",{})[c];return n?{cle:c,nom:n}:null},
  async adminReponse(code,cle,jour,statut){if(!A(code))return {erreur:"CODE"};let R=D.get("vb_demo_rep",[]);const old=R.find(r=>r.cle===cle&&r.jour===jour);
   const nom=D.get("vb_demo_noms",{})[cle]||(old&&old.nom)||(R.find(r=>r.cle===cle)||{}).nom;if(statut&&!nom)return {erreur:"INCONNU"};
   R=R.filter(r=>!(r.cle===cle&&r.jour===jour));if(statut)R.push({cle,nom,jour,statut});D.put("vb_demo_rep",R);return {ok:true}}
@@ -60,35 +56,29 @@ const local={
 
 // ---------- Supabase ----------
 let sb=null;
-const DELAI=15000,PAGE=1000;   // réseau muet au bout de 15 s = erreur ; Supabase rend 1000 lignes au plus par requête
+const DELAI=15000;   // réseau muet au bout de 15 s = erreur
 async function rpc(f,args){const {data,error}=await sb.rpc(f,args);if(error)throw error;return data}
 async function lire(req){const {data,error}=await req(sb);if(error)throw error;return data}
-async function lireTout(req){const out=[];for(let i=0;;i+=PAGE){const L=await lire(t=>req(t).range(i,i+PAGE-1));out.push(...L);if(L.length<PAGE)return out}}
 function fetchDelai(url,o){const c=new AbortController(),t=setTimeout(()=>c.abort(),DELAI);
  return fetch(url,Object.assign({},o,{signal:c.signal})).finally(()=>clearTimeout(t))}
 // Lecture réservée au club : clés de cet appareil (joueurs, puis lien du club), données par l'interface, essayées dans l'ordre.
 let cles=()=>[];const refusees=new Set(),UUID=/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export const lireAvec=f=>{cles=f};
-/** avant : lecture publique, encore ouverte pour un appareil sans clé ou une base pas à jour (à retirer avec elle, voir CLAUDE.md). */
-async function lireClub(f,args,avant){
- for(const k of cles()){if(!UUID.test(k)||refusees.has(k))continue;
-  let r;try{r=await rpc(f,Object.assign({p_acces:k},args))}catch(e){if(absente(e))break;throw e}
+const dedans=()=>cles().filter(k=>UUID.test(k)&&!refusees.has(k));
+/** Aucune clé acceptée : erreur de code ACCES (l'interface demande le lien du club). */
+async function lireClub(f,args){
+ for(const k of dedans()){
+  const r=await rpc(f,Object.assign({p_acces:k},args));
   if(r&&r.ok)return r;
   if(!r||r.erreur!=="ACCES")throw new Error("lecture");
   refusees.add(k)}
- return avant()}
+ throw Object.assign(new Error("lien du club"),{code:"ACCES"})}
 const distant={
- async existe(cle){return (await lire(t=>t.from("joueurs").select("cle").eq("cle",cle).limit(1))).length>0},
- async inscrire(nom){return rpc("inscrire",{p_nom:nom})},
+ async inscrire(nom){return rpc("inscrire",{p_nom:nom,p_acces:dedans()[0]||null})},
  async lien(j){return rpc("lien_perso",{p_jeton:j})},
- async migre(cle){return rpc("cle_existante",{p_cle:cle})},
  async adminLien(code,cle,nouveau){return rpc("admin_lien",{p_code:code,p_cle:cle,p_nouveau:!!nouveau})},
- async nomDe(cle){const L=await lire(t=>t.from("joueurs").select("nom").eq("cle",cle).limit(1));return L[0]?L[0].nom:null},
- async mois(a,b){return lireClub("club_mois",{p_debut:a,p_fin:b},async()=>{const [reponses,seances]=await Promise.all([
-  lireTout(t=>t.from("reponses").select("cle,nom,jour,statut").gte("jour",a).lt("jour",b).order("jour").order("cle")),
-  lire(t=>t.from("seances").select("jour,annulee,debut,fin,note").gte("jour",a).lt("jour",b))]);return {reponses,seances}})},
- async fiches(){return lireClub("club_fiches",{},async()=>{const [joueurs,anniversaires,absences]=await Promise.all([
-  lireTout(t=>t.from("joueurs").select("cle,nom,cree").order("nom").order("cle")),rpc("anniversaires",{}),rpc("absences",{})]);return {joueurs,anniversaires,absences}})},
+ async mois(a,b){return lireClub("club_mois",{p_debut:a,p_fin:b})},
+ async fiches(){return lireClub("club_fiches",{})},
  async adminClub(code,nouveau){return rpc("admin_club",{p_code:code,p_nouveau:!!nouveau})},
  async put(j,list){return rpc("repondre",{p_jeton:j,p_liste:list.map(x=>({jour:x.jour,statut:x.statut||null}))})},
  async adminLogin(code){return rpc("admin_connexion",{p_code:code})},
@@ -100,7 +90,6 @@ const distant={
  async adminSupprJoueur(code,cle,rep){return rpc("admin_supprimer_joueur",{p_code:code,p_cle:cle,p_reponses:rep})},
  async renommer(j,nom){return rpc("renommer_joueur",{p_jeton:j,p_nom:nom})},
  async adminRenommer(code,cle,nom){return rpc("admin_renommer_joueur",{p_code:code,p_cle:cle,p_nom:nom})},
- async renomme(cle){return rpc("nouveau_nom",{p_cle:cle})},
  async adminReponse(code,cle,jour,statut){return rpc("admin_reponse",{p_code:code,p_cle:cle,p_jour:jour,p_statut:statut||null})},
  async profil(j,email,anniv,absent,rappel){return rpc("joueur_profil",{p_jeton:j,p_email:email||null,p_anniv:anniv||null,p_absent:absent==null?null:absent,p_rappel:rappel==null?null:rappel})},
  async rappelStop(jeton){return rpc("rappel_stop",{p_jeton:jeton})},

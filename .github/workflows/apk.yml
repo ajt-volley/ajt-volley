@@ -64,7 +64,7 @@ jobs:
           psql "$DB" -qX -v ON_ERROR_STOP=1 -c "insert into joueurs(cle, nom) values ('zoé b.', 'Zoé B.'), ('ana', 'Ana'), ('bob & co', 'Bob & co')"
           docker run -d --network host -e PGRST_DB_URI="$DB" -e PGRST_DB_ANON_ROLE=anon -e PGRST_DB_SCHEMAS=public -e PGRST_SERVER_PORT=3001 postgrest/postgrest:v12.2.3
           nohup node android/serveur-essai.mjs > serveur.log 2>&1 &
-          sleep 5; curl -fsS "http://localhost:3000/rest/v1/joueurs?select=nom"
+          sleep 5; curl -fsS "http://localhost:3000/rest/v1/vacances?select=nom"
           pip install -q --break-system-packages pillow
       - name: Accélération du téléphone virtuel
         run: |

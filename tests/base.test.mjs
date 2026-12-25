@@ -19,6 +19,7 @@ const anon = q => sql(`set role anon; ${q}`), rpc = (f, ...a) => JSON.parse(anon
 const auj = sql("select (now() at time zone 'Europe/Paris')::date;"), demain = addD(auj, 1), CODE = "code-admin";
 sql(`select definir_code_admin('${CODE}');`);
 const interdit = q => assert.throws(() => anon(q), /permission denied/, q);
+const lien = () => sql("select code from club;");
 const nReponses = () => +sql("select count(*) from reponses;");
 
 test("supabase.sql se relance sans erreur sur une base existante", () => fichier("../supabase.sql"));
@@ -26,24 +27,30 @@ test("supabase.sql se relance sans erreur sur une base existante", () => fichier
 test("droits : seules les fonctions prévues sont appelables depuis la page", () => {
   const L = sqlJson(`select json_agg(p.proname order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute');`);
-  assert.deepEqual(L, ["absences", "admin_club", "admin_connexion", "admin_lien", "admin_profils", "admin_renommer_joueur", "admin_reponse", "admin_retablir", "admin_seance",
-    "admin_supprimer_joueur", "admin_vacances", "anniversaires", "cle_existante", "club_fiches", "club_mois", "inscrire", "joueur_profil", "lien_perso", "nouveau_nom", "push_abonner", "push_cle",
+  assert.deepEqual(L, ["admin_club", "admin_connexion", "admin_lien", "admin_profils", "admin_renommer_joueur", "admin_reponse", "admin_retablir", "admin_seance",
+    "admin_supprimer_joueur", "admin_vacances", "club_fiches", "club_mois", "inscrire", "joueur_profil", "lien_perso", "push_abonner", "push_cle",
     "push_retirer", "rappel_stop", "renommer_joueur", "repondre", "reponse_mail", "reponse_push", "widget_creer", "widget_etat", "widget_lier", "widget_repondre", "widget_seances"]);
 });
 test("droits : secrets illisibles, aucune écriture directe", () => {
-  for (const t of ["admin", "profils", "renoms", "push_abos", "push_vapid", "envois", "widgets", "apk_cle", "securite", "club"]) interdit(`select * from ${t};`);
+  for (const t of ["admin", "profils", "renoms", "push_abos", "push_vapid", "envois", "widgets", "apk_cle", "securite", "club", "joueurs", "reponses", "seances"]) interdit(`select * from ${t};`);
   interdit("select secret from joueurs;"); interdit("select * from joueurs;");
   interdit(`insert into reponses(cle, nom, jour, statut) values ('x', 'x', '${demain}', 'y');`);
   interdit("delete from reponses;"); interdit("update joueurs set nom = 'x';"); interdit("delete from seances;"); interdit("insert into vacances values ('2027-01-01','2027-01-02','x');");
-  anon("select cle, nom, cree from joueurs;");
+  interdit("select nom from joueurs;"); interdit("select * from anniversaires();"); interdit("select * from absences();"); anon("select * from vacances;");
+  assert.equal(sql("select count(*) from pg_publication_tables where pubname = 'supabase_realtime';"), "0");
   assert.equal(sql("select count(*) from pg_tables where schemaname = 'public' and not rowsecurity;"), "0");
 });
 
 let ana, bob;
+const inscrire = (n, k = lien()) => rpc("inscrire", n, k);
+test("inscription : refusée sans le lien, sans dire si un prénom est pris", () => {
+  for (const k of [null, "00000000-0000-0000-0000-000000000000"]) assert.deepEqual(rpc("inscrire", "Ana", k), { erreur: "ACCES" });
+  assert.deepEqual(rpc("inscrire", "Ana"), { erreur: "ACCES" });
+});
 test("inscription : prénom unique, espaces nettoyés", () => {
-  ana = rpc("inscrire", "  Ana   B. ").jeton; bob = rpc("inscrire", "Bob").jeton;
+  ana = inscrire("  Ana   B. ").jeton; bob = inscrire("Bob").jeton;
   assert.equal(sql("select nom from joueurs where cle = 'ana b.';"), "Ana B.");
-  assert.equal(rpc("inscrire", "BOB").erreur, "PRIS"); assert.equal(rpc("inscrire", "   ").erreur, "INVALIDE");
+  assert.equal(inscrire("BOB").erreur, "PRIS"); assert.equal(inscrire("   ").erreur, "INVALIDE");
 });
 test("répondre : avec sa clé seulement, dates vérifiées, tout ou rien", () => {
   assert.ok(rpc("repondre", ana, [{ jour: demain, statut: "y" }, { jour: addD(auj, 7), statut: "n" }]).ok);
@@ -64,7 +71,7 @@ test("profil, réponse par e-mail, arrêt des rappels", () => {
   assert.equal(rpc("reponse_mail", j, demain, "n").statut, "n");
   assert.equal(rpc("reponse_mail", j, addD(auj, 60), "y").erreur, "DATE");
   assert.ok(rpc("rappel_stop", j).ok); assert.equal(sql("select rappel from profils where cle = 'ana b.';"), "f");
-  assert.doesNotMatch(anon("select * from anniversaires();"), /@/);
+  assert.doesNotMatch(sql("select * from anniversaires();"), /@/);
 });
 test("notification : abonnement puis réponse", () => {
   assert.ok(rpc("push_abonner", bob, "https://fcm.googleapis.com/fcm/send/abcdefghij", "A".repeat(87), "B".repeat(22)).ok);
@@ -92,7 +99,7 @@ test("widget : autorisé par le joueur, ne peut que répondre, coupé avec le li
 test("renommer garde réponses, profil, clé et abonnement", () => {
   assert.equal(rpc("renommer_joueur", bob, "Ana B.").erreur, "PRIS");
   assert.equal(rpc("renommer_joueur", bob, "Bob M.").cle, "bob m.");
-  assert.equal(rpc("nouveau_nom", "bob").cle, "bob m.");
+  assert.equal(rpc("lien_perso", bob).nom, "Bob M.");
   assert.equal(sql("select (select count(*) from reponses where cle = 'bob m.') || '-' || (select count(*) from push_abos where cle = 'bob m.');"), "1-1");
   assert.ok(rpc("repondre", bob, [{ jour: demain, statut: "n" }]).ok);
 });
@@ -124,7 +131,7 @@ test("lecture : clé d'un joueur ou lien du club, rien pour les autres", () => {
   const canal = mois(k).canal, n = rpc("admin_club", CODE, true).code;                       // lien changé
   assert.notEqual(n, k); assert.equal(mois(k).erreur, "ACCES"); assert.ok(mois(n).ok); assert.ok(mois(ana).ok); assert.notEqual(mois(n).canal, canal);
   for (const f of ["repondre", "renommer_joueur"]) assert.equal(rpc(f, n, f === "repondre" ? [] : "Zed").erreur, "JETON");   // le lien ne permet d'agir pour personne
-  const z = rpc("inscrire", "Parti").jeton; assert.ok(mois(z).ok);
+  const z = inscrire("Parti", ana).jeton; assert.ok(mois(z).ok);
   rpc("admin_supprimer_joueur", CODE, "parti", true); assert.equal(mois(z).erreur, "ACCES");   // joueur retiré
 });
 test("widget : ne lit que ses séances, et rien d'autre avec son secret", () => {
@@ -166,17 +173,15 @@ test("admin : un inconnu ne peut ni bloquer l'admin, ni essayer plus de 5 codes 
   sql("delete from securite;");
 });
 test("limites par adresse : les autres ne sont pas gênés", () => {
-  for (let i = 0; i < 20; i++) assert.ok(depuis("6.6.6.6", "inscrire", "robot" + i).ok);
-  assert.equal(depuis("6.6.6.6", "inscrire", "robot20").erreur, "TROP"); assert.ok(depuis("7.7.7.7", "inscrire", "robot21").ok);
+  for (let i = 0; i < 20; i++) assert.ok(depuis("6.6.6.6", "inscrire", "robot" + i, lien()).ok);
+  assert.equal(depuis("6.6.6.6", "inscrire", "robot20", lien()).erreur, "TROP"); assert.ok(depuis("7.7.7.7", "inscrire", "robot21", lien()).ok);
   for (let i = 0; i < 20; i++) assert.ok(depuis("6.6.6.6", "widget_creer").ok);
   assert.equal(depuis("6.6.6.6", "widget_creer").erreur, "TROP"); assert.ok(depuis("7.7.7.7", "widget_creer").ok);
-  sql("insert into joueurs(cle, nom) values ('robot vieux', 'robot');");                       // ancien joueur jamais revenu : sa clé n'est donnée à personne
-  assert.deepEqual(depuis("6.6.6.6", "cle_existante", "robot vieux"), { erreur: "DEJA" }); assert.equal(sql("select remis from joueurs where cle = 'robot vieux';"), "f");
   sql("delete from joueurs where cle like 'robot%'; delete from widgets where cle is null; delete from securite;");
 });
 test("prénoms : ni lien, ni sosie invisible ; prénoms ordinaires intacts", () => {
-  for (const n of ["Gagne https://x.y", "bit.ly/abc", "www.x", "Promo toto.fr", "\u200b", "a@b.com"]) assert.equal(rpc("inscrire", n).erreur, "INVALIDE", n);
-  assert.equal(rpc("inscrire", "A\u200bna B.\u202e").erreur, "PRIS"); assert.equal(rpc("renommer_joueur", ana, "www.x").erreur, "INVALIDE");
+  for (const n of ["Gagne https://x.y", "bit.ly/abc", "www.x", "Promo toto.fr", "\u200b", "a@b.com"]) assert.equal(inscrire(n).erreur, "INVALIDE", n);
+  assert.equal(inscrire("A\u200bna B.\u202e").erreur, "PRIS"); assert.equal(rpc("renommer_joueur", ana, "www.x").erreur, "INVALIDE");
   for (const n of ["J.Paul", "Marie.D", "Jean-Co", "Zoé 🏐", "Paul/Marie", "Bob & co", "L'Hélène", "Анна"]) assert.equal(sql(`select nettoyer_nom(${lit(n)});`), n);
 });
 test("notifications et e-mails : pas de serveur inconnu, pas de boîte inondée", () => {
@@ -188,8 +193,8 @@ test("notifications et e-mails : pas de serveur inconnu, pas de boîte inondée"
 });
 test("un robot ne peut pas remplir la liste (60 inscriptions par heure)", () => {
   sql("insert into joueurs(cle, nom) select 'robot' || i, 'robot' || i from generate_series(1, 60) i;");
-  assert.equal(rpc("inscrire", "Zoé").erreur, "TROP"); assert.equal(rpc("inscrire", "robot1").erreur, "PRIS");
-  sql("delete from joueurs where cle like 'robot%';"); assert.ok(rpc("inscrire", "Zoé").ok);
+  assert.equal(inscrire("Zoé").erreur, "TROP"); assert.equal(inscrire("robot1").erreur, "PRIS");
+  sql("delete from joueurs where cle like 'robot%';"); assert.ok(inscrire("Zoé").ok);
 });
 test("journal des envois : jamais deux fois, sauf échec", () => {
   assert.deepEqual([...envois.reserver(demain, "veille", "mail", ["ana b.", "l'autre"])], ["ana b.", "l'autre"]);

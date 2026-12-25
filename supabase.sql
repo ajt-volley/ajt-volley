@@ -164,27 +164,22 @@ alter table public.push_abos  enable row level security;   -- aucune règle : ac
 alter table public.push_vapid enable row level security;
 
 -- ---------- Droits ----------
-drop policy if exists "lecture" on public.joueurs;
-drop policy if exists "ajout"   on public.joueurs;
-create policy "lecture" on public.joueurs for select to anon, authenticated using (true);
-
--- Réponses : lecture par tous ; écriture uniquement par les fonctions (clé secrète du joueur)
+-- Prénoms, réponses et séances : aucune lecture directe, seulement par les fonctions qui exigent la clé d'un joueur,
+-- le lien du club ou le secret d'un widget. Seules les vacances (dates officielles) restent publiques.
+drop policy if exists "lecture"     on public.joueurs;
+drop policy if exists "ajout"       on public.joueurs;
 drop policy if exists "lecture"     on public.reponses;
 drop policy if exists "ajout"       on public.reponses;
 drop policy if exists "modif"       on public.reponses;
 drop policy if exists "suppression" on public.reponses;
-create policy "lecture" on public.reponses for select to anon, authenticated using (true);
-
-drop policy if exists "lecture" on public.seances;
-create policy "lecture" on public.seances for select to anon, authenticated using (true);
+drop policy if exists "lecture"     on public.seances;
 drop policy if exists "lecture" on public.vacances;
 create policy "lecture" on public.vacances for select to anon, authenticated using (true);
 
 revoke all on public.joueurs, public.reponses, public.seances, public.vacances, public.admin, public.profils, public.renoms,
   public.push_abos, public.push_vapid, public.envois, public.widgets, public.apk_cle, public.securite, public.club from anon, authenticated;
-grant select (cle, nom, cree) on public.joueurs to anon, authenticated;   -- jamais la clé secrète
-grant select on public.reponses to anon, authenticated;   -- écriture via repondre()
-grant select on public.seances, public.vacances to anon, authenticated;   -- écriture via les fonctions admin
+revoke select (cle, nom, cree) on public.joueurs from anon, authenticated;   -- ancien droit par colonne
+grant select on public.vacances to anon, authenticated;   -- écriture via les fonctions admin
 
 -- ---------- Fonctions administrateur ----------
 -- Empreinte de l'adresse Internet du visiteur (IPv6 : son réseau /64), ou null si elle est inconnue.
@@ -358,10 +353,7 @@ begin
   return renommer(p_cle, p_nom);
 end $$;
 
--- Nouveau prénom d'un joueur renommé (null si inconnu) : met à jour les téléphones restés sur l'ancien.
-create or replace function public.nouveau_nom(p_cle text) returns json
-language sql stable security definer set search_path = public, pg_temp as $$
-  select json_build_object('cle', j.cle, 'nom', j.nom) from renoms r join joueurs j on j.cle = r.nouveau where r.ancien = p_cle $$;
+drop function if exists public.nouveau_nom(text);   -- remplacée par lien_perso, qui exige la clé du joueur
 
 -- Modifie (ou efface si p_statut est vide) la réponse d'un joueur pour une séance, même passée.
 create or replace function public.admin_reponse(p_code text, p_cle text, p_jour text, p_statut text) returns json
@@ -464,13 +456,14 @@ end $$;
 
 -- ---------- Identité d'un joueur : prénom unique + clé secrète gardée par son appareil ----------
 -- Inscription : refuse un prénom déjà pris (« Isabelle » → « Isabelle M. »), renvoie la clé secrète.
--- p_acces (clé d'un joueur ou code du club) : pas encore exigé, il le sera à la fermeture de la lecture publique.
+-- p_acces : clé d'un joueur (qui ajoute une autre personne) ou code du club, vérifié d'abord : un inconnu ne peut pas savoir qui est inscrit.
 -- 60 inscriptions par heure au plus, dont 20 depuis une même adresse : un robot ne peut ni remplir la liste ni bloquer les autres.
 drop function if exists public.inscrire(text);
 create or replace function public.inscrire(p_nom text, p_acces uuid default null) returns json
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare n text := nettoyer_nom(p_nom); s uuid;
 begin
+  if not acces(p_acces) then return json_build_object('erreur', 'ACCES'); end if;
   if char_length(n) not between 1 and 40 then return json_build_object('erreur', 'INVALIDE'); end if;
   if exists (select 1 from joueurs where cle = lower(n)) then return json_build_object('erreur', 'PRIS'); end if;
   if (select count(*) from joueurs where cree > now() - interval '1 hour') >= 60 or trop('inscrire', 20, '1 hour') then return json_build_object('erreur', 'TROP'); end if;
@@ -490,12 +483,7 @@ begin
   return json_build_object('ok', true, 'cle', c, 'nom', n);
 end $$;
 
--- Ancienne récupération automatique de clé (appareils d'avant les clés secrètes) : fermée le 25/12/2026, car le premier
--- venu pouvait prendre l'identité d'un joueur jamais revenu. Ne donne plus aucune clé : lien perso, envoyé par l'admin.
--- Gardée pour les pages déjà ouvertes, qui l'appellent encore.
-create or replace function public.cle_existante(p_cle text) returns json
-language sql stable security definer set search_path = public, pg_temp as $$
-  select json_build_object('erreur', case when exists (select 1 from joueurs where cle = p_cle) then 'DEJA' else 'INCONNU' end) $$;
+drop function if exists public.cle_existante(text);   -- fermée le 25/12/2026 ; disait encore si un prénom est inscrit
 
 -- Réponses Oui/Non (statut vide = effacer) du joueur désigné par sa clé secrète : impossible pour un autre.
 -- Tout est vérifié avant d'écrire : la liste passe en entier ou pas du tout. Séances d'hier à +400 jours.
@@ -736,9 +724,9 @@ revoke all on function public.admin_check(text), public.admin_connexion(text),
   public.admin_seance(text, text, boolean, numeric, numeric, text), public.admin_retablir(text, text),
   public.admin_vacances(text, jsonb), public.admin_supprimer_joueur(text, text, boolean),
   public.admin_reponse(text, text, text, text), public.admin_profils(text),
-  public.admin_renommer_joueur(text, text, text), public.renommer_joueur(uuid, text), public.nouveau_nom(text),
+  public.admin_renommer_joueur(text, text, text), public.renommer_joueur(uuid, text),
   public.joueur_profil(uuid, text, text, smallint, boolean), public.rappel_stop(uuid), public.reponse_mail(uuid, text, text), public.anniversaires(), public.absences(),
-  public.inscrire(text, uuid), public.lien_perso(uuid), public.cle_existante(text), public.repondre(uuid, jsonb), public.admin_lien(text, text, boolean),
+  public.inscrire(text, uuid), public.lien_perso(uuid), public.repondre(uuid, jsonb), public.admin_lien(text, text, boolean),
   public.renommer(text, text), public.definir_code_admin(text), public.jour_erreur(text, int), public.noter(text, text, text, text),
   public.push_cle(), public.push_abonner(uuid, text, text, text), public.push_retirer(uuid, text), public.reponse_push(uuid, text, text),
   public.widget_creer(), public.widget_lier(uuid, uuid), public.widget_etat(uuid), public.widget_repondre(uuid, text, text),
@@ -749,18 +737,22 @@ grant execute on function public.admin_connexion(text),
   public.admin_seance(text, text, boolean, numeric, numeric, text), public.admin_retablir(text, text),
   public.admin_vacances(text, jsonb), public.admin_supprimer_joueur(text, text, boolean),
   public.admin_reponse(text, text, text, text), public.admin_profils(text),
-  public.admin_renommer_joueur(text, text, text), public.renommer_joueur(uuid, text), public.nouveau_nom(text),
-  public.joueur_profil(uuid, text, text, smallint, boolean), public.rappel_stop(uuid), public.reponse_mail(uuid, text, text), public.anniversaires(), public.absences(),
-  public.inscrire(text, uuid), public.lien_perso(uuid), public.cle_existante(text), public.repondre(uuid, jsonb), public.admin_lien(text, text, boolean),
+  public.admin_renommer_joueur(text, text, text), public.renommer_joueur(uuid, text),
+  public.joueur_profil(uuid, text, text, smallint, boolean), public.rappel_stop(uuid), public.reponse_mail(uuid, text, text),
+  public.inscrire(text, uuid), public.lien_perso(uuid), public.repondre(uuid, jsonb), public.admin_lien(text, text, boolean),
   public.push_cle(), public.push_abonner(uuid, text, text, text), public.push_retirer(uuid, text), public.reponse_push(uuid, text, text),
   public.widget_creer(), public.widget_lier(uuid, uuid), public.widget_etat(uuid), public.widget_repondre(uuid, text, text),
   public.club_mois(uuid, text, text), public.club_fiches(uuid), public.admin_club(text, boolean), public.widget_seances(uuid)
   to anon, authenticated;
 
--- ---------- Mises à jour en direct sur les écrans ouverts ----------
-do $$ begin alter publication supabase_realtime add table public.reponses; exception when duplicate_object then null; end $$;
-do $$ begin alter publication supabase_realtime add table public.seances;  exception when duplicate_object then null; end $$;
-do $$ begin alter publication supabase_realtime add table public.vacances; exception when duplicate_object then null; end $$;
+-- Ancien direct (contenu des tables) : remplacé par signaler()
+do $$ declare t text; begin
+  foreach t in array array['reponses', 'seances', 'vacances'] loop
+    if exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
+      execute format('alter publication supabase_realtime drop table public.%I', t);
+    end if;
+  end loop;
+end $$;
 
 -- ---------- Ensuite (NOUVELLE requête), en remplaçant mon-code : ----------
 --   select public.definir_code_admin('mon-code');
