@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { creerCalendrier } from "../js/calendrier.js";
 import { paris, dus } from "../scripts/creneaux.mjs";
 import { viser, compter, lireConfig } from "../scripts/relance.mjs";
-import { composer, composerMail, composerPush } from "../scripts/messages.mjs";
+import { composer, composerAnniv, composerMail, composerPush, lienClub } from "../scripts/messages.mjs";
 import { sansAdresse } from "../scripts/canaux.mjs";
-import { clientPublic } from "../scripts/base.mjs";
+import { lire } from "../scripts/base.mjs";
 import { chiffrer, dechiffrer } from "../scripts/sauvegarde.mjs";
 import { CRENEAUX } from "../scripts/creneaux.mjs";
 
@@ -49,15 +49,15 @@ test("messages : aucune variable oubliée, prénom échappé", () => {
 test("journaux publics : ni e-mail ni adresse", () => {
   assert.equal(sansAdresse("550 <ana.b@exemple.fr> refusé https://push.x/abc"), "550 <***> refusé ***");
 });
-test("lecture de la base : pages de 1000 lignes et nouvel essai après une panne", async t => {
+test("lecture de la base : nouvel essai après une panne passagère, erreur si elle dure", () => {
   let n = 0;
-  t.mock.method(globalThis, "fetch", async url => {
-    if (++n === 1) return new Response("", { status: 503 });
-    const o = +new URL(url).searchParams.get("offset");
-    return Response.json(Array.from({ length: o ? 5 : 1000 }, (_, i) => ({ cle: o + i })));
-  });
-  const L = await clientPublic({ supabaseUrl: "https://x.test", supabaseKey: "k" }, 1).lire("joueurs", "select=cle", "cle");
-  assert.equal(L.length, 1005); assert.equal(n, 3);
+  assert.equal(lire("q", 1, () => { if (++n < 3) throw new Error("coupure"); return "ok"; }), "ok"); assert.equal(n, 3);
+  assert.throws(() => lire("q", 1, () => { n++; throw new Error("coupure"); }), /coupure/); assert.equal(n, 6);
+});
+test("messages pour le groupe : avec le lien du club ; e-mails personnels : jamais", () => {
+  const x = { ton: "veille", jour: "2027-01-07", r: [17.5, 19.5], oui: 3, non: 1 }, lien = lienClub("abc");
+  assert.ok(composer({ ...x, sans: ["Ana"], lien }).endsWith("/#club=abc")); assert.ok(composerAnniv({ jour: x.jour, anniv: ["Bob"], lien }).endsWith("/#club=abc"));
+  assert.ok(!JSON.stringify(composerMail({ ...x, prenom: "Ana", jeton: "J" })).includes("club="));
 });
 test("sauvegarde chiffrée : relisible avec la clé, illisible sans", () => {
   const b = chiffrer('{"nom":"Zoé"}', "une phrase secrète assez longue");

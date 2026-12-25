@@ -24,7 +24,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /** Données du widget : lecture de la base, copie gardée sur le téléphone, réponse du joueur.
- *  Le téléphone ne garde que le secret du widget (il ne permet que de répondre Oui/Non), jamais la clé du joueur. */
+ *  Le téléphone ne garde que le secret du widget (il ne permet que de lire les séances et de répondre Oui/Non), jamais la clé du joueur. */
 final class Donnees {
     static final ZoneId PARIS = ZoneId.of("Europe/Paris");
     private static final Pattern UUID = Pattern.compile("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}");
@@ -82,7 +82,8 @@ final class Donnees {
     /** Message à la place de l'heure, 10 min au plus. */
     String erreur() { return System.currentTimeMillis() - p.getLong("erreurLe", 0) < 600000 ? p.getString("erreur", null) : null; }
     void erreur(String t) { p.edit().putString("erreur", t).putLong("erreurLe", System.currentTimeMillis()).commit(); }
-    void oublier() { synchronized (VERROU) { p.edit().remove("cle").remove("nom").remove("code").remove("secret").remove("codeLe").remove("attente").remove("erreur").commit(); } }
+    /** Lien coupé : rien n'est gardé, ni les prénoms ni les réponses. */
+    void oublier() { synchronized (VERROU) { p.edit().remove("cle").remove("nom").remove("code").remove("secret").remove("codeLe").remove("attente").remove("erreur").remove("donnees").remove("le").commit(); } }
 
     /** Code à autoriser sur le site : le même pendant 10 min (il en vaut 15), sinon un nouveau. */
     String demander() throws IOException, JSONException {
@@ -110,32 +111,23 @@ final class Donnees {
     }
 
     // ---------- Séances ----------
+    /** Lecture réservée au club : le secret du widget donne ses séances, les présents et sa réponse, en une seule demande.
+     *  Pas encore relié : seulement les vacances (dates officielles, publiques), sans prénom ni nombre de présents. */
     void actualiser() throws IOException, JSONException {
-        verifier();
+        if (!relie() && !verifier()) {
+            JSONObject d = new JSONObject().put("vac", new JSONArray(appel("vacances?select=debut,fin&order=debut", null)));
+            synchronized (VERROU) { if (!relie()) p.edit().putString("donnees", d.toString()).remove("le").commit(); }
+            return;
+        }
         for (int essai = 0; essai < 2; essai++) {
             int avant = p.getInt("reponses", 0);
-            LocalDate a = LocalDate.now(PARIS);
-            String q = "jour=gte." + a + "&jour=lt." + a.plusDays(JOURS);
-            JSONArray mods = new JSONArray(appel("seances?select=jour,annulee,debut,fin&" + q, null)),
-                vac = new JSONArray(appel("vacances?select=debut,fin&order=debut", null)),
-                rep = new JSONArray(appel("reponses?select=cle,nom,jour,statut&statut=eq.y&order=jour,cle&" + q, null)),
-                abs = new JSONArray(appel("rpc/absences", null));
-            String cle = p.getString("cle", null);
-            JSONArray moi = cle == null ? new JSONArray()
-                : new JSONArray(appel("reponses?select=jour,statut&cle=eq." + java.net.URLEncoder.encode(cle, "UTF-8") + "&" + q, null));
-            JSONObject d = new JSONObject().put("mods", mods).put("vac", vac).put("moi", new JSONObject()).put("oui", new JSONObject()).put("jamais", -1);
-            for (int i = 0; i < moi.length(); i++) d.getJSONObject("moi").put(moi.getJSONObject(i).getString("jour"), moi.getJSONObject(i).getString("statut"));
-            for (int i = 0; i < rep.length(); i++) {   // les autres présents ; ma réponse est à part
-                JSONObject r = rep.getJSONObject(i);
-                if (r.getString("cle").equals(cle)) continue;
-                String j = r.getString("jour");
-                if (!d.getJSONObject("oui").has(j)) d.getJSONObject("oui").put(j, new JSONArray());
-                d.getJSONObject("oui").getJSONArray(j).put(r.getString("nom"));
-            }
-            for (int i = 0; i < abs.length(); i++) if (abs.getJSONObject(i).getString("cle").equals(cle)) d.put("jamais", abs.getJSONObject(i).optInt("jour", -1));
+            String secret = p.getString("secret", null);
+            JSONObject d = new JSONObject(appel("rpc/widget_seances", new JSONObject().put("p_secret", secret).toString()));
             synchronized (VERROU) {
-                if (avant != p.getInt("reponses", 0) || !java.util.Objects.equals(cle, p.getString("cle", null))) continue;   // réponse donnée pendant la lecture : on relit
-                p.edit().putString("donnees", d.toString()).putLong("le", System.currentTimeMillis()).commit();
+                if (avant != p.getInt("reponses", 0) || !java.util.Objects.equals(secret, p.getString("secret", null))) continue;   // réponse donnée pendant la lecture : on relit
+                if (d.has("erreur")) { oublier(); return; }   // widget coupé par l'admin, ou joueur retiré
+                p.edit().putString("cle", d.getString("cle")).putString("nom", d.optString("nom"))
+                    .putString("donnees", d.toString()).putLong("le", System.currentTimeMillis()).commit();
                 return;
             }
         }

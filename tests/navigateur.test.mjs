@@ -82,13 +82,18 @@ test("page cachée dans un autre site : rien à toucher", async () => {
 // ---------- faux serveur Supabase (API REST), pour tester js/api.js comme en vrai ----------
 const CLE = "11111111-1111-4111-8111-111111111111", CODE = "22222222-2222-4222-8222-222222222222";
 function faux() {
-  const b = { joueurs: [{ cle: "bob", nom: "Bob", cree: "2026-12-01" }], reponses: [{ cle: "bob", nom: "Bob", jour: JOUR, statut: "y" }], seances: [], vacances: [], appels: [], panne: false, retard: 0 };
+  const b = { joueurs: [{ cle: "bob", nom: "Bob", cree: "2026-12-01" }], reponses: [{ cle: "bob", nom: "Bob", jour: JOUR, statut: "y" }], seances: [], vacances: [], appels: [], club: "33333333-3333-4333-8333-333333333333", cles: [CLE], base: true, panne: false, retard: 0 };
   b.init = async page => page.route("https://test.supabase.co/**", async route => {
     const q = route.request(), u = new URL(q.url()), t = u.pathname.replace("/rest/v1/", ""), a = q.method() === "POST" ? q.postDataJSON() : null;
     if (b.panne) return route.abort();
     b.appels.push(t);
     const json = JSON.stringify(b[t] || (t === "rpc/anniversaires" || t === "rpc/absences" ? [] : null)), rep = body => route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*" }, contentType: "application/json", body });
     if (q.method() === "OPTIONS") return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
+    if (/^rpc\/(club_|admin_club)/.test(t) && !b.base) return route.fulfill({ status: 404, headers: { "access-control-allow-origin": "*" }, json: { code: "PGRST202", message: "absente" } });
+    if (t.startsWith("rpc/club_") && ![...b.cles, b.club].includes(a.p_acces)) return rep('{"erreur":"ACCES"}');
+    if (t === "rpc/club_mois") return rep(JSON.stringify({ ok: true, canal: "c", reponses: b.reponses.filter(r => r.jour >= a.p_debut && r.jour < a.p_fin), seances: b.seances.filter(r => r.jour >= a.p_debut && r.jour < a.p_fin) }));
+    if (t === "rpc/club_fiches") return rep(JSON.stringify({ ok: true, joueurs: b.joueurs, anniversaires: [], absences: [] }));
+    if (t === "rpc/admin_club") { if (a.p_nouveau) b.club = CODE; return rep(JSON.stringify({ ok: true, code: b.club })); }
     if (t === "rpc/inscrire") { const cle = a.p_nom.toLowerCase(); if (b.joueurs.some(j => j.cle === cle)) return rep('{"erreur":"PRIS"}'); b.joueurs.push({ cle, nom: a.p_nom, cree: JOUR }); return rep(JSON.stringify({ ok: true, cle, nom: a.p_nom, jeton: CLE })); }
     if (t === "rpc/lien_perso") return rep(a.p_jeton === CLE ? '{"ok":true,"cle":"bob","nom":"Bob"}' : '{"erreur":"JETON"}');
     if (t === "rpc/widget_lier") return rep(a.p_jeton === CLE && a.p_code === CODE ? '{"ok":true,"nom":"Bob"}' : '{"erreur":"PERIME"}');
@@ -135,6 +140,43 @@ test("Supabase : lien perso (nouveau et ancien format), clé retirée de l'adres
   for (const s of ["#moi=", "?moi="]) { const b = faux(), { page, ctx } = await ouvrir({ init: b.init, suite: s + CLE }); await page.waitForSelector("#me:text('Bob')"); assert.ok(!page.url().includes(CLE)); await ctx.close(); }
   const b = faux(), { page, ctx } = await ouvrir({ init: b.init }); await page.waitForSelector(".row.next");
   await page.goto(url + "#moi=" + CLE); await page.waitForSelector("#me:text('Bob')"); await ctx.close();   // page déjà ouverte
+});
+
+test("Supabase : appareil d'un joueur ou lien du club : lecture par les fonctions protégées", async () => {
+  demo = false; const publiques = ["reponses", "seances", "joueurs", "rpc/anniversaires", "rpc/absences"];
+  for (const suite of ["#moi=" + CLE, "#club="]) {
+    const b = faux(), { page, erreurs, ctx } = await ouvrir({ init: b.init, suite: suite + (suite === "#club=" ? b.club : "") });
+    await page.waitForSelector(".row.next .l1 b:text('1')"); await page.waitForTimeout(300); assert.ok(!page.url().includes("#"));
+    b.appels.length = 0; await page.reload(); await page.waitForSelector(".row.next .l1 b:text('1')"); await page.waitForTimeout(300);
+    assert.ok(b.appels.includes("rpc/club_mois") && b.appels.includes("rpc/club_fiches")); assert.deepEqual(b.appels.filter(x => publiques.includes(x)), []);
+    b.base = false; await page.reload(); await page.waitForSelector(".row.next .l1 b:text('1')");   // base pas encore à jour : ancienne lecture
+    assert.ok(b.appels.includes("reponses")); assert.deepEqual(erreurs.filter(x => !/404/.test(x)), []); await ctx.close();
+  }
+});
+
+test("Supabase : direct, le signal du canal secret fait relire la page", async () => {
+  demo = false; const b = faux(); let ws, sujet;
+  const { page, ctx } = await ouvrir({ suite: "#moi=" + CLE, init: async p => { await b.init(p); await p.routeWebSocket(/supabase\.co/, s => { ws = s; s.onMessage(m => { const x = JSON.parse(m), [j, ref, topic, ev] = Array.isArray(x) ? x : [x.join_ref, x.ref, x.topic, x.event];
+    if (ev === "phx_join") sujet = topic; const rep = { status: "ok", response: { postgres_changes: [] } }; s.send(JSON.stringify(Array.isArray(x) ? [j, ref, topic, "phx_reply", rep] : { topic, event: "phx_reply", ref, payload: rep })); }); }); } });
+  await page.waitForSelector(".row.next .l1 b:text('1')"); while (!sujet) await page.waitForTimeout(50); assert.equal(sujet, "realtime:c"); await page.waitForTimeout(300);
+  b.reponses.push({ cle: "zoe", nom: "Zoé", jour: JOUR, statut: "y" }); const corps = { type: "broadcast", event: "maj", payload: { t: "reponses" } };
+  ws.send(JSON.stringify(await page.evaluate(() => supabase.createClient("https://x.co", "k").realtime.vsn) === "2.0.0" ? [null, null, sujet, "broadcast", corps] : { topic: sujet, event: "broadcast", ref: null, payload: corps }));
+  await page.waitForTimeout(100); await page.clock.runFor(500); await page.waitForSelector(".row.next .l1 b:text('2')"); await ctx.close();
+});
+
+test("Supabase : joueur retiré ou lien perso changé : l'appareil ne le reconnaît plus", async () => {
+  demo = false; const b = faux(), { page, ctx } = await ouvrir({ init: b.init, suite: "#moi=" + CLE }); await page.waitForSelector("#me:text('Bob')");
+  await page.evaluate(k => { const c = JSON.parse(localStorage.vb_comptes); c[0].j = k; localStorage.vb_comptes = JSON.stringify(c); }, CODE);
+  await page.reload(); await page.waitForSelector(".toast:text(\"n'est plus reconnu pour Bob\")"); assert.equal(await page.textContent("#me"), "Mon prénom"); await ctx.close();
+});
+
+test("admin : lien du club affiché, changé après confirmation, repris dans les messages au groupe", async () => {
+  demo = false; const b = faux(), { page, erreurs, ctx } = await ouvrir({ init: b.init }), lien = () => page.inputValue("#curl");
+  await page.click("#admbtn"); await page.fill("#acode", "secret"); await page.click("#aform .btn"); await page.waitForSelector("#adlg:not([open])", { state: "attached" });
+  await page.click("#admbtn"); await page.click("#admclub"); await page.waitForSelector("#cwa:not([disabled])"); assert.equal(await lien(), url + "#club=" + b.club);
+  await page.click("#cnew"); assert.ok(!(await lien()).includes(CODE)); await page.click("#cnew:text('Confirmer')"); await page.waitForSelector("#cwa:not([disabled])"); assert.equal(await lien(), url + "#club=" + CODE);
+  await page.setViewportSize({ width: 320, height: 640 }); assert.equal(await page.evaluate(() => { const d = document.getElementById("cdlg"); return d.scrollWidth - d.clientWidth; }), 0);
+  await page.click("#cdlg [data-back]"); await page.click("#admwa"); assert.ok((await page.inputValue("#wtxt")).endsWith("#club=" + CODE)); assert.deepEqual(erreurs, []); await ctx.close();
 });
 
 test("Supabase : autoriser le widget Android demande une confirmation", async () => {

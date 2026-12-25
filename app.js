@@ -1,7 +1,7 @@
 // Interface de la page. Règles du calendrier : js/calendrier.js ; accès aux données : js/api.js.
 // ?v= : même numéro partout (index.html et imports), vérifié par tests/page.test.mjs.
-import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=29";
-import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter} from "./js/api.js?v=29";
+import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=30";
+import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter,lireAvec} from "./js/api.js?v=30";
 (function(){
 // page cachée dans un autre site (cadre) : rien ne s'affiche, pour qu'on ne puisse pas faire toucher Oui / Non à l'insu du joueur
 if(self!==top){document.body.textContent="";const l=document.createElement("a");l.href=location.pathname;l.target="_blank";l.rel="noopener";l.textContent="Ouvrir le site du volley";document.body.append(l);return}
@@ -154,9 +154,9 @@ async function load(fiches){
  try{
   if(!demo&&navigator.onLine===false)throw new Error("hors ligne");
   let res;
-  for(;;){await ecritures;const n=nEcr;res=await Promise.all([api.load(a,b),api.seances(a,b)]);if(my!==seq)return;if(n===nEcr)break}
-  poser(res[0],res[1]);ready=true;perime=false;charge=Date.now();
-  D.put("vb_mois",{a,le:charge,rows,seances:res[1]});
+  for(;;){await ecritures;const n=nEcr;res=await api.mois(a,b);if(my!==seq)return;if(n===nEcr)break}
+  poser(res.reponses,res.seances);suivre(res.canal);ready=true;perime=false;charge=Date.now();
+  D.put("vb_mois",{a,le:charge,rows,seances:res.seances});
   baseMsg();render();if(rDay)renderResp();toNext();if(actQ&&demarre)raccourci();
   chargerFiches(fiches)}
  catch(e){if(my===seq)horsLigne()}
@@ -176,13 +176,11 @@ function horsLigne(){
  else msg("Impossible de charger les réponses. Vérifie ta connexion.","err")}
 // joueurs, anniversaires, absences régulières : changent rarement, relus toutes les 5 min (ou tout de suite si force)
 const FICHES=3e5;let fichesLe=0,charge=0;
+// clés de lecture de cet appareil : joueur en cours, autres joueurs, lien du club, joueurs retirés de l'appareil
+lireAvec(()=>[(cur()||{}).j,...comptes.map(c=>c.j),store.get("vb_club"),...Object.values(jetLoc())]);
 async function chargerFiches(force){
  if(!force&&Date.now()-fichesLe<FICHES)return;fichesLe=Date.now();
- const [J,N,B]=await Promise.allSettled([api.joueurs(),api.anniversaires(),api.absences()]),ok=r=>r.status==="fulfilled"&&Array.isArray(r.value);
- if(ok(J))jAll=J.value;
- if(ok(N))annivs=N.value;
- if(ok(B))absR=B.value.map(a=>({cle:String(a.cle),nom:String(a.nom),jour:+a.jour}));
- if(!(ok(J)&&ok(N)&&ok(B)))fichesLe=0;
+ try{const F=await api.fiches();jAll=F.joueurs;annivs=F.anniversaires;absR=F.absences.map(a=>({cle:String(a.cle),nom:String(a.nom),jour:+a.jour}))}catch(e){fichesLe=0;return}
  render();if(rDay)renderResp()}
 
 $("list").addEventListener("click",e=>{if(e.target.closest("#pastbtn")){showPast=true;render()}});
@@ -392,6 +390,8 @@ $("go").onclick=()=>{
 
 // ---------- partage WhatsApp ----------
 const siteUrl=()=>location.href.split("#")[0].split("?")[0];
+// adresse à poster dans le groupe : avec le lien du club, elle ouvre aussi le site aux nouveaux
+const clubUrl=()=>{const k=store.get("vb_club");return siteUrl()+(k?"#club="+k:"")};
 const jourH=x=>fmtLong(x.s).replace(/^./,c=>c.toUpperCase())+(x.r?" · "+hhs(x.r[0])+"–"+hhs(x.r[1]):"");
 // présents, nombre d'absents, sans-réponse (inscrits ayant répondu ce mois-ci ou inscrits depuis moins de 60 jours)
 function bilan(s){
@@ -400,9 +400,9 @@ function bilan(s){
  if(jAll)try{const vu=new Set(rows.map(r=>r.cle)),lim=iso(new Date(Date.now()-60*864e5)),dit=new Set(R.map(r=>r.cle).concat(ab.map(a=>a.cle)));
   sans=jAll.filter(j=>!dit.has(j.cle)&&(vu.has(j.cle)||String(j.cree||"").slice(0,10)>=lim)).map(j=>String(j.nom)).sort((a,b)=>a.localeCompare(b,"fr"))}catch(e){}
  return {yes,no,sans}}
-function shareTxt(x){
+function shareTxt(x,url){
  const s=x.s,{yes,no,sans}=bilan(s),an=annivDe(s);
- return "🏐 "+CLUB+" · "+jourH(x)+"\n✅ "+yes.length+" présent"+(yes.length>1?"s":"")+(yes.length?" : "+yes.join(", "):"")+(no?" · ❌ "+no+" absent"+(no>1?"s":""):"")+(sans.length?"\n⏳ "+sans.length+" sans réponse : "+sans.join(", "):"")+(an.length?"\n🎂 On fête l'anniversaire de "+an.join(", ")+" !":"")+"\nRéponds ici 👉 "+siteUrl()}
+ return "🏐 "+CLUB+" · "+jourH(x)+"\n✅ "+yes.length+" présent"+(yes.length>1?"s":"")+(yes.length?" : "+yes.join(", "):"")+(no?" · ❌ "+no+" absent"+(no>1?"s":""):"")+(sans.length?"\n⏳ "+sans.length+" sans réponse : "+sans.join(", "):"")+(an.length?"\n🎂 On fête l'anniversaire de "+an.join(", ")+" !":"")+"\nRéponds ici 👉 "+(url||siteUrl())}
 async function share(s){
  const x=mois().find(y=>y.s===s);if(!x)return;
  const txt=shareTxt(x);
@@ -446,7 +446,7 @@ $("admquit").onclick=quitAdmin;
 document.addEventListener("click",e=>{const b=e.target.closest("[data-back]");if(!b)return;const d=b.closest("dialog");closeD(d);if(!(d===wdlg&&wFrom))openD(xdlg)});
 $("aform").addEventListener("submit",async e=>{
  e.preventDefault();const code=$("acode").value.trim();if(!code)return;
- try{const r=await api.adminLogin(code);if(r&&r.ok){admin=code;store.set("vb_admin",code);closeD(adlg);render();baseMsg();toast("Mode admin activé")}else $("aerr").textContent=AERR[r&&r.erreur]||"Erreur."}
+ try{const r=await api.adminLogin(code);if(r&&r.ok){admin=code;store.set("vb_admin",code);closeD(adlg);render();baseMsg();toast("Mode admin activé");lireLien().catch(()=>{})}else $("aerr").textContent=AERR[r&&r.erreur]||"Erreur."}
  catch(err){$("aerr").textContent=RESEAU}
 });
 const HOURS=[];for(let h=8;h<=23.5;h+=0.5)HOURS.push(h);
@@ -533,13 +533,13 @@ $("ereset").onclick=()=>{const s=eDay;if(s)eSave(()=>api.adminReset(admin,s),s,"
 
 // message au groupe WhatsApp : texte prérempli envoyé depuis le WhatsApp de l'admin (lien officiel wa.me, aucun robot)
 const wdlg=$("wdlg"),GROUPE=CFG.groupeWhatsApp||"";
-let wKind="relance",wS=null,wFrom=false;
+let wKind="relance",wS=null,wFrom=false,wMod=false;   // wMod : texte retouché à la main
 function wSeances(){const now=new Date();return mois().filter(x=>(x.on||x.kind==="ann")&&x.end>now)}
 function wTexte(){
- const x=mois().find(y=>y.s===wS),url=siteUrl();
+ const x=mois().find(y=>y.s===wS),url=clubUrl();
  if(wKind==="libre"||!x)return store.get("vb_walibre")||"";
  const d="*"+jourH(x)+"*",o=mods[x.s]||{},note=o.note||"";
- if(wKind==="point")return shareTxt(x);
+ if(wKind==="point")return shareTxt(x,url);
  if(wKind==="relance"){const {yes,no,sans}=bilan(x.s);
   return "🏐 "+d+"\n✅ "+yes.length+" oui · ❌ "+no+" non"+(sans.length?"\n⏳ Pas encore répondu : "+sans.join(", "):"")+"\nUn petit clic pour qu'on sache qui vient, même un Non nous aide 🙏\n👉 "+url}
  if(wKind==="annul"){const nx=mois().find(y=>y.on&&y.s>x.s);
@@ -552,7 +552,7 @@ function wRender(regen){
  $("wsel").innerHTML=L.map(x=>`<option value="${x.s}"${x.s===wS?" selected":""}>${esc((x.on?"":"❌ ")+jourH(x))}</option>`).join("");
  if(!wS)wKind="libre";
  $("wkind").querySelectorAll("button").forEach(b=>{b.setAttribute("aria-pressed",String(b.dataset.w===wKind));b.disabled=!wS&&b.dataset.w!=="libre"});
- if(regen)$("wtxt").value=wTexte();
+ if(regen){$("wtxt").value=wTexte();wMod=false}
  $("wtxt").placeholder=wKind==="libre"?"Ton message au groupe…":"";
  $("whint").textContent="WhatsApp s'ouvre avec ce message : choisis le groupe"+(GROUPE?" « "+GROUPE+" »":"")+" puis Envoyer. Il part de ton compte, sans robot."+(wS?"":" (Aucune séance à venir ce mois-ci : change de mois pour un message de séance.)")}
 function openWa(s,kind,fromEdit){
@@ -562,15 +562,29 @@ function openWa(s,kind,fromEdit){
  else if(s){const x=mois().find(y=>y.s===s);wKind=x&&!x.on?"annul":(mods[s]&&mods[s].debut!=null)?"horaire":"relance"}
  if(!s&&!wSeances().length)wKind="libre";
  wRender(true);closeD(xdlg);openD(wdlg);
+ lireLien().then(neuf=>{if(neuf&&wdlg.open&&wKind!=="libre"&&!wMod)wRender(true)},()=>{});
  if(!jAll)api.joueurs().then(J=>{jAll=J;if(wdlg.open&&wKind!=="libre")wRender(true)},()=>{})}
 $("admwa").onclick=()=>openWa(null,"relance");
 $("wsel").onchange=e=>{wS=e.target.value;wRender(true)};
 $("wkind").addEventListener("click",e=>{const b=e.target.closest("button[data-w]");if(!b||b.disabled)return;wKind=b.dataset.w;wRender(true);if(wKind==="libre")$("wtxt").focus()});
-$("wtxt").addEventListener("input",()=>{if(wKind==="libre")store.set("vb_walibre",$("wtxt").value)});
+$("wtxt").addEventListener("input",()=>{wMod=true;if(wKind==="libre")store.set("vb_walibre",$("wtxt").value)});
 $("wsend").onclick=()=>{const t=$("wtxt").value.trim();if(!t){toast("Écris d'abord un message.","err");return}
  window.open("https://wa.me/?text="+encodeURIComponent(t),"_blank","noopener")};
 $("wcopy").onclick=async()=>{const t=$("wtxt").value.trim();if(!t)return;
  try{await navigator.clipboard.writeText(t);toast("Message copié : colle-le dans le groupe")}catch(e){$("wtxt").select();toast("Sélectionné : copie-le avec ton téléphone","err")}};
+
+// lien du club : à poster dans le groupe, donne la lecture du site (jamais le droit de répondre pour quelqu'un)
+const cdlg=$("cdlg");let cSur=false;
+/** Relit le lien (l'autre admin a pu le changer) ; true s'il a changé. */
+async function lireLien(nouveau){const r=await api.adminClub(admin,nouveau);if(!(r&&r.ok))throw Object.assign(new Error("lien"),{r});
+ const k=String(r.code),neuf=store.get("vb_club")!==k;store.set("vb_club",k);return neuf}
+async function cShow(nouveau){cSur=false;$("cnew").textContent="Changer le lien (ancien membre, lien donné par erreur)";$("cerr").textContent="";$("curl").value="Chargement…";$("cwa").disabled=$("ccopy").disabled=true;
+ try{await lireLien(nouveau);$("curl").value=clubUrl();$("cwa").disabled=$("ccopy").disabled=false;if(nouveau)toast("Nouveau lien créé : poste-le dans le groupe.")}
+ catch(e){$("curl").value="";if(e.r)adminErr($("cerr"),e.r);else $("cerr").textContent=panne(e)}}
+$("admclub").onclick=()=>{closeD(xdlg);openD(cdlg);cShow(false)};
+$("ccopy").onclick=()=>copier($("curl").value,"Lien copié : colle-le dans le groupe.");
+$("cwa").onclick=()=>window.open("https://wa.me/?text="+encodeURIComponent("🏐 "+CLUB+" : le site des présences.\nOuvre ce lien une fois sur chaque appareil (réservé au groupe, ne le transfère pas) 👉 "+$("curl").value),"_blank","noopener");
+$("cnew").onclick=()=>{if(cSur){cShow(true);return}cSur=true;$("cnew").textContent="Confirmer : nouveau lien (l'ancien ne marchera plus ; les joueurs déjà inscrits n'ont rien à faire)"};
 
 // joueurs
 let pList=[],pAct=null,pLink="",pNew=false;   // pAct = {cle, m:"ren"|"del"|"lien"} : panneau ouvert sous un joueur
@@ -914,6 +928,14 @@ function lienPerso(){
  api.lien(j).then(r=>{if(r&&r.ok){addCompte(String(r.cle),String(r.nom),j);render();baseMsg();toast("C'est bon : sur cet appareil, tu réponds pour "+r.nom+".","",6000)}
   else toast("Ce lien perso n'est plus valable : demande le nouveau à l'admin.","err",8000)}).catch(()=>toast(RESEAU,"err",6000))}
 lienPerso();addEventListener("hashchange",lienPerso);
+// lien du club posté dans le groupe : #club=<code>, gardé sur l'appareil pour la lecture
+function lienClub(){
+ const k=new URLSearchParams(location.hash.slice(1)).get("club");if(k===null)return;
+ history.replaceState(null,"",location.pathname+location.search);
+ if(!/^[0-9a-f-]{36}$/i.test(k)){toast("Lien du club incomplet : ouvre-le depuis le groupe WhatsApp.","err",6000);return}
+ store.set("vb_club",k);if(demarre)load(true)}
+let demarre=false;
+lienClub();addEventListener("hashchange",lienClub);
 // widget Android : #widget=<code> → le joueur l'autorise à répondre pour lui (le widget ne reçoit jamais sa clé)
 function lienWidget(){
  const k=new URLSearchParams(location.hash.slice(1)).get("widget");if(!k)return;
@@ -934,7 +956,7 @@ function lienWidget(){
    catch(e){libre();err(RESEAU)}};
   box.append(b)})}
 lienWidget();addEventListener("hashchange",lienWidget);
-let demarre=false;depuisCopie();
+depuisCopie();
 (navigator.onLine===false?Promise.resolve():loadVac()).then(async()=>{if(!moved)view=moisProchain();await load();
  // plus rien à venir ce mois-ci (dernière séance annulée) : on affiche le mois de la suivante
  const p=moisProchain();
@@ -943,12 +965,17 @@ let demarre=false;depuisCopie();
 // joueurs de cet appareil : nom mis à jour s'il a été renommé (même casse ou nouveau nom), retiré s'il n'existe plus
 // puis récupère sa clé secrète s'il a été connecté avant les clés (migration, invisible pour le joueur)
 const migre1=cle=>{const k=comptes.find(x=>x.cle===cle);if(k&&!k.j)cleDe(k).catch(()=>{})};
-comptes.slice().forEach(async c=>{try{const n=await api.nomDe(c.cle);
+comptes.slice().forEach(async c=>{try{
+ if(c.j){const r=await api.lien(c.j);
+  if(r&&r.ok){if(String(r.cle)!==c.cle||String(r.nom)!==c.nom)renLocal(c.cle,String(r.cle),String(r.nom))}
+  else if(r&&r.erreur==="JETON")perdu(c,"JETON");
+  return}
+ const n=await api.nomDe(c.cle);
  if(n){if(n!==c.nom)renLocal(c.cle,c.cle,n);migre1(c.cle);return}
  const r=await api.renomme(c.cle).catch(()=>null);if(r&&r.cle){renLocal(c.cle,String(r.cle),String(r.nom));migre1(String(r.cle))}else logout(c.cle)}catch(e){}});
-// direct (Supabase Realtime) ; s'il est coupé, relecture chaque minute, sinon toutes les 5 min par sécurité
+// direct (Supabase Realtime, canal donné par api.mois) ; s'il est coupé, relecture chaque minute, sinon toutes les 5 min par sécurité
 let liveT,direct=false;
-ecouter(t=>{if(t==="vacances"){loadVac();return}clearTimeout(liveT);liveT=setTimeout(load,400)},ok=>{direct=ok});
+function suivre(canal){ecouter(canal,t=>{if(t==="vacances"){loadVac();return}clearTimeout(liveT);liveT=setTimeout(load,400)},ok=>{direct=ok})}
 setInterval(()=>{if(!document.hidden&&(!direct||!ready||Date.now()-charge>3e5))load()},60000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});
 addEventListener("online",()=>{loadVac();load()});
