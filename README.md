@@ -217,6 +217,12 @@ Restaurer : ouvrir le run de la sauvegarde voulue, copier le numéro à la fin d
 - **Contrôle du site et de la base en service** : workflow **Contrôle de sécurité**, chaque lundi et après chaque mise à jour de la base. À la main : **Actions → Contrôle de sécurité → Run workflow**. Résultat attendu : coche verte et « Tout est bon » dans le résumé. Un ❌ nomme la protection qui manque.
 - Connexion des tâches GitHub à la base : chiffrée, et refusée si le serveur n'est pas celui de Supabase ; certificat de Supabase dans `certs/` (valable jusqu'en avril 2031).
 
+## Données personnelles
+
+- Information des joueurs : bas de page → « Comment ça marche ? » → **🔒 Mes données** (`index.html`). À corriger si un service, une durée ou la visibilité change.
+- Réponses de plus d'un an : effacées automatiquement par les rappels ; les mois plus anciens s'affichent vides.
+- Un joueur demande l'effacement : **Administration → Joueurs → Retirer**, case « Supprimer aussi ses réponses » cochée.
+
 ## Contrôles automatiques
 
 À chaque modification, le workflow **Contrôles** vérifie le calendrier, les rappels, la base (sur une base vide) et la page dans un vrai navigateur. En local : `npm ci`, puis `npm test`.
@@ -258,10 +264,10 @@ Restaurer : ouvrir le run de la sauvegarde voulue, copier le numéro à la fin d
 | Relance non reçue, run vert « Pas de séance » / « tout le monde a répondu » | Comportement normal | Rien à faire |
 | Plus aucune relance après plusieurs semaines | GitHub a désactivé la tâche planifiée (normalement évité par le workflow « Maintien des tâches planifiées », qui les réactive chaque mois) | Actions → Relances WhatsApp → **Enable workflow**, puis Actions → Maintien des tâches planifiées → **Run workflow** |
 | « … est déjà pris » | Même prénom déjà pris | Autre personne : ajouter l'initiale. Même personne sur un autre appareil : ouvrir son lien perso (🔗) ou le demander à l'admin (Joueurs → 🔗) |
-| « … répond déjà depuis un autre appareil » | Joueur connecté sur 2 appareils avant la mise à jour : seul le 1er a gardé l'accès | Ouvrir son lien perso (🔗 sur le 1er appareil) ou admin → Joueurs → 🔗 |
+| « Pour répondre ici en tant que … » | Appareil connecté avant les clés secrètes | Ouvrir son lien perso (🔗 sur l'appareil où il répond) ou admin → Joueurs → 🔗 |
 | « Cet appareil n'est plus reconnu » | Lien changé par l'admin, ou joueur retiré | Admin → Joueurs → 🔗 → envoyer le lien en privé |
 
 ## Limites connues
 
-- Pas de mot de passe joueur : chaque appareil garde une clé secrète du joueur (122 bits aléatoires), exigée par la base pour répondre, modifier ses infos ou se renommer. Un prénom déjà pris est refusé. Le lien perso contient cette clé : à ne jamais poster dans le groupe. Appareils connectés avant cette protection : le 1er à se manifester récupère la clé automatiquement (jusqu'au 1er février 2027), les autres passent par le lien perso.
+- Pas de mot de passe joueur : chaque appareil garde une clé secrète du joueur (122 bits aléatoires), exigée par la base pour répondre, modifier ses infos ou se renommer. Un prénom déjà pris est refusé. Le lien perso contient cette clé : à ne jamais poster dans le groupe. Appareils connectés avant cette protection : lien perso à demander à l'admin (Joueurs → 🔗) ; la récupération automatique est fermée depuis le 25/12/2026, un inconnu pouvait en profiter.
 - Le code admin est mémorisé sur le téléphone de l'administrateur jusqu'à « Quitter le mode administrateur ».

@@ -86,10 +86,11 @@ await bloc("Direct", async () => {   // vrai signal, sur un canal d'essai tiré 
 await bloc("Chiffres", async () => {
   const x = sqlJson(`select json_build_object(
     'joueurs', (select count(*) from joueurs), 'anciens', (select count(*) from joueurs where not remis),
-    'code', (select left(code_hash, 7) from admin), 'age', (select count(*) from reponses where jour < to_char(now() - interval '1 year', 'YYYY-MM-DD')),
+    'code', (select left(code_hash, 7) from admin), 'age', (select count(*) from reponses where jour < to_char(now() - interval '1 year 15 days', 'YYYY-MM-DD')),
     'push', (select count(*) from push_abos), 'noms', (select count(*) from joueurs where nettoyer_nom(nom) <> nom));`);
   info(`Joueurs : ${x.joueurs}, dont ${x.anciens} jamais revenus depuis les clés secrètes. Prénoms contenant un lien ou un caractère invisible : ${x.noms}`);
-  info(`Code administrateur : hachage ${/^\$2[aby]\$1\d/.test(x.code || "") ? "renforcé" : "ancien, renforcé à la prochaine connexion admin"}. Réponses de plus d'un an : ${x.age}`);
+  info(`Code administrateur : hachage ${/^\$2[aby]\$1\d/.test(x.code || "") ? "renforcé" : "ancien, renforcé à la prochaine connexion admin"}`);
+  dire(!x.age, "Réponses de plus d'un an effacées", `${x.age} restante(s)`);
 });
 
 resume(["### Contrôle de sécurité", "", ...lignes, "", ko ? `**${ko} point(s) à corriger**` : "**Tout est bon**"]);

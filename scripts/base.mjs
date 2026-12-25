@@ -37,5 +37,9 @@ export const envois = {
   liberer(jour, ton, canal, cles) {
     if (cles.length) sql(`delete from envois where jour = ${lit(jour)} and ton = ${lit(ton)} and canal = ${lit(canal)} and cle in (${cles.map(lit).join(", ")});`);
   },
-  purger() { sql("delete from envois where le < now() - interval '60 days';"); }
+  /** Ménage à chaque passage : journal de plus de 60 jours, réponses de plus d'un an (durée annoncée aux joueurs, « Mes données »). */
+  purger() {
+    sql(`delete from envois where le < now() - interval '60 days';
+      delete from reponses where jour < to_char((now() at time zone 'Europe/Paris') - interval '1 year', 'YYYY-MM-DD');`);
+  }
 };
