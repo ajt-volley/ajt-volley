@@ -57,5 +57,6 @@ jobs:
           SMTP_USER: ${{ secrets.SMTP_USER }}
           SMTP_PASS: ${{ secrets.SMTP_PASS }}
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-          PGSSLMODE: require   # jamais en clair
+          PGSSLMODE: verify-full   # chiffré, et serveur authentifié
+          PGSSLROOTCERT: certs/supabase-ca.crt
         run: node scripts/relance.mjs

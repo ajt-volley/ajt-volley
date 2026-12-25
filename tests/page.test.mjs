@@ -35,11 +35,11 @@ test("démonstration et Supabase offrent les mêmes fonctions", () => {
   assert.ok(noms("local").length > 20);
   assert.deepEqual(noms("local"), noms("distant"));
 });
-test("actions GitHub épinglées par empreinte, base jamais jointe en clair", () => {
+test("actions GitHub épinglées par empreinte, base jointe seulement si elle est authentifiée", () => {
   for (const f of fs.readdirSync(new URL("../.github/workflows/", import.meta.url))) {
     const y = lire(".github/workflows/" + f);
     for (const [, u] of y.matchAll(/uses: (\S+)/g)) assert.match(u, /^\.\/|@[0-9a-f]{40}$/, f + " : " + u);
-    if (/run: .*(psql|node scripts\/(vapid|cle-apk|relance|sauvegarde|controle))/.test(y)) assert.match(y, /PGSSLMODE: (require|verify-full)/, f);
+    if (/run: .*(psql|node scripts\/(vapid|cle-apk|relance|sauvegarde|controle))/.test(y)) assert.match(y, /PGSSLMODE: verify-full/, f);
   }
 });
 test("aucun secret dans le dépôt", () => {

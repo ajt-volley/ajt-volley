@@ -26,7 +26,8 @@ jobs:
     timeout-minutes: 10
     env:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-      PGSSLMODE: require   # jamais en clair
+      PGSSLMODE: verify-full   # chiffré, et serveur authentifié
+      PGSSLROOTCERT: certs/supabase-ca.crt
       SAUVEGARDE_CLE: ${{ secrets.SAUVEGARDE_CLE }}
     steps:
       - name: Vérifier le secret

@@ -37,7 +37,8 @@ jobs:
       - name: Exécuter supabase.sql
         env:
           DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-          PGSSLMODE: require   # jamais en clair
+          PGSSLMODE: verify-full   # chiffré, et serveur authentifié
+          PGSSLROOTCERT: certs/supabase-ca.crt
         run: psql "$DB_URL" -v ON_ERROR_STOP=1 --single-transaction -f supabase.sql
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce   # v7
         with:
@@ -45,7 +46,8 @@ jobs:
       - name: Clés des notifications (créées une seule fois)
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-          PGSSLMODE: require   # jamais en clair
+          PGSSLMODE: verify-full   # chiffré, et serveur authentifié
+          PGSSLROOTCERT: certs/supabase-ca.crt
         run: node scripts/vapid.mjs
 
   controle:   # la base et le site en service sont-ils bien protégés ? (lecture seule)

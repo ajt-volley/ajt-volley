@@ -1,11 +1,16 @@
-# Mises à jour groupées, une proposition par mois : actions GitHub (épinglées par empreinte) et bibliothèques d'envoi.
+# Une proposition groupée par mois : actions GitHub (épinglées par empreinte) et bibliothèques d'envoi.
+# Changements de version majeure : à la main. Version publiée depuis 14 jours au moins (une version piégée est en général retirée avant).
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }
+    cooldown: { default-days: 14 }
+    ignore: [{ dependency-name: "*", update-types: ["version-update:semver-major"] }]
     groups: { actions: { patterns: ["*"] } }
   - package-ecosystem: npm
     directory: /
     schedule: { interval: monthly }
+    cooldown: { default-days: 14 }
+    ignore: [{ dependency-name: "*", update-types: ["version-update:semver-major"] }]
     groups: { npm: { patterns: ["*"] } }
