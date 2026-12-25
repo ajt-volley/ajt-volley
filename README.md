@@ -83,6 +83,7 @@ Postez le lien dans le groupe WhatsApp « Volley-ball Taillan ». Sur téléphon
 - **Joueur** : « Mon prénom » → prénom → puis **Oui / Non** sur chaque séance. Toucher à nouveau le même bouton retire la réponse.
   « Tout oui / Tout non » répond pour toutes les séances du mois encore sans réponse. Toucher le nombre de présents affiche les noms. Les séances déjà passées du mois sont regroupées sur une ligne « ▸ N séances passées » (la toucher pour les revoir).
   Plusieurs personnes sur un téléphone : toucher son prénom → **👥 Autre personne** ; ensuite, toucher le prénom en haut puis celui de l'autre (« Répondre pour »). ✎ → « Retirer de cet appareil » enlève la personne affichée. Un prénom déjà pris est refusé (ajouter l'initiale : « Isabelle M. ») : personne ne peut répondre à la place d'un autre. Autre appareil (PC, tablette) : toucher son prénom → **🔗 Autre appareil** : son lien perso, à envoyer à soi-même et à ouvrir sur l'autre appareil. L'aide « Comment ça marche ? » en bas de page reprend tout cela pour les joueurs.
+- **Lien du club** : Administration → **Lien du club** → **Envoyer au groupe**, puis épingler le message dans WhatsApp. Il donne accès à la lecture du site (jamais le droit de répondre pour quelqu'un) ; les messages au groupe et les rappels le contiennent déjà. Après le départ d'un membre : **Joueurs inscrits** → **Retirer**, puis **Lien du club** → **Changer le lien** et reposter le nouveau ; les joueurs inscrits n'ont rien à faire.
 - **Partager** : envoie dans WhatsApp le nombre et les noms des présents de la prochaine séance, avec le lien.
 - **Y aller** : itinéraire Google Maps, Waze ou Plans (iPhone) vers le collège.
 - **Administrateur** : bas de page → « Accès administrateur » → code. Un bouton ✎ apparaît sur chaque ligne et ouvre **une seule fenêtre** par séance :
@@ -154,7 +155,7 @@ Dossier `android/`. L'appli ouvre le site dans le navigateur du téléphone (le 
 
 ## Widget Android (appli Claude)
 
-Widget de l'organisateur, posé depuis l'appli Claude sur Android : prochaine séance, nombre de présents, boutons **Oui / Non** sans ouvrir la page. Il ne contient aucune clé : au premier usage, **Relier** puis **Autoriser** ouvre le site, qui demande confirmation au joueur (lien valable 15 min). Le widget reçoit alors un secret à lui, qui ne permet que de répondre Oui/Non pour ce joueur. Pour le couper : Administration → Joueurs inscrits → 🔗 → changer le lien.
+Widget de l'organisateur, posé depuis l'appli Claude sur Android : prochaine séance, nombre de présents, boutons **Oui / Non** sans ouvrir la page. Il ne contient aucune clé : au premier usage, **Relier** puis **Autoriser** ouvre le site, qui demande confirmation au joueur (lien valable 15 min). Le widget reçoit alors un secret à lui, qui ne permet que de lire les séances et de répondre Oui/Non pour ce joueur. Pour le couper : Administration → Joueurs inscrits → 🔗 → changer le lien.
 
 ## Rappels e-mail personnels (Gmail, gratuit)
 

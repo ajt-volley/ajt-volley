@@ -56,6 +56,33 @@ await bloc("Reconnaissance des adresses", async () => {   // sans elle, le bloca
   sql(`delete from widgets where cle is null and code = '${r.code}';`);
   dire(n === "1", "Limites par adresse Internet actives");
 });
+await bloc("Lecture réservée au club", async () => {
+  const lireAvec = async k => (await rest("rest/v1/rpc/club_mois", { method: "POST", body: JSON.stringify({ p_acces: k, p_debut: "2000-01-01", p_fin: "2000-01-02" }) })).json();
+  dire((await lireAvec("00000000-0000-0000-0000-000000000000")).erreur === "ACCES" && (await lireAvec(sql("select code from club;"))).ok === true, "Lecture protégée : ouverte avec le lien du club, refusée sans");
+  const x = sqlJson("select json_build_object('n', count(*), 'vus', count(*) filter (where vu > now() - interval '3 days')) from widgets where cle is not null;");
+  info(`Widgets autorisés : ${x.n}, dont ${x.vus} avec une version de l'appli à jour vue depuis 3 jours`);
+});
+await bloc("Direct", async () => {   // vrai signal, sur un canal d'essai tiré au hasard
+  const canal = "essai-" + crypto.randomUUID(), sujet = "realtime:" + canal;
+  const ws = new WebSocket(`${cfg.supabaseUrl.replace("https:", "wss:")}/realtime/v1/websocket?apikey=${cfg.supabaseKey}&vsn=1.0.0`);
+  try {
+    await new Promise((ok, non) => {
+      const fin = setTimeout(() => non(new Error("aucun signal reçu en 20 s")), 20000), arret = t => { clearTimeout(fin); non(new Error(t)); };
+      ws.onerror = () => arret("connexion refusée");
+      ws.onopen = () => ws.send(JSON.stringify({ topic: sujet, event: "phx_join", ref: "1", join_ref: "1", payload: { config: { broadcast: { ack: false, self: false }, presence: { key: "" }, postgres_changes: [], private: false } } }));
+      ws.onmessage = m => {
+        const x = JSON.parse(m.data);
+        if (x.topic !== sujet) return;
+        if (x.event === "phx_reply" && x.ref === "1") {
+          if (x.payload.status !== "ok") return arret("canal refusé");
+          try { sql(`select realtime.send('{"t":"essai"}'::jsonb, 'maj', '${canal}', false);`); } catch (e) { arret(e.message); }
+        }
+        if (x.event === "broadcast" && x.payload.event === "maj") { clearTimeout(fin); ok(); }
+      };
+    });
+    dire(true, "Direct : le signal de la base arrive aux écrans ouverts");
+  } finally { ws.close(); }
+});
 await bloc("Chiffres", async () => {
   const x = sqlJson(`select json_build_object(
     'joueurs', (select count(*) from joueurs), 'anciens', (select count(*) from joueurs where not remis),

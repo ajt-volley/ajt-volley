@@ -104,7 +104,7 @@ create table if not exists public.push_abos (
 );
 create unique index if not exists push_abos_jeton on public.push_abos(jeton);
 -- Widget d'écran d'accueil (appli Android ou appli Claude) : le widget ne reçoit jamais la clé du joueur, seulement son propre secret,
--- qui ne sert qu'à répondre. code = numéro montré dans le lien d'autorisation ; cle vide = pas encore autorisé (15 min).
+-- qui ne sert qu'à lire les séances et à répondre. code = numéro montré dans le lien d'autorisation ; cle vide = pas encore autorisé (15 min).
 create table if not exists public.widgets (
   secret uuid primary key default gen_random_uuid(),
   code   uuid not null unique default gen_random_uuid(),
@@ -112,6 +112,18 @@ create table if not exists public.widgets (
   cree   timestamptz not null default now()
 );
 alter table public.widgets enable row level security;   -- aucune règle : accès uniquement par les fonctions
+-- Dernière lecture par widget_seances (à un jour près) : montre quels téléphones ont une version à jour de l'appli.
+alter table public.widgets add column if not exists vu timestamptz;
+-- Lien du club : code = clé de lecture du lien #club=<code> posté dans le groupe WhatsApp, à changer si un ancien membre l'a gardé.
+-- canal = nom secret du signal « ça a changé » : inconnu des visiteurs, qui ne peuvent ni l'écouter ni l'imiter.
+create table if not exists public.club (
+  id     int primary key default 1 check (id = 1),
+  code   uuid not null default gen_random_uuid(),
+  canal  uuid not null default gen_random_uuid(),
+  le     timestamptz not null default now()
+);
+alter table public.club enable row level security;   -- aucune règle : accès uniquement par les fonctions
+insert into public.club(id) values (1) on conflict do nothing;
 -- Clés VAPID du site (créées une fois par le workflow « Mise à jour Supabase ») : seule la publique sort, via push_cle().
 create table if not exists public.push_vapid (
   id    int primary key default 1 check (id = 1),
@@ -169,7 +181,7 @@ drop policy if exists "lecture" on public.vacances;
 create policy "lecture" on public.vacances for select to anon, authenticated using (true);
 
 revoke all on public.joueurs, public.reponses, public.seances, public.vacances, public.admin, public.profils, public.renoms,
-  public.push_abos, public.push_vapid, public.envois, public.widgets, public.apk_cle, public.securite from anon, authenticated;
+  public.push_abos, public.push_vapid, public.envois, public.widgets, public.apk_cle, public.securite, public.club from anon, authenticated;
 grant select (cle, nom, cree) on public.joueurs to anon, authenticated;   -- jamais la clé secrète
 grant select on public.reponses to anon, authenticated;   -- écriture via repondre()
 grant select on public.seances, public.vacances to anon, authenticated;   -- écriture via les fonctions admin
@@ -452,8 +464,10 @@ end $$;
 
 -- ---------- Identité d'un joueur : prénom unique + clé secrète gardée par son appareil ----------
 -- Inscription : refuse un prénom déjà pris (« Isabelle » → « Isabelle M. »), renvoie la clé secrète.
+-- p_acces (clé d'un joueur ou code du club) : pas encore exigé, il le sera à la fermeture de la lecture publique.
 -- 60 inscriptions par heure au plus, dont 20 depuis une même adresse : un robot ne peut ni remplir la liste ni bloquer les autres.
-create or replace function public.inscrire(p_nom text) returns json
+drop function if exists public.inscrire(text);
+create or replace function public.inscrire(p_nom text, p_acces uuid default null) returns json
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare n text := nettoyer_nom(p_nom); s uuid;
 begin
@@ -538,6 +552,46 @@ begin
   if v <> 'OK' then return json_build_object('erreur', v); end if;
   return json_build_object('ok', true, 'liste', coalesce((select json_agg(json_build_object('nom', j.nom, 'email', p.email, 'anniv', p.anniv, 'rappel', p.rappel) order by j.nom)
     from profils p join joueurs j on j.cle = p.cle), '[]'::json));
+end $$;
+
+-- ---------- Lecture réservée au club ----------
+-- Vrai pour la clé d'un joueur inscrit ou le code du lien du club. Un joueur retiré perd sa clé ; changer le lien coupe les autres.
+create or replace function public.acces(p_acces uuid) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select exists (select 1 from joueurs where secret = p_acces) or exists (select 1 from club where code = p_acces) $$;
+
+-- Réponses et séances modifiées de p_debut (compris) à p_fin (exclu), et nom du canal du direct.
+create or replace function public.club_mois(p_acces uuid, p_debut text, p_fin text) returns json
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  if not acces(p_acces) then return json_build_object('erreur', 'ACCES'); end if;
+  return json_build_object('ok', true, 'canal', (select canal from club),
+    'reponses', coalesce((select json_agg(json_build_object('cle', cle, 'nom', nom, 'jour', jour, 'statut', statut) order by jour, cle) from reponses where jour >= p_debut and jour < p_fin), '[]'::json),
+    'seances', coalesce((select json_agg(json_build_object('jour', jour, 'annulee', annulee, 'debut', debut, 'fin', fin, 'note', note) order by jour) from seances where jour >= p_debut and jour < p_fin), '[]'::json));
+end $$;
+
+-- Joueurs, anniversaires (prénom + jour-mois) et absences régulières.
+create or replace function public.club_fiches(p_acces uuid) returns json
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  if not acces(p_acces) then return json_build_object('erreur', 'ACCES'); end if;
+  return json_build_object('ok', true,
+    'joueurs', coalesce((select json_agg(json_build_object('cle', cle, 'nom', nom, 'cree', cree) order by nom, cle) from joueurs), '[]'::json),
+    'anniversaires', coalesce((select json_agg(x) from anniversaires() x), '[]'::json),
+    'absences', coalesce((select json_agg(x) from absences() x), '[]'::json));
+end $$;
+
+-- Lien du club pour l'administrateur. p_nouveau = le changer : les appareils qui n'ont que l'ancien ne lisent plus rien,
+-- ceux d'un joueur inscrit continuent avec leur propre clé.
+create or replace function public.admin_club(p_code text, p_nouveau boolean default false) returns json
+language plpgsql security definer set search_path = public, extensions, pg_temp as $$
+declare v text := admin_check(p_code); k uuid;
+begin
+  if v <> 'OK' then return json_build_object('erreur', v); end if;
+  insert into club(id) values (1) on conflict do nothing;
+  if coalesce(p_nouveau, false) then update club set code = gen_random_uuid(), canal = gen_random_uuid(), le = now() where id = 1; end if;
+  select code into k from club where id = 1;
+  return json_build_object('ok', true, 'code', k);
 end $$;
 
 -- Définit ou change le code administrateur : à lancer uniquement depuis le SQL Editor
@@ -630,7 +684,24 @@ language sql stable security definer set search_path = public, pg_temp as $$
     from widgets w left join joueurs j on j.cle = w.cle where w.code = p_code), json_build_object('erreur', 'INCONNU'));
 $$;
 
--- 4. Réponse Oui/Non : le secret ne permet rien d'autre. Séance d'hier à +45 jours.
+-- 4. Séances à venir (120 jours) vues par ce widget : tout ce qu'il affiche, rien de plus (les clés des autres joueurs ne sortent pas).
+create or replace function public.widget_seances(p_secret uuid) returns json
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare c text; n text; aj date := (now() at time zone 'Europe/Paris')::date; a text := aj::text; b text := (aj + 120)::text;
+begin
+  select w.cle, j.nom into c, n from widgets w join joueurs j on j.cle = w.cle where w.secret = p_secret;
+  if c is null then return json_build_object('erreur', 'INCONNU'); end if;
+  update widgets set vu = now() where secret = p_secret and (vu is null or vu < now() - interval '1 day');
+  return json_build_object('cle', c, 'nom', n,
+    'mods', coalesce((select json_agg(json_build_object('jour', jour, 'annulee', annulee, 'debut', debut, 'fin', fin)) from seances where jour >= a and jour < b), '[]'::json),
+    'vac', coalesce((select json_agg(json_build_object('debut', debut, 'fin', fin) order by debut) from vacances), '[]'::json),
+    'moi', coalesce((select json_object_agg(jour, statut) from reponses where cle = c and jour >= a and jour < b), '{}'::json),
+    'oui', coalesce((select json_object_agg(jour, noms) from (select jour, json_agg(nom order by cle) as noms from reponses
+      where statut = 'y' and cle <> c and jour >= a and jour < b group by jour) x), '{}'::json),
+    'jamais', coalesce((select absent from profils where cle = c), -1));
+end $$;
+
+-- 5. Réponse Oui/Non. Séance d'hier à +45 jours.
 create or replace function public.widget_repondre(p_secret uuid, p_jour text, p_statut text) returns json
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare c text; n text; err text := jour_erreur(p_jour, 45);
@@ -643,17 +714,36 @@ begin
   return json_build_object('ok', true, 'nom', n, 'statut', p_statut);
 end $$;
 
+-- ---------- Direct : signal « ça a changé », sans aucun contenu, sur le canal secret du club ----------
+-- Un seul signal par table et par enregistrement. Une panne du direct n'empêche jamais une réponse d'être enregistrée.
+create or replace function public.signaler() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if coalesce(current_setting('volley.signal', true), '') = tg_table_name then return null; end if;
+  perform set_config('volley.signal', tg_table_name, true);
+  perform realtime.send(jsonb_build_object('t', tg_table_name), 'maj', (select canal::text from club where id = 1), false);
+  return null;
+exception when others then return null;
+end $$;
+do $$ declare t text; begin
+  foreach t in array array['reponses', 'seances', 'vacances'] loop
+    execute format('drop trigger if exists signal on public.%I', t);
+    execute format('create trigger signal after insert or update or delete on public.%I for each statement execute function public.signaler()', t);
+  end loop;
+end $$;
+
 revoke all on function public.admin_check(text), public.admin_connexion(text),
   public.admin_seance(text, text, boolean, numeric, numeric, text), public.admin_retablir(text, text),
   public.admin_vacances(text, jsonb), public.admin_supprimer_joueur(text, text, boolean),
   public.admin_reponse(text, text, text, text), public.admin_profils(text),
   public.admin_renommer_joueur(text, text, text), public.renommer_joueur(uuid, text), public.nouveau_nom(text),
   public.joueur_profil(uuid, text, text, smallint, boolean), public.rappel_stop(uuid), public.reponse_mail(uuid, text, text), public.anniversaires(), public.absences(),
-  public.inscrire(text), public.lien_perso(uuid), public.cle_existante(text), public.repondre(uuid, jsonb), public.admin_lien(text, text, boolean),
+  public.inscrire(text, uuid), public.lien_perso(uuid), public.cle_existante(text), public.repondre(uuid, jsonb), public.admin_lien(text, text, boolean),
   public.renommer(text, text), public.definir_code_admin(text), public.jour_erreur(text, int), public.noter(text, text, text, text),
   public.push_cle(), public.push_abonner(uuid, text, text, text), public.push_retirer(uuid, text), public.reponse_push(uuid, text, text),
   public.widget_creer(), public.widget_lier(uuid, uuid), public.widget_etat(uuid), public.widget_repondre(uuid, text, text),
-  public.empreinte(), public.trop(text, int, interval), public.nettoyer_nom(text)
+  public.empreinte(), public.trop(text, int, interval), public.nettoyer_nom(text),
+  public.acces(uuid), public.signaler(), public.club_mois(uuid, text, text), public.club_fiches(uuid), public.admin_club(text, boolean), public.widget_seances(uuid)
   from public, anon, authenticated;
 grant execute on function public.admin_connexion(text),
   public.admin_seance(text, text, boolean, numeric, numeric, text), public.admin_retablir(text, text),
@@ -661,9 +751,10 @@ grant execute on function public.admin_connexion(text),
   public.admin_reponse(text, text, text, text), public.admin_profils(text),
   public.admin_renommer_joueur(text, text, text), public.renommer_joueur(uuid, text), public.nouveau_nom(text),
   public.joueur_profil(uuid, text, text, smallint, boolean), public.rappel_stop(uuid), public.reponse_mail(uuid, text, text), public.anniversaires(), public.absences(),
-  public.inscrire(text), public.lien_perso(uuid), public.cle_existante(text), public.repondre(uuid, jsonb), public.admin_lien(text, text, boolean),
+  public.inscrire(text, uuid), public.lien_perso(uuid), public.cle_existante(text), public.repondre(uuid, jsonb), public.admin_lien(text, text, boolean),
   public.push_cle(), public.push_abonner(uuid, text, text, text), public.push_retirer(uuid, text), public.reponse_push(uuid, text, text),
-  public.widget_creer(), public.widget_lier(uuid, uuid), public.widget_etat(uuid), public.widget_repondre(uuid, text, text)
+  public.widget_creer(), public.widget_lier(uuid, uuid), public.widget_etat(uuid), public.widget_repondre(uuid, text, text),
+  public.club_mois(uuid, text, text), public.club_fiches(uuid), public.admin_club(text, boolean), public.widget_seances(uuid)
   to anon, authenticated;
 
 -- ---------- Mises à jour en direct sur les écrans ouverts ----------

@@ -3,6 +3,8 @@ import fs from "node:fs";
 import { JOURS, dow, jourMois, dateLongue, hhs } from "../js/calendrier.js";
 
 export const SITE = process.env.SITE_URL || "https://ajt-volley.github.io/ajt-volley/";
+/** Adresse pour le groupe : avec le code du club, elle ouvre aussi le site aux nouveaux. */
+export const lienClub = code => SITE + (code ? "#club=" + code : "");
 const MAX_NOMS = 25;
 
 // Textes : scripts/textes-relances.json (ton amical, plusieurs tournures pour ne pas lasser).
@@ -13,18 +15,18 @@ const remplir = (t, v) => String(t).replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[
 const tirer = (L, d) => Array.isArray(L) ? L[jourMois(d) % L.length] : L;
 const plage = r => `${hhs(r[0])}–${hhs(r[1])}`;
 
-export function composer({ ton, jour, r, oui, non, sans, anniv = [] }) {
+export function composer({ ton, jour, r, oui, non, sans, anniv = [], lien = SITE }) {
   const v = { date: dateLongue(jour), heures: plage(r), oui, non, attente: sans.length };
   const noms = sans.slice(0, MAX_NOMS).join(", ") + (sans.length > MAX_NOMS ? ` +${sans.length - MAX_NOMS}` : "");
   const L = [remplir(T.titres[ton] || T.titres.veille, v), remplir(T.compteur, v)];
   if (sans.length) L.push(`${remplir(tirer(T.phrases[ton] || T.phrases.veille, jour), v)} : ${noms}`);
   if (anniv.length) L.push(remplir(tirer(T.anniversaire, jour), { ...v, noms: anniv.join(", ") }));
-  L.push("👉 " + SITE);
+  L.push("👉 " + lien);
   return L.join("\n");
 }
 
-export function composerAnniv({ jour, anniv }) {
-  return remplir(tirer(T.anniversaireSeul, jour), { date: dateLongue(jour), noms: anniv.join(", ") }) + "\n👉 " + SITE;
+export function composerAnniv({ jour, anniv, lien = SITE }) {
+  return remplir(tirer(T.anniversaireSeul, jour), { date: dateLongue(jour), noms: anniv.join(", ") }) + "\n👉 " + lien;
 }
 
 const echap = t => String(t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

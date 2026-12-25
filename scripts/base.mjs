@@ -1,4 +1,4 @@
-// Accès à la base pour les scripts : lecture publique (API REST, clé publique) et accès complet (psql, SUPABASE_DB_URL).
+// Accès à la base pour les scripts : psql, avec SUPABASE_DB_URL.
 import { execFileSync } from "node:child_process";
 
 export const lit = t => "'" + String(t).replace(/'/g, "''") + "'";
@@ -17,37 +17,12 @@ export function sql(q) {
 }
 export const sqlJson = q => JSON.parse(sql(q) || "null");
 
-/** Client REST public, avec 3 essais (coupure passagère) et lecture page par page (1000 lignes au plus par réponse). */
-export function clientPublic({ supabaseUrl, supabaseKey }, attente = 3000) {
-  if (!supabaseUrl || !supabaseKey) throw new Error("config.js : supabaseUrl / supabaseKey vides.");
-  const PAGE = 1000;
-  async function appel(chemin, options = {}) {
-    for (let i = 1; ; i++) {
-      let r, err;
-      try {
-        r = await fetch(`${supabaseUrl}/rest/v1/${chemin}`, { ...options, signal: AbortSignal.timeout(20000),
-          headers: { apikey: supabaseKey, "Content-Type": "application/json" } });
-      } catch (e) { err = e.message; }
-      if (r && r.ok) return r.json();
-      if (r && r.status < 500 && r.status !== 429) throw Object.assign(new Error(`Supabase ${chemin.split("?")[0]} : HTTP ${r.status}`), { status: r.status });
-      if (i >= 3) throw new Error(`Supabase ${chemin.split("?")[0]} : ${err || "HTTP " + r.status}`);
-      await new Promise(ok => setTimeout(ok, attente * i));
-    }
+/** Lecture seule, avec 3 essais : GitHub lance peu de passages, une coupure passagère ne doit pas en gâcher un. */
+export function lire(q, attente = 3000, executer = sqlJson) {
+  for (let i = 1; ; i++) {
+    try { return executer(q); }
+    catch (e) { if (i >= 3) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, attente * i); }
   }
-  return {
-    async lire(table, query, ordre) {
-      const out = [];
-      for (let i = 0; ; i += PAGE) {
-        const L = await appel(`${table}?${query}&order=${ordre}&limit=${PAGE}&offset=${i}`);
-        out.push(...L);
-        if (L.length < PAGE) return out;
-      }
-    },
-    async rpc(f) {
-      try { return await appel(`rpc/${f}`, { method: "POST", body: "{}" }); }
-      catch (e) { if (e.status === 404) return []; throw e; }   // fonction pas encore créée
-    }
-  };
 }
 
 /** Journal des envois (table envois) : réserve AVANT d'envoyer, donc jamais deux fois le même rappel. */

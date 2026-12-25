@@ -26,10 +26,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Volley AJT">
-<link rel="stylesheet" href="app.css?v=30">
+<link rel="stylesheet" href="app.css?v=31">
 <script src="js/supabase-2.119.2.js" defer></script>
 <script src="config.js" defer></script>
-<script type="module" src="app.js?v=30"></script>
+<script type="module" src="app.js?v=31"></script>
 </head>
 <body>
 <header>
@@ -248,8 +248,19 @@
  <p class="hint">Touche ✎ sur une séance : une seule fenêtre pour cocher Oui ou Non à la place des joueurs, annuler la séance ou changer l'horaire. Les flèches ‹ › passent à la séance précédente ou suivante.</p>
  <button class="mitem" type="button" id="admwa"><span class="mi" aria-hidden="true">💬</span><span class="ml">Message au groupe WhatsApp<small>Relance, annulation, info libre</small></span><span class="chev" aria-hidden="true">›</span></button>
  <button class="mitem" type="button" id="admjou"><span class="mi" aria-hidden="true">👥</span><span class="ml">Joueurs inscrits<small>Anniversaires, e-mails</small></span><span class="chev" aria-hidden="true">›</span></button>
+ <button class="mitem" type="button" id="admclub"><span class="mi" aria-hidden="true">🔗</span><span class="ml">Lien du club<small>À épingler dans le groupe WhatsApp</small></span><span class="chev" aria-hidden="true">›</span></button>
  <button class="mitem" type="button" id="admvac"><span class="mi" aria-hidden="true">🏖️</span><span class="ml">Calendrier<small id="admvacs">Vacances, jours fériés et ponts</small></span><span class="chev" aria-hidden="true">›</span></button>
  <button class="btn quit" type="button" id="admquit">Quitter le mode administrateur</button>
+</div></dialog>
+
+<dialog id="cdlg" aria-labelledby="cdt"><div class="dl">
+ <h3><button class="back" type="button" data-back aria-label="Retour au menu Administration">‹</button><span class="ttl" id="cdt">Lien du club</span><button class="x" data-close aria-label="Fermer">×</button></h3>
+ <p>Poste ce lien dans le groupe WhatsApp et <b>épingle-le</b>. Bientôt, seuls les joueurs déjà inscrits et les appareils qui l'ont ouvert une fois verront les prénoms et les présences.</p>
+ <input id="curl" class="plink" readonly aria-label="Lien du club">
+ <div class="pab"><button class="btn wa" type="button" id="cwa">Envoyer au groupe</button><button class="btn ghost" type="button" id="ccopy">Copier</button></div>
+ <button class="lnk" type="button" id="cnew"></button>
+ <p class="hint">Tes messages au groupe et les rappels le contiennent déjà.</p>
+ <p class="err" id="cerr" role="alert"></p>
 </div></dialog>
 
 <dialog id="wdlg" aria-labelledby="wdt"><div class="dl">

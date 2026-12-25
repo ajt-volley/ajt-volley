@@ -7,8 +7,8 @@ import fs from "node:fs";
 import vm from "node:vm";
 import { creerCalendrier, annivDe, addD, dow } from "../js/calendrier.js";
 import { CRENEAUX, paris, dus } from "./creneaux.mjs";
-import { T, composer, composerAnniv, composerMail, composerPush } from "./messages.mjs";
-import { clientPublic, envois, sql, sqlJson } from "./base.mjs";
+import { T, composer, composerAnniv, composerMail, composerPush, lienClub } from "./messages.mjs";
+import { envois, lire, lit, sql, sqlJson } from "./base.mjs";
 import { telegram, envoyerMail, fermerMail, diagSmtp, aideSmtp, smtpUser, pousser, sansAdresse } from "./canaux.mjs";
 import { resume } from "./journal.mjs";
 
@@ -93,20 +93,18 @@ async function canal(nom, fn, { ton, jour }) {
 
 // ---------- un créneau, du début à la fin ----------
 async function traiter(c, p, { cfg, test }) {
-  const cal = creerCalendrier(cfg), sb = clientPublic(cfg);
-  const [modsL, vac, annivs] = await Promise.all([
-    sb.lire("seances", `jour=gte.${addD(p.jour, -4)}&jour=lte.${addD(p.jour, 12)}&select=*`, "jour"),
-    sb.lire("vacances", "select=nom,debut,fin", "debut"), sb.rpc("anniversaires")]);
+  const cal = creerCalendrier(cfg), liste = q => `coalesce((select json_agg(x) from (${q}) x), '[]'::json)`;
+  const { seances, vac, annivs, code } = lire(`select json_build_object(
+    'seances', ${liste(`select jour, annulee, debut, fin, note from seances where jour between ${lit(addD(p.jour, -4))} and ${lit(addD(p.jour, 12))}`)},
+    'vac', ${liste("select nom, debut, fin from vacances order by debut")}, 'annivs', ${liste("select * from anniversaires()")}, 'code', (select code from club));`);
   if (vac.length) cal.vacances = vac;
-  const mods = Object.fromEntries(modsL.map(m => [m.jour, m]));
+  const mods = Object.fromEntries(seances.map(m => [m.jour, m])), lien = lienClub(code);
   const { rien, jour, r } = viser(c, p, cal, mods, test);
   if (rien) return resume([rien]);
 
-  const [joueurs, reponses, recents, absences] = await Promise.all([
-    sb.lire("joueurs", "select=cle,nom,cree", "cle"),
-    sb.lire("reponses", `jour=eq.${jour}&select=cle,statut`, "cle"),
-    sb.lire("reponses", `jour=gte.${addD(jour, -HABITUE_JOURS)}&jour=lt.${jour}&select=cle`, "jour,cle"),
-    sb.rpc("absences")]);
+  const { joueurs, reponses, recents, absences } = lire(`select json_build_object(
+    'joueurs', ${liste("select cle, nom, cree from joueurs")}, 'reponses', ${liste(`select cle, statut from reponses where jour = ${lit(jour)}`)},
+    'recents', ${liste(`select distinct cle from reponses where jour >= ${lit(addD(jour, -HABITUE_JOURS))} and jour < ${lit(jour)}`)}, 'absences', ${liste("select * from absences()")});`);
   const n = compter({ jour, joueurs, reponses, recents, absences }), { oui, non, sans } = n;
   const anniv = annivDe(jour, annivs, j => !!cal.seance(j, mods[j]));
 
@@ -114,9 +112,9 @@ async function traiter(c, p, { cfg, test }) {
   if (oui >= ASSEZ || !sans.length) {
     const pourquoi = oui >= ASSEZ ? `déjà ${oui} oui (seuil ${ASSEZ})` : `tout le monde a répondu (${oui} oui, ${non} non)`;
     if (!(anniv.length && c.ton === "veille")) return resume([`Séance du ${jour} : ${pourquoi}. Pas de relance.`]);
-    texte = composerAnniv({ jour, anniv });   // pas de relance, mais on n'oublie pas l'anniversaire
+    texte = composerAnniv({ jour, anniv, lien });   // pas de relance, mais on n'oublie pas l'anniversaire
   } else {
-    texte = composer({ ton: c.ton, jour, r, oui, non, sans: sans.map(j => j.nom), anniv });
+    texte = composer({ ton: c.ton, jour, r, oui, non, sans: sans.map(j => j.nom), anniv, lien });
     if (!test) {
       const x = { ton: c.ton, jour, r, oui, non, sans, h: p.h };
       await canal("E-mails", () => rappelsMail(x), x);
