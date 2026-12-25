@@ -16,7 +16,7 @@ before(async () => {
     const f = q.url.split("?")[0].replace(/\/$/, "/index.html"), p = path.join(RACINE, path.normalize(f));
     if (!fs.existsSync(p)) { r.writeHead(404).end(); return; }
     r.writeHead(200, { "Content-Type": MIME[path.extname(p)] || "text/plain", "Cache-Control": "no-store" });
-    r.end(f === "/config.js" ? CONFIG.replace(/supabaseUrl: ".*?"/, `supabaseUrl: "${demo ? "" : "https://test.supabase.co"}"`) : fs.readFileSync(p));
+    r.end(f === "/config.js" ? CONFIG.replace(/supabaseUrl: ".*?"/, `supabaseUrl: "${demo ? "" : "https://test.supabase.co"}"`) : f === "/index.html" ? fs.readFileSync(p, "utf8").replace(/[a-z]+\.supabase\.co/g, "test.supabase.co") : fs.readFileSync(p));
   });
   await new Promise(ok => serveur.listen(0, ok));
   url = `http://localhost:${serveur.address().port}/`;
@@ -69,6 +69,14 @@ test("démonstration : admin annule une séance, change une réponse, ajoute des
   const l = page.locator(".vrow").last(); await l.locator(".vn").fill("Tournoi"); await l.locator(".vb").fill("2027-01-18"); await l.locator(".vf").fill("2027-01-25");
   await page.click("#vsave"); await page.waitForSelector("#list :text('Vacances de Tournoi')");
   assert.deepEqual(erreurs, []); await ctx.close();
+});
+
+test("page cachée dans un autre site : rien à toucher", async () => {
+  demo = true;
+  const { page, ctx } = await ouvrir();
+  await page.route("**/autre.html", r => r.fulfill({ contentType: "text/html", body: `<iframe src="${url}"></iframe>` })); await page.goto(url + "autre.html");
+  const f = page.frameLocator("iframe"); await f.locator("text=Ouvrir le site du volley").waitFor();
+  assert.equal(await f.locator("button").count(), 0); await ctx.close();
 });
 
 // ---------- faux serveur Supabase (API REST), pour tester js/api.js comme en vrai ----------

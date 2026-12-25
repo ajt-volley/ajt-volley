@@ -4,10 +4,10 @@ name: Appli Android
 
 on:
   pull_request:
-    paths: &chemins [android/**, config.js, js/calendrier.js, icon-maskable.png, scripts/cle-apk.mjs, .github/workflows/apk.yml]
+    paths: [android/**, config.js, js/calendrier.js, icon-maskable.png, scripts/cle-apk.mjs, .github/workflows/apk.yml]
   push:
     branches: [main]
-    paths: *chemins
+    paths: [android/**, config.js, js/calendrier.js, icon-maskable.png, scripts/cle-apk.mjs]   # pas ce fichier : ce serait une mise à jour inutile pour les joueurs
   workflow_dispatch:
 
 concurrency:
@@ -35,17 +35,17 @@ jobs:
         ports: ["5432:5432"]
         options: --health-cmd "pg_isready -U postgres" --health-interval 3s --health-timeout 3s --health-retries 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce   # v7
         with:
           node-version: 22
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961   # v5
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v5
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c   # v5
         with:
           gradle-version: "8.13"
       - name: Compiler (serveur d'essai)
@@ -71,7 +71,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: Essai de bout en bout
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d   # v2
         with:
           api-level: ${{ matrix.api }}
           target: google_apis
@@ -81,31 +81,30 @@ jobs:
       - name: Journal du serveur d'essai
         if: always()
         run: sort serveur.log | uniq -c
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7
         if: always()
         with:
           name: captures-${{ matrix.api }}
           path: captures
           retention-days: 7
 
-  publier:
+  # Compilation et signature sur deux machines séparées : Gradle et ses modules (téléchargés) n'approchent ni la base ni la clé.
+  compiler:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    permissions:
-      contents: write   # créer la version dans Releases
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce   # v7
         with:
           node-version: 22
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961   # v5
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v5
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c   # v5
         with:
           gradle-version: "8.13"
       - run: node android/preparer.mjs
@@ -113,15 +112,44 @@ jobs:
         env:
           NUMERO: ${{ github.run_number }}
         run: gradle -p android assembleRelease --console=plain
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7
+        with:
+          name: apk-non-signe
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          retention-days: 1
+          if-no-files-found: error
+
+  publier:
+    needs: compiler
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write   # créer la version dans Releases
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce   # v7
+        with:
+          node-version: 22
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961   # v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333   # v8
+        with:
+          name: apk-non-signe
+          path: ${{ runner.temp }}/apk
       - name: Clé de signature (créée une seule fois)
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          PGSSLMODE: require   # jamais en clair
         run: node scripts/cle-apk.mjs "$RUNNER_TEMP"
       - name: Signer et vérifier
         run: |
           S=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
           "$S/apksigner" sign --ks "$RUNNER_TEMP/cle.p12" --ks-key-alias ajt --ks-pass "file:$RUNNER_TEMP/cle.mdp" \
-            --out volley-ajt.apk android/app/build/outputs/apk/release/app-release-unsigned.apk
+            --out volley-ajt.apk "$RUNNER_TEMP/apk/app-release-unsigned.apk"
           "$S/apksigner" verify --print-certs volley-ajt.apk | grep 'SHA-256' | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Publier
         env:

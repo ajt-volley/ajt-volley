@@ -135,6 +135,18 @@ create table if not exists public.envois (
   le     timestamptz not null default now(),
   primary key (jour, ton, canal, cle)
 );
+-- Mémoire de sécurité (15 min à 30 jours) : qui = empreinte de l'adresse Internet (jamais l'adresse elle-même), vide si inconnue.
+-- admin_ok = connexion admin réussie, admin_ko = code faux, admin_bloque = blocage (alerte Telegram), inscrire / widget / cle = demandes.
+create table if not exists public.securite (
+  quoi  text not null,
+  qui   text not null default '',
+  le    timestamptz not null default now()
+);
+create index if not exists securite_qui on public.securite(quoi, qui, le);
+alter table public.securite enable row level security;   -- aucune règle : accès uniquement par les fonctions
+-- Sel secret des empreintes : sans lui, impossible de retrouver une adresse à partir de son empreinte.
+alter table public.admin add column if not exists sel uuid default gen_random_uuid();
+update public.admin set sel = gen_random_uuid() where sel is null;
 alter table public.envois     enable row level security;   -- aucune règle : accès uniquement par le script de rappel
 alter table public.push_abos  enable row level security;   -- aucune règle : accès uniquement par les fonctions
 alter table public.push_vapid enable row level security;
@@ -157,34 +169,70 @@ drop policy if exists "lecture" on public.vacances;
 create policy "lecture" on public.vacances for select to anon, authenticated using (true);
 
 revoke all on public.joueurs, public.reponses, public.seances, public.vacances, public.admin, public.profils, public.renoms,
-  public.push_abos, public.push_vapid, public.envois, public.widgets, public.apk_cle from anon, authenticated;
+  public.push_abos, public.push_vapid, public.envois, public.widgets, public.apk_cle, public.securite from anon, authenticated;
 grant select (cle, nom, cree) on public.joueurs to anon, authenticated;   -- jamais la clé secrète
 grant select on public.reponses to anon, authenticated;   -- écriture via repondre()
 grant select on public.seances, public.vacances to anon, authenticated;   -- écriture via les fonctions admin
 
 -- ---------- Fonctions administrateur ----------
+-- Empreinte de l'adresse Internet du visiteur (IPv6 : son réseau /64), ou null si elle est inconnue.
+-- cf-connecting-ip est posé par le pare-feu de Supabase (Cloudflare) : le visiteur ne peut pas le falsifier.
+create or replace function public.empreinte() returns text
+language plpgsql stable security definer set search_path = public, extensions, pg_temp as $$
+declare a inet; s uuid := (select sel from admin where id = 1);
+begin
+  a := nullif(nullif(current_setting('request.headers', true), '')::json->>'cf-connecting-ip', '')::inet;
+  if a is null or s is null then return null; end if;
+  return encode(digest(s::text || host(network(set_masklen(a, case family(a) when 6 then 64 else 32 end))), 'sha256'), 'hex');
+exception when others then return null;   -- adresse illisible : seules les limites communes s'appliquent
+end $$;
+
+-- Vrai si cette adresse a déjà fait p_max demandes de ce type pendant p_duree ; sinon la demande est comptée.
+create or replace function public.trop(p_quoi text, p_max int, p_duree interval) returns boolean
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare q text := empreinte();
+begin
+  if q is null then return false; end if;
+  if (select count(*) from securite where quoi = p_quoi and qui = q and le > now() - p_duree) >= p_max then return true; end if;
+  delete from securite where le < now() - interval '30 days';
+  insert into securite(quoi, qui) values (p_quoi, q);
+  return false;
+end $$;
+
 -- Vérifie le code (5 erreurs => blocage 15 min). Renvoie 'OK', 'CODE', 'BLOQUE' ou 'PAS_DE_CODE'.
+-- Une adresse d'où l'admin s'est connecté depuis moins de 30 jours a son propre compteur : un inconnu qui tape
+-- des codes au hasard ne peut plus bloquer l'admin. Toutes les adresses inconnues partagent le même compteur.
 create or replace function public.admin_check(p_code text) returns text
-language plpgsql security definer set search_path = public, extensions as $$
-declare r admin%rowtype;
+language plpgsql security definer set search_path = public, extensions, pg_temp as $$
+declare r admin%rowtype; q text := empreinte(); connue boolean; n int;
 begin
   select * into r from admin where id = 1 for update;
   if not found then return 'PAS_DE_CODE'; end if;
-  if r.bloque_jusqua is not null and r.bloque_jusqua > now() then return 'BLOQUE'; end if;
+  connue := q is not null and exists (select 1 from securite where quoi = 'admin_ok' and qui = q and le > now() - interval '30 days');
+  if connue then
+    n := (select count(*) from securite where quoi = 'admin_ko' and qui = q and le > now() - interval '15 minutes');
+    if n >= 5 then return 'BLOQUE'; end if;
+  elsif r.bloque_jusqua is not null and r.bloque_jusqua > now() then return 'BLOQUE';
+  else n := r.echecs; end if;
   if r.code_hash <> crypt(coalesce(p_code, ''), r.code_hash) then
-    if r.echecs + 1 >= 5 then
-      update admin set echecs = 0, bloque_jusqua = now() + interval '15 minutes' where id = 1;
-      return 'BLOQUE';
-    end if;
-    update admin set echecs = r.echecs + 1 where id = 1;
-    return 'CODE';
+    if connue then insert into securite(quoi, qui) values ('admin_ko', q);
+    elsif n + 1 >= 5 then update admin set echecs = 0, bloque_jusqua = now() + interval '15 minutes' where id = 1;
+    else update admin set echecs = n + 1 where id = 1; end if;
+    if n + 1 < 5 then return 'CODE'; end if;
+    insert into securite(quoi, qui) values ('admin_bloque', coalesce(q, ''));
+    return 'BLOQUE';
   end if;
-  update admin set echecs = 0, bloque_jusqua = null where id = 1;
+  if connue then delete from securite where quoi = 'admin_ko' and qui = q;
+  else update admin set echecs = 0, bloque_jusqua = null where id = 1; end if;
+  delete from securite where (quoi = 'admin_ok' and qui = q) or le < now() - interval '30 days';
+  if q is not null then insert into securite(quoi, qui) values ('admin_ok', q); end if;
+  -- ancien hachage trop rapide à casser si la base fuyait : renforcé à la première connexion réussie, même code
+  if r.code_hash !~ '^\$2[aby]\$1[0-9]\$' then update admin set code_hash = crypt(p_code, gen_salt('bf', 10)) where id = 1; end if;
   return 'OK';
 end $$;
 
 create or replace function public.admin_connexion(p_code text) returns json
-language plpgsql security definer set search_path = public, extensions as $$
+language plpgsql security definer set search_path = public, extensions, pg_temp as $$
 declare v text := admin_check(p_code);
 begin
   return case when v = 'OK' then json_build_object('ok', true) else json_build_object('erreur', v) end;
@@ -193,7 +241,7 @@ end $$;
 drop function if exists public.admin_seance(text, text, boolean, numeric, numeric, text);
 create function public.admin_seance(p_code text, p_jour text, p_annulee boolean,
   p_debut numeric, p_fin numeric, p_note text) returns json
-language plpgsql security definer set search_path = public, extensions as $$
+language plpgsql security definer set search_path = public, extensions, pg_temp as $$
 declare v text := admin_check(p_code);
 begin
   if v <> 'OK' then return json_build_object('erreur', v); end if;
@@ -207,7 +255,7 @@ exception when check_violation or invalid_text_representation then
 end $$;
 
 create or replace function public.admin_retablir(p_code text, p_jour text) returns json
-language plpgsql security definer set search_path = public, extensions as $$
+language plpgsql security definer set search_path = public, extensions, pg_temp as $$
 declare v text := admin_check(p_code);
 begin
   if v <> 'OK' then return json_build_object('erreur', v); end if;
@@ -216,7 +264,7 @@ begin
 end $$;
 
 create or replace function public.admin_vacances(p_code text, p_liste jsonb) returns json
-language plpgsql security definer set search_path = public, extensions as $$
+language plpgsql security definer set search_path = public, extensions, pg_temp as $$
 declare v text := admin_check(p_code); e jsonb;
 begin
   if v <> 'OK' then return json_build_object('erreur', v); end if;
@@ -233,7 +281,7 @@ exception when check_violation or not_null_violation or unique_violation then
 end $$;
 
 create or replace function public.admin_supprimer_joueur(p_code text, p_cle text, p_reponses boolean) returns json
-language plpgsql security definer set search_path = public, extensions as $$
+language plpgsql security definer set search_path = public, extensions, pg_temp as $$
 declare v text := admin_check(p_code);
 begin
   if v <> 'OK' then return json_build_object('erreur', v); end if;
@@ -244,12 +292,20 @@ begin
   return json_build_object('ok', true);
 end $$;
 
+-- Prénom nettoyé : espaces en trop et caractères invisibles retirés (ils permettraient un faux « Paul » identique à l'œil).
+-- Vide si c'est un lien Internet : les prénoms sont repris dans les messages envoyés au groupe WhatsApp.
+create or replace function public.nettoyer_nom(p_nom text) returns text
+language sql immutable set search_path = public, pg_temp as $$
+  select case when n ~* '://|www\.|[[:alnum:]-]\.(com|fr|net|org|eu|io|co|me|ly|gg|info|biz|app|dev|site|online|shop|store|link|click|xyz|top|live|ru|cn|tk|gl|cc)([/:?#[:space:]]|$)' then '' else n end
+  from (select btrim(regexp_replace(regexp_replace(regexp_replace(normalize(coalesce(p_nom, ''), NFC), '\s+', ' ', 'g'),
+    '[\u0001-\u001F\u007F-\u009F\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u200B-\u200F\u2028-\u202E\u2060-\u206F\u2800\u3164\uFEFF\uFFA0]', '', 'g'), ' +', ' ', 'g')) as n) x $$;
+
 -- ---------- Renommer un joueur (« Carlos » → « Carlos L. ») ----------
 -- Garde réponses, profil (anniversaire, e-mail, rappels, jeton des e-mails) ; refuse un nom déjà pris.
 -- Interne (non exposée) : appelée par renommer_joueur (le joueur) et admin_renommer_joueur.
 create or replace function public.renommer(p_cle text, p_nom text) returns json
-language plpgsql security definer set search_path = public as $$
-declare n text := regexp_replace(btrim(coalesce(p_nom, '')), '\s+', ' ', 'g'); c text := lower(n);
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare n text := nettoyer_nom(p_nom); c text := lower(n);
 begin
   if char_length(n) not between 1 and 40 then return json_build_object('erreur', 'INVALIDE'); end if;
   if not exists (select 1 from joueurs where cle = p_cle) then return json_build_object('erreur', 'INCONNU'); end if;
@@ -275,7 +331,7 @@ end $$;
 
 drop function if exists public.renommer_joueur(text, text);
 create or replace function public.renommer_joueur(p_jeton uuid, p_nom text) returns json
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public, pg_temp as $$
 declare c text := (select cle from joueurs where secret = p_jeton);
 begin
   if c is null then return json_build_object('erreur', 'JETON'); end if;
@@ -283,7 +339,7 @@ begin
 end $$;
 
 create or replace function public.admin_renommer_joueur(p_code text, p_cle text, p_nom text) returns json
-language plpgsql security definer set search_path = public, extensions as $$
+language plpgsql security definer set search_path = public, extensions, pg_temp as $$
 declare v text := admin_check(p_code);
 begin
   if v <> 'OK' then return json_build_object('erreur', v); end if;
@@ -292,12 +348,12 @@ end $$;
 
 -- Nouveau prénom d'un joueur renommé (null si inconnu) : met à jour les téléphones restés sur l'ancien.
 create or replace function public.nouveau_nom(p_cle text) returns json
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public, pg_temp as $$
   select json_build_object('cle', j.cle, 'nom', j.nom) from renoms r join joueurs j on j.cle = r.nouveau where r.ancien = p_cle $$;
 
 -- Modifie (ou efface si p_statut est vide) la réponse d'un joueur pour une séance, même passée.
 create or replace function public.admin_reponse(p_code text, p_cle text, p_jour text, p_statut text) returns json
-language plpgsql security definer set search_path = public, extensions as $$
+language plpgsql security definer set search_path = public, extensions, pg_temp as $$
 declare v text := admin_check(p_code); n text;
 begin
   if v <> 'OK' then return json_build_object('erreur', v); end if;
@@ -323,11 +379,13 @@ drop function if exists public.joueur_profil(text, text, text, smallint);
 drop function if exists public.joueur_profil(text, text, text, smallint, boolean);
 -- p_rappel : true = accepte les rappels e-mail, false = refuse, null = inchangé (pas touché sur ce téléphone).
 create or replace function public.joueur_profil(p_jeton uuid, p_email text, p_anniv text, p_absent smallint default null, p_rappel boolean default null) returns json
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public, pg_temp as $$
 declare e text := nullif(lower(btrim(coalesce(p_email, ''))), ''); a text := nullif(btrim(coalesce(p_anniv, '')), '');
   p_cle text := (select cle from joueurs where secret = p_jeton);
 begin
   if p_cle is null then return json_build_object('erreur', 'JETON'); end if;
+  -- 5 joueurs au plus pour une même adresse (famille) : personne ne peut faire inonder la boîte d'un tiers de rappels
+  if (select count(*) from profils where email = e and cle <> p_cle) >= 5 then return json_build_object('erreur', 'INVALIDE'); end if;
   if e is null and a is null and p_absent is null then
     delete from profils where cle = p_cle;
   else
@@ -346,7 +404,7 @@ end $$;
 -- Vrai si p_jour est une vraie date « AAAA-MM-JJ », entre hier et p_max jours (heure de Paris).
 -- Renvoie null si tout va bien, sinon le code d'erreur INVALIDE ou DATE.
 create or replace function public.jour_erreur(p_jour text, p_max int) returns text
-language plpgsql stable set search_path = public as $$
+language plpgsql stable set search_path = public, pg_temp as $$
 declare d date; aj date := (now() at time zone 'Europe/Paris')::date;
 begin
   if coalesce(p_jour, '') !~ '^\d{4}-\d{2}-\d{2}$' then return 'INVALIDE'; end if;
@@ -357,7 +415,7 @@ end $$;
 
 -- Écrit la réponse d'un joueur déjà identifié (statut null = effacer).
 create or replace function public.noter(p_cle text, p_nom text, p_jour text, p_statut text) returns void
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public, pg_temp as $$
 begin
   if p_statut is null then delete from reponses where cle = p_cle and jour = p_jour; return; end if;
   insert into reponses(cle, nom, jour, statut, maj) values (p_cle, p_nom, p_jour, p_statut, now())
@@ -366,7 +424,7 @@ end $$;
 
 -- Désinscription en un clic (lien ?stop=<jeton> de chaque e-mail) : renvoie la clé pour mettre à jour le téléphone.
 create or replace function public.rappel_stop(p_jeton uuid) returns json
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public, pg_temp as $$
 declare c text;
 begin
   update profils set rappel = false, rappel_le = null where jeton = p_jeton returning cle into c;
@@ -378,7 +436,7 @@ end $$;
 -- Le jeton (secret, 122 bits aléatoires) désigne un seul joueur : impossible de répondre pour un autre.
 -- p_statut null = simple lecture (prénom + réponse actuelle), sans rien écrire. Séance limitée à hier → +45 jours.
 create or replace function public.reponse_mail(p_jeton uuid, p_jour text, p_statut text default null) returns json
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public, pg_temp as $$
 declare c text; n text; s text; err text := jour_erreur(p_jour, 45);
 begin
   select p.cle, j.nom into c, n from profils p join joueurs j on j.cle = p.cle where p.jeton = p_jeton;
@@ -394,14 +452,14 @@ end $$;
 
 -- ---------- Identité d'un joueur : prénom unique + clé secrète gardée par son appareil ----------
 -- Inscription : refuse un prénom déjà pris (« Isabelle » → « Isabelle M. »), renvoie la clé secrète.
--- 60 inscriptions par heure au plus, tous appareils confondus : un robot ne peut pas remplir la liste.
+-- 60 inscriptions par heure au plus, dont 20 depuis une même adresse : un robot ne peut ni remplir la liste ni bloquer les autres.
 create or replace function public.inscrire(p_nom text) returns json
-language plpgsql security definer set search_path = public as $$
-declare n text := regexp_replace(btrim(coalesce(p_nom, '')), '\s+', ' ', 'g'); s uuid;
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare n text := nettoyer_nom(p_nom); s uuid;
 begin
   if char_length(n) not between 1 and 40 then return json_build_object('erreur', 'INVALIDE'); end if;
   if exists (select 1 from joueurs where cle = lower(n)) then return json_build_object('erreur', 'PRIS'); end if;
-  if (select count(*) from joueurs where cree > now() - interval '1 hour') >= 60 then return json_build_object('erreur', 'TROP'); end if;
+  if (select count(*) from joueurs where cree > now() - interval '1 hour') >= 60 or trop('inscrire', 20, '1 hour') then return json_build_object('erreur', 'TROP'); end if;
   insert into joueurs(cle, nom, remis) values (lower(n), n, true) returning secret into s;
   return json_build_object('ok', true, 'cle', lower(n), 'nom', n, 'jeton', s);
 exception when unique_violation then
@@ -410,7 +468,7 @@ end $$;
 
 -- Lien perso (?moi=<clé>) ouvert sur un autre appareil : renvoie le joueur correspondant.
 create or replace function public.lien_perso(p_jeton uuid) returns json
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public, pg_temp as $$
 declare c text; n text;
 begin
   update joueurs set remis = true where secret = p_jeton returning cle, nom into c, n;
@@ -421,10 +479,11 @@ end $$;
 -- Migration : un appareil déjà connecté avant les clés secrètes récupère celle de son joueur,
 -- une seule fois par joueur (le 1er appareil) et seulement jusqu'au 1er février 2027. Ensuite : lien perso.
 create or replace function public.cle_existante(p_cle text) returns json
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public, pg_temp as $$
 declare s uuid;
 begin
   if now() >= timestamptz '2027-02-01 00:00 Europe/Paris' then return json_build_object('erreur', 'DEJA'); end if;
+  if exists (select 1 from joueurs where cle = p_cle and not remis) and trop('cle', 5, '1 day') then return json_build_object('erreur', 'TROP'); end if;
   update joueurs set remis = true where cle = p_cle and not remis returning secret into s;
   if s is null then
     return json_build_object('erreur', case when exists (select 1 from joueurs where cle = p_cle) then 'DEJA' else 'INCONNU' end);
@@ -435,7 +494,7 @@ end $$;
 -- Réponses Oui/Non (statut vide = effacer) du joueur désigné par sa clé secrète : impossible pour un autre.
 -- Tout est vérifié avant d'écrire : la liste passe en entier ou pas du tout. Séances d'hier à +400 jours.
 create or replace function public.repondre(p_jeton uuid, p_liste jsonb) returns json
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public, pg_temp as $$
 declare c text; n text; e jsonb; err text;
 begin
   select cle, nom into c, n from joueurs where secret = p_jeton;
@@ -456,7 +515,7 @@ end $$;
 -- Lien perso d'un joueur pour l'administrateur (à lui renvoyer). p_nouveau = changer la clé :
 -- l'ancien lien et les appareils déjà connectés de ce joueur ne marchent plus.
 create or replace function public.admin_lien(p_code text, p_cle text, p_nouveau boolean default false) returns json
-language plpgsql security definer set search_path = public, extensions as $$
+language plpgsql security definer set search_path = public, extensions, pg_temp as $$
 declare v text := admin_check(p_code); s uuid;
 begin
   if v <> 'OK' then return json_build_object('erreur', v); end if;
@@ -469,19 +528,19 @@ end $$;
 
 -- Joueurs jamais présents un jour donné de la semaine (pas de relance ni de « sans réponse » ce jour-là).
 create or replace function public.absences() returns table(cle text, nom text, jour smallint)
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public, pg_temp as $$
   select j.cle, j.nom, p.absent from profils p join joueurs j on j.cle = p.cle where p.absent is not null;
 $$;
 
 -- Prénoms et jour-mois d'anniversaire (pour les souhaiter aux séances). Jamais l'e-mail.
 create or replace function public.anniversaires() returns table(nom text, anniv text)
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public, pg_temp as $$
   select j.nom, p.anniv from profils p join joueurs j on j.cle = p.cle where p.anniv is not null order by p.anniv;
 $$;
 
 -- Liste complète (e-mails compris) pour l'administrateur.
 create or replace function public.admin_profils(p_code text) returns json
-language plpgsql security definer set search_path = public, extensions as $$
+language plpgsql security definer set search_path = public, extensions, pg_temp as $$
 declare v text := admin_check(p_code);
 begin
   if v <> 'OK' then return json_build_object('erreur', v); end if;
@@ -491,26 +550,28 @@ end $$;
 
 -- Définit ou change le code administrateur : à lancer uniquement depuis le SQL Editor
 create or replace function public.definir_code_admin(p_code text) returns text
-language plpgsql security definer set search_path = public, extensions as $$
+language plpgsql security definer set search_path = public, extensions, pg_temp as $$
 begin
   if coalesce(p_code, '') !~ '^\S{6,40}$' then raise exception 'Le code doit faire 6 à 40 caractères, sans espace'; end if;
-  insert into admin(id, code_hash) values (1, crypt(p_code, gen_salt('bf')))
+  insert into admin(id, code_hash) values (1, crypt(p_code, gen_salt('bf', 10)))
   on conflict (id) do update set code_hash = excluded.code_hash, echecs = 0, bloque_jusqua = null;
   return 'Code administrateur enregistré';
 end $$;
 
 -- ---------- Notifications push ----------
 create or replace function public.push_cle() returns text
-language sql stable security definer set search_path = public as $$ select pub from push_vapid where id = 1 $$;
+language sql stable security definer set search_path = public, pg_temp as $$ select pub from push_vapid where id = 1 $$;
 
+-- Seuls les serveurs de notification des navigateurs sont acceptés : une adresse quelconque pourrait bloquer l'envoi à tout le monde.
 -- Abonne ce téléphone (endpoint du navigateur) pour le joueur désigné par sa clé secrète.
 create or replace function public.push_abonner(p_jeton uuid, p_endpoint text, p_p256dh text, p_auth text) returns json
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public, pg_temp as $$
 declare c text;
 begin
   select cle into c from joueurs where secret = p_jeton;
   if c is null then return json_build_object('erreur', 'JETON'); end if;
   if coalesce(p_endpoint, '') !~ '^https://[A-Za-z0-9._~:/?#@!$&()*+,;=%-]+$' or char_length(p_endpoint) not between 20 and 800
+     or p_endpoint !~* '^https://([a-z0-9-]+\.)*((fcm|android|updates)\.googleapis\.com|jmt[0-9]+\.google\.com|mozilla\.com|mozaws\.net|windows\.com|apple\.com|samsung\.com|opera\.com|brave\.com|vivaldi\.com|yandex\.(net|com|ru)|hicloud\.com|xiaomi\.com)(:443)?/'
      or coalesce(p_p256dh, '') !~ '^[A-Za-z0-9_=-]{20,200}$' or coalesce(p_auth, '') !~ '^[A-Za-z0-9_=-]{8,64}$' then
     return json_build_object('erreur', 'INVALIDE');
   end if;
@@ -522,7 +583,7 @@ begin
 end $$;
 
 create or replace function public.push_retirer(p_jeton uuid, p_endpoint text) returns json
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public, pg_temp as $$
 declare c text;
 begin
   select cle into c from joueurs where secret = p_jeton;
@@ -533,7 +594,7 @@ end $$;
 
 -- Bouton Oui / Non d'une notification : jeton de l'abonnement + séance (hier à +45 j).
 create or replace function public.reponse_push(p_jeton uuid, p_jour text, p_statut text) returns json
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public, pg_temp as $$
 declare c text; n text; err text := jour_erreur(p_jour, 45);
 begin
   select a.cle, j.nom into c, n from push_abos a join joueurs j on j.cle = a.cle where a.jeton = p_jeton;
@@ -545,20 +606,20 @@ begin
 end $$;
 
 -- ---------- Widget d'écran d'accueil ----------
--- 1. Le widget demande son secret et un code (60 demandes en attente au plus).
+-- 1. Le widget demande son secret et un code (60 demandes en attente au plus, 20 par heure et par adresse).
 create or replace function public.widget_creer() returns json
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public, pg_temp as $$
 declare s uuid; k uuid;
 begin
   delete from widgets where cle is null and cree < now() - interval '1 hour';
-  if (select count(*) from widgets where cle is null) >= 60 then return json_build_object('erreur', 'TROP'); end if;
+  if (select count(*) from widgets where cle is null) >= 60 or trop('widget', 20, '1 hour') then return json_build_object('erreur', 'TROP'); end if;
   insert into widgets default values returning secret, code into s, k;
   return json_build_object('ok', true, 'secret', s, 'code', k);
 end $$;
 
 -- 2. Le joueur l'autorise depuis la page (lien #widget=<code>, moins de 15 min) avec sa clé. 5 widgets au plus par joueur.
 create or replace function public.widget_lier(p_jeton uuid, p_code uuid) returns json
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public, pg_temp as $$
 declare c text; n text;
 begin
   select cle, nom into c, n from joueurs where secret = p_jeton;
@@ -572,14 +633,14 @@ end $$;
 
 -- 3. Le widget regarde s'il est autorisé, et pour qui (cle vide = pas encore).
 create or replace function public.widget_etat(p_code uuid) returns json
-language sql stable security definer set search_path = public as $$
+language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce((select json_build_object('ok', true, 'cle', w.cle, 'nom', j.nom)
     from widgets w left join joueurs j on j.cle = w.cle where w.code = p_code), json_build_object('erreur', 'INCONNU'));
 $$;
 
 -- 4. Réponse Oui/Non : le secret ne permet rien d'autre. Séance d'hier à +45 jours.
 create or replace function public.widget_repondre(p_secret uuid, p_jour text, p_statut text) returns json
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = public, pg_temp as $$
 declare c text; n text; err text := jour_erreur(p_jour, 45);
 begin
   select w.cle, j.nom into c, n from widgets w join joueurs j on j.cle = w.cle where w.secret = p_secret;
@@ -599,7 +660,8 @@ revoke all on function public.admin_check(text), public.admin_connexion(text),
   public.inscrire(text), public.lien_perso(uuid), public.cle_existante(text), public.repondre(uuid, jsonb), public.admin_lien(text, text, boolean),
   public.renommer(text, text), public.definir_code_admin(text), public.jour_erreur(text, int), public.noter(text, text, text, text),
   public.push_cle(), public.push_abonner(uuid, text, text, text), public.push_retirer(uuid, text), public.reponse_push(uuid, text, text),
-  public.widget_creer(), public.widget_lier(uuid, uuid), public.widget_etat(uuid), public.widget_repondre(uuid, text, text)
+  public.widget_creer(), public.widget_lier(uuid, uuid), public.widget_etat(uuid), public.widget_repondre(uuid, text, text),
+  public.empreinte(), public.trop(text, int, interval), public.nettoyer_nom(text)
   from public, anon, authenticated;
 grant execute on function public.admin_connexion(text),
   public.admin_seance(text, text, boolean, numeric, numeric, text), public.admin_retablir(text, text),

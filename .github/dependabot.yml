@@ -1,0 +1,11 @@
+# Mises à jour groupées, une proposition par mois : actions GitHub (épinglées par empreinte) et bibliothèques d'envoi.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    groups: { actions: { patterns: ["*"] } }
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: monthly }
+    groups: { npm: { patterns: ["*"] } }
