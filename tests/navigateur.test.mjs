@@ -82,28 +82,27 @@ test("page cachée dans un autre site : rien à toucher", async () => {
 // ---------- faux serveur Supabase (API REST), pour tester js/api.js comme en vrai ----------
 const CLE = "11111111-1111-4111-8111-111111111111", CODE = "22222222-2222-4222-8222-222222222222";
 function faux() {
-  const b = { joueurs: [{ cle: "bob", nom: "Bob", cree: "2026-12-01" }], reponses: [{ cle: "bob", nom: "Bob", jour: JOUR, statut: "y" }], seances: [], vacances: [], appels: [], club: "33333333-3333-4333-8333-333333333333", cles: [CLE], base: true, panne: false, retard: 0 };
-  b.init = async page => page.route("https://test.supabase.co/**", async route => {
+  const b = { joueurs: [{ cle: "bob", nom: "Bob", cree: "2026-12-01" }], reponses: [{ cle: "bob", nom: "Bob", jour: JOUR, statut: "y" }], seances: [], vacances: [], appels: [], club: "33333333-3333-4333-8333-333333333333", cles: [CLE], panne: false, retard: 0 };
+  b.init = async page => { if (b.lien !== false) await page.addInitScript(k => { if (!localStorage.vb_club) localStorage.vb_club = k; }, b.club); return page.route("https://test.supabase.co/**", async route => {
     const q = route.request(), u = new URL(q.url()), t = u.pathname.replace("/rest/v1/", ""), a = q.method() === "POST" ? q.postDataJSON() : null;
     if (b.panne) return route.abort();
     b.appels.push(t);
     const json = JSON.stringify(b[t] || (t === "rpc/anniversaires" || t === "rpc/absences" ? [] : null)), rep = body => route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*" }, contentType: "application/json", body });
     if (q.method() === "OPTIONS") return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
-    if (/^rpc\/(club_|admin_club)/.test(t) && !b.base) return route.fulfill({ status: 404, headers: { "access-control-allow-origin": "*" }, json: { code: "PGRST202", message: "absente" } });
     if (t.startsWith("rpc/club_") && ![...b.cles, b.club].includes(a.p_acces)) return rep('{"erreur":"ACCES"}');
     if (t === "rpc/club_mois") return rep(JSON.stringify({ ok: true, canal: "c", reponses: b.reponses.filter(r => r.jour >= a.p_debut && r.jour < a.p_fin), seances: b.seances.filter(r => r.jour >= a.p_debut && r.jour < a.p_fin) }));
     if (t === "rpc/club_fiches") return rep(JSON.stringify({ ok: true, joueurs: b.joueurs, anniversaires: [], absences: [] }));
     if (t === "rpc/admin_club") { if (a.p_nouveau) b.club = CODE; return rep(JSON.stringify({ ok: true, code: b.club })); }
-    if (t === "rpc/inscrire") { const cle = a.p_nom.toLowerCase(); if (b.joueurs.some(j => j.cle === cle)) return rep('{"erreur":"PRIS"}'); b.joueurs.push({ cle, nom: a.p_nom, cree: JOUR }); return rep(JSON.stringify({ ok: true, cle, nom: a.p_nom, jeton: CLE })); }
+    if (t === "rpc/inscrire") { if (![...b.cles, b.club].includes(a.p_acces)) return rep('{"erreur":"ACCES"}'); const cle = a.p_nom.toLowerCase(); if (b.joueurs.some(j => j.cle === cle)) return rep('{"erreur":"PRIS"}'); b.joueurs.push({ cle, nom: a.p_nom, cree: JOUR }); return rep(JSON.stringify({ ok: true, cle, nom: a.p_nom, jeton: CLE })); }
     if (t === "rpc/lien_perso") return rep(a.p_jeton === CLE ? '{"ok":true,"cle":"bob","nom":"Bob"}' : '{"erreur":"JETON"}');
     if (t === "rpc/widget_lier") return rep(a.p_jeton === CLE && a.p_code === CODE ? '{"ok":true,"nom":"Bob"}' : '{"erreur":"PERIME"}');
     if (t === "rpc/admin_connexion") return rep('{"ok":true}');
     if (t === "rpc/admin_reponse") return rep('{"erreur":"INCONNU"}');
     if (t === "rpc/reponse_mail") return rep(JSON.stringify({ ok: true, cle: "bob", nom: "Bob", statut: a.p_statut }));
     if (t === "rpc/repondre") { assert.equal(a.p_jeton, CLE); await b.attente; for (const x of a.p_liste) { b.reponses = b.reponses.filter(r => r.cle !== "ana" || r.jour !== x.jour); if (x.statut) b.reponses.push({ cle: "ana", nom: "Ana", ...x }); } return rep('{"ok":true}'); }
-    if (t === "joueurs" && u.searchParams.get("cle")) { const c = u.searchParams.get("cle").slice(3); return rep(JSON.stringify(b.joueurs.filter(j => j.cle === c))); }
+    if (["reponses", "seances", "joueurs"].includes(t)) return route.fulfill({ status: 401, headers: { "access-control-allow-origin": "*" }, json: { code: "42501", message: "permission denied" } });
     return rep(json);
-  });
+  }); };
   return b;
 }
 
@@ -145,13 +144,32 @@ test("Supabase : lien perso (nouveau et ancien format), clé retirée de l'adres
 test("Supabase : appareil d'un joueur ou lien du club : lecture par les fonctions protégées", async () => {
   demo = false; const publiques = ["reponses", "seances", "joueurs", "rpc/anniversaires", "rpc/absences"];
   for (const suite of ["#moi=" + CLE, "#club="]) {
-    const b = faux(), { page, erreurs, ctx } = await ouvrir({ init: b.init, suite: suite + (suite === "#club=" ? b.club : "") });
+    const b = faux(); b.lien = false; const { page, erreurs, ctx } = await ouvrir({ init: b.init, suite: suite + (suite === "#club=" ? b.club : "") });
     await page.waitForSelector(".row.next .l1 b:text('1')"); await page.waitForTimeout(300); assert.ok(!page.url().includes("#"));
     b.appels.length = 0; await page.reload(); await page.waitForSelector(".row.next .l1 b:text('1')"); await page.waitForTimeout(300);
     assert.ok(b.appels.includes("rpc/club_mois") && b.appels.includes("rpc/club_fiches")); assert.deepEqual(b.appels.filter(x => publiques.includes(x)), []);
-    b.base = false; await page.reload(); await page.waitForSelector(".row.next .l1 b:text('1')");   // base pas encore à jour : ancienne lecture
-    assert.ok(b.appels.includes("reponses")); assert.deepEqual(erreurs.filter(x => !/404/.test(x)), []); await ctx.close();
+    assert.deepEqual(erreurs, []); await ctx.close();
   }
+});
+
+test("sans lien du club : rien n'est montré ; le lien du club ou le lien perso, ouvert ou collé, ouvre le site", async () => {
+  demo = false; const b = faux(); b.lien = false; const { page, erreurs, ctx } = await ouvrir({ init: b.init });
+  await page.waitForSelector("#porte:visible"); assert.ok(await page.locator("#list").isHidden()); assert.ok(!(await page.textContent("main")).includes("Bob")); assert.ok(!b.appels.some(x => x.includes("club_")));
+  for (const width of [320, 375, 1280]) { await page.setViewportSize({ width, height: 700 }); assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0); }
+  await page.click("#me"); assert.ok(await page.locator("#dlg").isHidden());
+  const coller = async t => { await page.fill("#ptcle", t); await page.click("#ptform .btn"); };
+  await coller("bonjour"); await page.waitForSelector("#pterr:text('incomplet')");
+  await coller(url + "#club=" + CODE); await page.waitForSelector("#pterr:text('plus valable')");
+  await coller("Voici 👉 " + url + "#club=" + b.club); await page.waitForSelector(".row.next .l1 b:text('1')"); assert.ok(await page.locator("#porte").isHidden());
+  // lien changé par l'admin : l'appareil sans joueur est coupé et ne garde aucun prénom
+  b.club = CODE; await page.reload(); await page.waitForSelector("#porte:visible"); assert.ok(!(await page.evaluate(() => JSON.stringify(localStorage))).includes("Bob"));
+  await coller(url + "#moi=" + CLE); await page.waitForSelector("#me:text('Bob')"); await page.waitForSelector(".row.next .l1 b:text('1')");
+  assert.deepEqual(erreurs, []); await ctx.close();
+});
+
+test("sans lien du club : l'admin entre avec son code", async () => {
+  demo = false; const b = faux(); b.lien = false; const { page, ctx } = await ouvrir({ init: b.init }); await page.waitForSelector("#porte:visible");
+  await page.click("#admbtn"); await page.fill("#acode", "secret"); await page.click("#aform .btn"); await page.waitForSelector(".row.next .l1 b:text('1')"); await ctx.close();
 });
 
 test("Supabase : direct, le signal du canal secret fait relire la page", async () => {
@@ -193,7 +211,7 @@ test("Supabase : autoriser le widget Android demande une confirmation", async ()
 test("Supabase : peu de requêtes quand rien ne change", async () => {
   demo = false; const b = faux(), { page, ctx } = await ouvrir({ init: b.init }); await page.waitForSelector(".row.next .l1 b:text('1')"); await page.waitForTimeout(300);
   b.appels.length = 0; await page.clock.runFor(61000); await page.waitForTimeout(300);
-  assert.deepEqual([...new Set(b.appels)].sort(), ["reponses", "seances"]); assert.equal(b.appels.length, 2); await ctx.close();
+  assert.deepEqual([...new Set(b.appels)].sort(), ["rpc/club_mois"]); assert.equal(b.appels.length, 1); await ctx.close();
 });
 
 test("dernière séance du mois annulée : le mois suivant s'affiche", async () => {

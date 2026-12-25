@@ -6,7 +6,7 @@ import { lireConfig } from "./relance.mjs";
 import { SITE } from "./messages.mjs";
 import { resume } from "./journal.mjs";
 
-const PUBLIQUES = ["joueurs", "reponses", "seances", "vacances"];   // lisibles par la page
+const PUBLIQUES = ["vacances"];   // dates officielles
 const cfg = lireConfig(), lignes = [];
 let ko = 0;
 const dire = (ok, texte, detail = "") => { if (!ok) ko++; lignes.push(`- ${ok ? "✅" : "❌"} ${texte}${ok || !detail ? "" : " : " + detail}`); };
@@ -20,10 +20,10 @@ async function bloc(nom, fn) { try { await fn(); } catch (e) { dire(false, nom, 
 await bloc("Accès public à la base", async () => {
   const tables = sqlJson("select json_agg(tablename) from pg_tables where schemaname = 'public';"), fuites = [];
   for (const t of tables.filter(x => !PUBLIQUES.includes(x))) if ((await rest(`rest/v1/${t}?limit=1`)).ok) fuites.push(t);
-  if ((await rest("rest/v1/joueurs?select=secret&limit=1")).ok) fuites.push("joueurs.secret");
+  for (const c of ["secret", "nom"]) if ((await rest(`rest/v1/joueurs?select=${c}&limit=1`)).ok) fuites.push("joueurs." + c);
   dire(!fuites.length, "Tables privées illisibles depuis Internet", fuites.join(", "));
   const ecrit = [];   // filtre impossible : même si l'écriture était permise, aucune ligne ne serait touchée
-  for (const t of PUBLIQUES) if ((await rest(`rest/v1/${t}?${t === "vacances" ? "nom" : t === "seances" ? "jour" : "cle"}=eq.__controle__`, { method: "DELETE" })).ok) ecrit.push(t);
+  for (const t of ["joueurs", "reponses", "seances", "vacances"]) if ((await rest(`rest/v1/${t}?${t === "vacances" ? "nom" : t === "seances" ? "jour" : "cle"}=eq.__controle__`, { method: "DELETE" })).ok) ecrit.push(t);
   dire(!ecrit.length, "Aucune écriture directe possible", ecrit.join(", "));
 });
 await bloc("Comptes Supabase", async () => {
@@ -59,6 +59,8 @@ await bloc("Reconnaissance des adresses", async () => {   // sans elle, le bloca
 await bloc("Lecture réservée au club", async () => {
   const lireAvec = async k => (await rest("rest/v1/rpc/club_mois", { method: "POST", body: JSON.stringify({ p_acces: k, p_debut: "2000-01-01", p_fin: "2000-01-02" }) })).json();
   dire((await lireAvec("00000000-0000-0000-0000-000000000000")).erreur === "ACCES" && (await lireAvec(sql("select code from club;"))).ok === true, "Lecture protégée : ouverte avec le lien du club, refusée sans");
+  const i = await (await rest("rest/v1/rpc/inscrire", { method: "POST", body: JSON.stringify({ p_nom: "Contrôle" }) })).json();
+  dire(i.erreur === "ACCES", "Inscription refusée sans le lien du club");
   const x = sqlJson("select json_build_object('n', count(*), 'vus', count(*) filter (where vu > now() - interval '3 days')) from widgets where cle is not null;");
   info(`Widgets autorisés : ${x.n}, dont ${x.vus} avec une version de l'appli à jour vue depuis 3 jours`);
 });

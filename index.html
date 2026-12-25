@@ -26,10 +26,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Volley AJT">
-<link rel="stylesheet" href="app.css?v=31">
+<link rel="stylesheet" href="app.css?v=32">
 <script src="js/supabase-2.119.2.js" defer></script>
 <script src="config.js" defer></script>
-<script type="module" src="app.js?v=31"></script>
+<script type="module" src="app.js?v=32"></script>
 </head>
 <body>
 <header>
@@ -52,6 +52,16 @@
  <div id="maj" class="maj" role="status" hidden><span>🔄 <b>Nouvelle version de l'appli</b></span><button class="btn" type="button" id="majgo">Mettre à jour</button><button class="x" type="button" id="majno" aria-label="Masquer">×</button></div>
  <div id="sum" class="sum"></div>
  <div id="msg" role="status">Chargement…</div>
+ <section id="porte" class="porte" aria-labelledby="ptt" hidden>
+  <h3 id="ptt">🔒 Réservé aux joueurs du club</h3>
+  <p>Ouvre le <b>lien du club</b>, épinglé dans le groupe WhatsApp. Une seule fois par appareil.</p>
+  <form id="ptform" novalidate>
+   <label>Ou colle-le ici (ou ton lien perso)<input id="ptcle" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="https://…"></label>
+   <button class="btn" type="submit">Continuer</button>
+  </form>
+  <p class="err" id="pterr" role="alert"></p>
+  <p class="hint">Tu ne trouves pas le lien ? Demande-le à un joueur ou à l'administrateur.</p>
+ </section>
  <ol id="list" class="list" aria-label="Séances du mois"></ol>
  <button id="addbtn" class="addbtn" hidden>+ Ajouter une séance exceptionnelle</button>
  <div id="inst" class="inst" hidden><button class="lnk" type="button" id="instgo">📲 Installer l'appli</button><button class="x" type="button" id="instno" aria-label="Masquer">×</button></div>
@@ -59,7 +69,7 @@
   <details class="aide">
    <summary>Comment ça marche ?</summary>
    <h4><span class="n">1</span>Je donne mon prénom <small>(une seule fois)</small></h4>
-   <p>Touche <b>Mon prénom</b> en haut à droite et écris ton prénom. Ton téléphone s'en souvient, pas de mot de passe.</p>
+   <p>La première fois, ouvre le <b>lien du club</b> épinglé dans le groupe WhatsApp : le site est réservé aux joueurs. Puis touche <b>Mon prénom</b> en haut à droite et écris ton prénom. Ton téléphone s'en souvient, pas de mot de passe.</p>
    <p>Chaque prénom n'appartient qu'à une seule personne : personne d'autre ne peut répondre à ta place. Déjà pris ? Ajoute l'initiale de ton nom (Isabelle M.).</p>
    <h4><span class="n">2</span>Je réponds</h4>
    <ul>
@@ -96,11 +106,11 @@
    <p>Touche <b>📲 Installer l'appli</b> (sous la liste des séances, ou en bas de « Mon prénom ») : le site te propose ce qui convient à ton téléphone. Le lien disparaît une fois l'appli installée, si ton navigateur sait la reconnaître.</p>
    <p><b>Android</b> : l'appli avec un <b>widget Oui / Non</b>. Ouvre le fichier téléchargé et autorise l'installation. Ensuite, appui long sur l'icône → <b>Oui / Non</b> pour relier et poser le widget : prochaine séance, présents et ta réponse, directement sur l'écran d'accueil. Appui long sur l'écran d'accueil → <b>Widgets</b> → <b>Volley AJT</b> : 4 formats au choix (Mini, Colonne, Liste, Grand), que tu peux ensuite agrandir ou réduire. Tu préfères sans widget ? Dans la même fenêtre, touche <b>Plutôt une simple icône, sans widget</b>. Conseil : avec <b>Chrome</b>, les rappels et leurs boutons Oui / Non marchent le mieux (Brave, Samsung, Firefox fonctionnent aussi, avec plus de réglages).</p>
    <p><b>Mise à jour de l'appli Android</b> : quand une nouvelle version sort, un bandeau <b>🔄 Nouvelle version de l'appli</b> apparaît en haut du site et <b>MAJ ⬇</b> dans le widget (à partir de 2 cases de large). Touche-le, puis <b>Mettre à jour</b> : ton widget et tes réponses sont gardés. Pour vérifier toi-même : touche ton prénom, puis tout en bas <b>🔄 Vérifier les mises à jour</b>. La première fois, Android demande d'autoriser l'appli à installer ses mises à jour.</p>
-   <p><b>iPhone</b> : dans Safari, <b>Partager</b>, puis <b>Sur l'écran d'accueil</b>. Les notifications ne marchent qu'avec l'appli installée ainsi.</p>
+   <p><b>iPhone</b> : dans Safari, <b>Partager</b>, puis <b>Sur l'écran d'accueil</b>. Les notifications ne marchent qu'avec l'appli installée ainsi. À sa première ouverture, colle ton lien perso (<b>Mon prénom</b> → <b>🔗 Autre appareil</b> → Copier, dans Safari).</p>
    <h4>🔒 Mes données</h4>
    <ul>
     <li><b>À quoi elles servent</b> : l'association AJT s'en sert uniquement pour organiser les séances de volley. Ni publicité, ni revente, ni mesure d'audience.</li>
-    <li><b>Qui les voit</b> : ton prénom, tes réponses, tes jours habituels et ton anniversaire (sans l'année) sont visibles par ceux qui ont l'adresse du site. Ton e-mail n'est vu que par l'administrateur.</li>
+    <li><b>Qui les voit</b> : ton prénom, tes réponses, tes jours habituels et ton anniversaire (sans l'année) sont visibles seulement par les joueurs inscrits et ceux qui ont ouvert le lien du club. Ton e-mail n'est vu que par l'administrateur.</li>
     <li><b>Où elles sont</b> : base Supabase en Irlande, site chez GitHub (États-Unis). Les rappels passent par Gmail, par le service de notification de ton téléphone, ou par Telegram et WhatsApp (prénoms de ceux qui n'ont pas répondu).</li>
     <li><b>Combien de temps</b> : tes réponses s'effacent toutes seules après un an ; le reste est gardé tant que tu es inscrit. Une copie de secours chiffrée peut subsister 90 jours. Pour bloquer les robots, une empreinte de l'adresse Internet utilisée à l'inscription est gardée 30 jours au plus.</li>
     <li><b>Tes droits</b> : modifie ou vide tes infos dans <b>Mon prénom</b>. Pour voir ou effacer tout ce qui te concerne, ou t'y opposer, écris à l'administrateur dans le groupe WhatsApp. En cas de désaccord : <a href="https://www.cnil.fr/fr/plaintes" target="_blank" rel="noopener">CNIL</a>.</li>
@@ -255,7 +265,7 @@
 
 <dialog id="cdlg" aria-labelledby="cdt"><div class="dl">
  <h3><button class="back" type="button" data-back aria-label="Retour au menu Administration">‹</button><span class="ttl" id="cdt">Lien du club</span><button class="x" data-close aria-label="Fermer">×</button></h3>
- <p>Poste ce lien dans le groupe WhatsApp et <b>épingle-le</b>. Bientôt, seuls les joueurs déjà inscrits et les appareils qui l'ont ouvert une fois verront les prénoms et les présences.</p>
+ <p>Poste ce lien dans le groupe WhatsApp et <b>épingle-le</b>. Seuls les joueurs inscrits et les appareils qui l'ont ouvert une fois voient les prénoms et les présences.</p>
  <input id="curl" class="plink" readonly aria-label="Lien du club">
  <div class="pab"><button class="btn wa" type="button" id="cwa">Envoyer au groupe</button><button class="btn ghost" type="button" id="ccopy">Copier</button></div>
  <button class="lnk" type="button" id="cnew"></button>

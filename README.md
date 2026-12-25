@@ -53,7 +53,7 @@ Sans clés Supabase, la page fonctionne en **mode démonstration** (données sur
 
 Vérification depuis un terminal (remplacez l'URL et la clé) :
 ```bash
-curl -s "https://VOTRE-ID.supabase.co/rest/v1/joueurs?select=cle&limit=1" -H "apikey: sb_publishable_..."
+curl -s "https://VOTRE-ID.supabase.co/rest/v1/vacances?select=nom&limit=1" -H "apikey: sb_publishable_..."
 ```
 Résultat attendu : `[]`
 
@@ -75,7 +75,7 @@ Ouvrez la page : le bandeau jaune « Mode démonstration » ne doit **pas** appa
 
 ## 3. Partager
 
-Postez le lien dans le groupe WhatsApp « Volley-ball Taillan ». Sur téléphone, chacun peut faire
+Postez le **lien du club** (Administration → **Lien du club** → **Envoyer au groupe**) dans le groupe WhatsApp « Volley-ball Taillan », puis épinglez-le : sans lui, un appareil inconnu ne voit ni prénom ni présence. Sur téléphone, chacun peut faire
 **Partager → Sur l'écran d'accueil** (iPhone, Safari) ou **⋮ → Ajouter à l'écran d'accueil** (Android, Chrome).
 
 ## Utilisation
@@ -211,6 +211,7 @@ Restaurer : ouvrir le run de la sauvegarde voulue, copier le numéro à la fin d
 
 ## Sécurité
 
+- **Lecture réservée au club** : prénoms, réponses, anniversaires et absences ne sortent de la base qu'avec la clé d'un joueur inscrit, le lien du club ou un widget autorisé. Le lien peut être retransmis : il écarte les inconnus, pas un membre indiscret. S'il a circulé : Administration → **Lien du club** → **Changer le lien**.
 - **Changer le code administrateur** (12 caractères ou plus conseillés, sans espace) : Supabase → **SQL Editor** → **New query** → `select public.definir_code_admin('nouveau-code');` → **Run**. Résultat attendu : `Code administrateur enregistré`. Efface ensuite la requête de l'historique du SQL Editor. Chaque téléphone admin redemandera le code.
 - 5 codes faux = 15 min de blocage. Les adresses Internet d'où l'admin s'est connecté depuis moins de 30 jours ont leur propre compteur : un inconnu ne peut pas bloquer l'admin. Message 🔐 sur Telegram en cas de blocage. Seule une empreinte de l'adresse est gardée, 30 jours au plus.
 - Limites par adresse Internet et par heure : 20 inscriptions, 20 demandes de widget. Un prénom contenant un lien est refusé, les caractères invisibles sont retirés.
@@ -234,11 +235,12 @@ Restaurer : ouvrir le run de la sauvegarde voulue, copier le numéro à la fin d
 | Bandeau jaune « Mode démonstration » en ligne | `config.js` sans URL/clé ou pas envoyé | Remplir les 2 lignes, renvoyer `config.js` |
 | « Le service de réponses n'a pas pu se charger » | Fichier `js/supabase-2.119.2.js` mal chargé ou absent | Recharger ; vérifier que le fichier est dans le dépôt |
 | « Hors connexion : réponses du … » | Pas de réseau | Normal : les réponses affichées sont les dernières connues, tout revient avec le réseau |
+| « 🔒 Réservé aux joueurs du club » | Appareil jamais relié, ou lien du club changé | Ouvrir (ou coller) le dernier lien du club épinglé dans le groupe, ou son lien perso |
 | « Trop d'inscriptions en peu de temps » | Plus de 60 inscriptions en une heure (protection contre les robots) | Attendre une heure |
 | Telegram : « ⚠️ Rappels volley… échec(s) » | E-mails ou notifications refusés | Lire le détail, voir les lignes `534`, `535`, `550` plus bas ; nouvel essai automatique au passage suivant |
 | Sauvegarde : `clé SAUVEGARDE_CLE différente` | Secret changé depuis cette sauvegarde | Remettre l'ancienne phrase, restaurer, puis remettre la nouvelle |
 | « Impossible de charger les réponses » | URL/clé fausse, SQL non exécuté, projet en pause | Refaire le test `curl` (étape 1) ; relancer `supabase.sql` (Actions → Mise à jour Supabase → Run workflow) ; **Restore project** |
-| `relation "public.joueurs" does not exist` (curl) | `supabase.sql` pas exécuté | SQL Editor → coller → Run |
+| `relation "public.vacances" does not exist` (curl) | `supabase.sql` pas exécuté | SQL Editor → coller → Run |
 | « Aucun code administrateur n'est encore défini » | Étape 1.3 oubliée | `select public.definir_code_admin('mon-code');` |
 | « Code administrateur incorrect » / « Trop d'essais » | Mauvais code / 5 erreurs | Réessayer ou attendre 15 min ; redéfinir le code avec la même commande |
 | Page 404 sur github.io | Pages pas activé ou fichiers dans un sous-dossier | Settings → Pages ; `index.html` doit être à la racine |

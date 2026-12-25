@@ -1,7 +1,7 @@
 // Interface de la page. Règles du calendrier : js/calendrier.js ; accès aux données : js/api.js.
 // ?v= : même numéro partout (index.html et imports), vérifié par tests/page.test.mjs.
-import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=31";
-import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter,lireAvec} from "./js/api.js?v=31";
+import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=32";
+import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter,lireAvec} from "./js/api.js?v=32";
 (function(){
 // page cachée dans un autre site (cadre) : rien ne s'affiche, pour qu'on ne puisse pas faire toucher Oui / Non à l'insu du joueur
 if(self!==top){document.body.textContent="";const l=document.createElement("a");l.href=location.pathname;l.target="_blank";l.rel="noopener";l.textContent="Ouvrir le site du volley";document.body.append(l);return}
@@ -155,12 +155,24 @@ async function load(fiches){
   if(!demo&&navigator.onLine===false)throw new Error("hors ligne");
   let res;
   for(;;){await ecritures;const n=nEcr;res=await api.mois(a,b);if(my!==seq)return;if(n===nEcr)break}
-  poser(res.reponses,res.seances);suivre(res.canal);ready=true;perime=false;charge=Date.now();
+  poser(res.reponses,res.seances);suivre(res.canal);porte(false);ready=true;perime=false;charge=Date.now();
   D.put("vb_mois",{a,le:charge,rows,seances:res.seances});
   baseMsg();render();if(rDay)renderResp();toNext();if(actQ&&demarre)raccourci();
   chargerFiches(fiches)}
- catch(e){if(my===seq)horsLigne()}
+ catch(e){if(my!==seq)return;if(e&&e.code==="ACCES")porte(true);else horsLigne()}
 }
+// appareil sans clé : rien à voir ni à garder, on demande le lien du club (à coller aussi : l'appli installée sur iPhone n'a pas la mémoire de Safari)
+let ferme=false,demarre=false;
+function porte(on){
+ if(on){const vieux=store.get("vb_club");store.del("vb_club");D.del("vb_mois");rows=[];mods={};jAll=null;annivs=[];absR=[];ready=perime=false;$("list").textContent="";msg("");
+  if(vieux)$("pterr").textContent="Ce lien du club n'est plus valable : ouvre le dernier lien posté dans le groupe.";
+  if(admin&&!ferme)lireLien().then(()=>load(true),()=>{})}
+ else if(ferme){$("ptcle").value="";$("pterr").textContent=""}
+ ferme=on;$("porte").hidden=!on;document.body.classList.toggle("ferme",on)}
+$("ptform").addEventListener("submit",e=>{e.preventDefault();
+ const m=/(?:#|\?|^\s*)(?:(club|moi)=)?([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})/i.exec($("ptcle").value);
+ $("pterr").textContent=m?"":"Lien incomplet : recopie-le en entier depuis le groupe WhatsApp.";
+ if(m)location.hash=(m[1]||"club").toLowerCase()+"="+m[2]});
 function poser(R,S){
  const n=v=>v==null||v===""||isNaN(+v)?null:+v,vus=new Set();
  const m=view.y+"-"+pad(view.m+1);annulees.forEach(s=>{if(s.startsWith(m))annulees.delete(s)});
@@ -220,12 +232,8 @@ const dlg=$("dlg");
 function addCompte(cle,nom,j){comptes=comptes.filter(c=>c.cle!==cle);comptes.push({cle,nom,j});actif=cle;const J=jetLoc();J[cle]=j;D.put("vb_jet",J);saveComptes()}
 // clé secrète de chaque joueur de l'appareil, gardée même après × : retaper son prénom ici suffit pour revenir
 const jetLoc=()=>D.get("vb_jet",{});
-// appareils connectés avant les clés secrètes : récupèrent une fois celle de leur joueur (le 1er appareil seulement)
-const migr={};
-function cleDe(c){if(c.j)return Promise.resolve(c.j);
- return migr[c.cle]||(migr[c.cle]=api.migre(c.cle).then(r=>{const k=comptes.find(x=>x.cle===c.cle);
-  if(r&&r.ok){const j=String(r.jeton);if(k){k.j=j;const J=jetLoc();J[k.cle]=j;D.put("vb_jet",J);saveComptes()}return j}
-  delete migr[c.cle];if(k&&!k.j&&r&&r.erreur==="DEJA")perdu(k,"DEJA");return ""},e=>{delete migr[c.cle];throw e}))}
+// joueur resté sur un appareil d'avant les clés secrètes : il lui faut son lien perso
+function cleDe(c){if(!c.j)perdu(c,"DEJA");return Promise.resolve(c.j)}
 // clé refusée (changée par l'admin, joueur retiré) ou déjà remise à un autre appareil : on retire ce joueur de l'appareil
 function perdu(c,why){const J=jetLoc();delete J[c.cle];D.put("vb_jet",J);if(why==="JETON")D.del("vb_prof_"+c.cle);logout(c.cle);if(dlg.open)renderAcc();
  toast(why==="DEJA"?"Pour répondre ici en tant que "+c.nom+", ouvre ton lien perso : touche ton prénom puis 🔗 sur l'appareil où tu réponds, ou demande-le à l'admin."
@@ -251,7 +259,8 @@ let adding=false;
 let prisNom="";
 function showPris(on,nom){$("pris").hidden=!on;$("fnom").hidden=on||(!!comptes.length&&!adding);prisNom=nom||"";
  if(on)$("prist").innerHTML="<b>« "+esc(nom)+" » est déjà pris.</b><br>Ce n'est pas toi ? Ajoute l'initiale de ton nom, par exemple « "+esc(nom)+" M. ».<br>C'est toi ? Ouvre ton <b>lien perso</b> (touche ton prénom, puis 🔗, sur ton autre appareil) ou demande-le à l'admin."}
-function openDlg(){renderAcc();$("nnom").value="";$("nhint").className="hint";$("nhint").textContent="";$("dlgerr").textContent="";openD(dlg);
+function openDlg(){if(ferme){$("porte").scrollIntoView({block:"center"});$("ptcle").focus();return}
+ renderAcc();$("nnom").value="";$("nhint").className="hint";$("nhint").textContent="";$("dlgerr").textContent="";openD(dlg);
  if(!comptes.length)setTimeout(()=>$("nnom").focus(),60)}
 function done(cle,nom,j){const autre=comptes.some(c=>c.cle!==cle);addCompte(cle,nom,j);pushSync(true);closeD(dlg);render();baseMsg();toast(autre?"C'est au tour de "+nom+" ! Pour changer de personne, touche le prénom en haut.":"Bonjour "+nom+" !");if(after){const a=after;after=null;apply(a[0],a[1],a[2])}}
 dlg.addEventListener("close",()=>{if(!cur())after=null});
@@ -351,7 +360,7 @@ $("fnom").addEventListener("submit",async e=>{
   const r=await api.inscrire(nom);
   // nouvelle inscription (ex. après « Retirer » par l'admin) : on oublie le profil gardé sur l'appareil
   if(r&&r.ok){D.del("vb_prof_"+String(r.cle));if(k){const J=jetLoc();delete J[cle];D.put("vb_jet",J)}done(String(r.cle),String(r.nom),String(r.jeton))}
-  else if(r&&r.erreur==="PRIS"){showPris(true,(await api.nomDe(cle))||nom);$("autre").focus()}
+  else if(r&&r.erreur==="PRIS"){showPris(true,((jAll||[]).find(x=>x.cle===cle)||{}).nom||nom);$("autre").focus()}
   else $("dlgerr").textContent=AERR[r&&r.erreur]||"Erreur."}
  catch(err){$("dlgerr").textContent=panne(err)}
  finally{busy=false}
@@ -361,7 +370,7 @@ let chk=0,chkT;
 $("nnom").addEventListener("input",()=>{
  clearTimeout(chkT);const nom=normNom($("nnom").value),h=$("nhint"),my=++chk;
  if(!nom){h.className="hint";h.textContent="";return}
- chkT=setTimeout(async()=>{try{const pris=await api.existe(cleOf(nom));if(my!==chk)return;const moi=pris&&jetLoc()[cleOf(nom)];h.className="hint "+(pris&&!moi?"ko":"ok");h.textContent=moi?"C'est toi : touche Continuer.":pris?"Déjà pris : ajoute l'initiale de ton nom (ex. « "+nom+" M. »).":"Ce nom est disponible."}catch(e){}},350);
+ chkT=setTimeout(async()=>{try{if(!jAll)jAll=await api.joueurs();const pris=jAll.some(x=>x.cle===cleOf(nom));if(my!==chk)return;const moi=pris&&jetLoc()[cleOf(nom)];h.className="hint "+(pris&&!moi?"ko":"ok");h.textContent=moi?"C'est toi : touche Continuer.":pris?"Déjà pris : ajoute l'initiale de ton nom (ex. « "+nom+" M. »).":"Ce nom est disponible."}catch(e){}},350);
 });
 
 // ---------- itinéraire (Android, iPhone, ordinateur) ----------
@@ -436,7 +445,7 @@ $("list").addEventListener("touchstart",e=>{const t=e.touches[0];tx=t.clientX;ty
 $("list").addEventListener("touchend",e=>{if(tx==null)return;const t=e.changedTouches[0],dx=t.clientX-tx,dy=t.clientY-ty;tx=null;if(Math.abs(dx)>70&&Math.abs(dx)>2*Math.abs(dy))(dx<0?$("next"):$("prev")).click()},{passive:true});
 
 // ---------- administrateur ----------
-const AERR={CODE:"Code administrateur incorrect.",BLOQUE:"Trop d'essais incorrects. Réessaie dans 15 minutes.",PAS_DE_CODE:"Aucun code administrateur n'est encore défini dans Supabase.",INVALIDE:"Données invalides.",INCONNU:"Ce joueur n'est plus inscrit.",JETON:"Cet appareil n'est plus reconnu : demande ton lien perso à l'admin.",TROP:"Trop d'inscriptions en peu de temps. Réessaie dans une heure.",DATE:"Date hors limites.",PRIS:"Ce nom est déjà pris : ajoute par exemple l'initiale du nom de famille (ex. Carlos L.).",MAJ:"Fonction absente de la base : exécute la mise à jour SQL (voir README)."};
+const AERR={CODE:"Code administrateur incorrect.",BLOQUE:"Trop d'essais incorrects. Réessaie dans 15 minutes.",PAS_DE_CODE:"Aucun code administrateur n'est encore défini dans Supabase.",INVALIDE:"Données invalides.",ACCES:"Ouvre d'abord le lien du club, posté dans le groupe WhatsApp.",INCONNU:"Ce joueur n'est plus inscrit.",JETON:"Cet appareil n'est plus reconnu : demande ton lien perso à l'admin.",TROP:"Trop d'inscriptions en peu de temps. Réessaie dans une heure.",DATE:"Date hors limites.",PRIS:"Ce nom est déjà pris : ajoute par exemple l'initiale du nom de famille (ex. Carlos L.).",MAJ:"Fonction absente de la base : exécute la mise à jour SQL (voir README)."};
 const panne=e=>absente(e)?AERR.MAJ:RESEAU;
 const adlg=$("adlg"),edlg=$("edlg"),pdlg=$("pdlg"),vdlg=$("vdlg"),xdlg=$("xdlg");
 function quitAdmin(){admin="";store.set("vb_admin","");closeD(xdlg);render();baseMsg()}
@@ -446,7 +455,7 @@ $("admquit").onclick=quitAdmin;
 document.addEventListener("click",e=>{const b=e.target.closest("[data-back]");if(!b)return;const d=b.closest("dialog");closeD(d);if(!(d===wdlg&&wFrom))openD(xdlg)});
 $("aform").addEventListener("submit",async e=>{
  e.preventDefault();const code=$("acode").value.trim();if(!code)return;
- try{const r=await api.adminLogin(code);if(r&&r.ok){admin=code;store.set("vb_admin",code);closeD(adlg);render();baseMsg();toast("Mode admin activé");lireLien().catch(()=>{})}else $("aerr").textContent=AERR[r&&r.erreur]||"Erreur."}
+ try{const r=await api.adminLogin(code);if(r&&r.ok){admin=code;store.set("vb_admin",code);closeD(adlg);render();baseMsg();toast("Mode admin activé");lireLien().then(()=>{if(ferme)load(true)},()=>{})}else $("aerr").textContent=AERR[r&&r.erreur]||"Erreur."}
  catch(err){$("aerr").textContent=RESEAU}
 });
 const HOURS=[];for(let h=8;h<=23.5;h+=0.5)HOURS.push(h);
@@ -925,7 +934,7 @@ function lienPerso(){
  const j=new URLSearchParams(location.hash.slice(1)).get("moi")||new URLSearchParams(location.search).get("moi");if(!j)return;
  history.replaceState(null,"",location.pathname);
  if(!/^[0-9a-f-]{36}$/i.test(j)){toast("Lien perso incomplet : recopie-le en entier.","err",6000);return}
- api.lien(j).then(r=>{if(r&&r.ok){addCompte(String(r.cle),String(r.nom),j);render();baseMsg();toast("C'est bon : sur cet appareil, tu réponds pour "+r.nom+".","",6000)}
+ api.lien(j).then(r=>{if(r&&r.ok){addCompte(String(r.cle),String(r.nom),j);render();baseMsg();if(ferme)load(true);toast("C'est bon : sur cet appareil, tu réponds pour "+r.nom+".","",6000)}
   else toast("Ce lien perso n'est plus valable : demande le nouveau à l'admin.","err",8000)}).catch(()=>toast(RESEAU,"err",6000))}
 lienPerso();addEventListener("hashchange",lienPerso);
 // lien du club posté dans le groupe : #club=<code>, gardé sur l'appareil pour la lecture
@@ -933,8 +942,7 @@ function lienClub(){
  const k=new URLSearchParams(location.hash.slice(1)).get("club");if(k===null)return;
  history.replaceState(null,"",location.pathname+location.search);
  if(!/^[0-9a-f-]{36}$/i.test(k)){toast("Lien du club incomplet : ouvre-le depuis le groupe WhatsApp.","err",6000);return}
- store.set("vb_club",k);if(demarre)load(true)}
-let demarre=false;
+ store.set("vb_club",k);if(demarre||ferme)load(true)}
 lienClub();addEventListener("hashchange",lienClub);
 // widget Android : #widget=<code> → le joueur l'autorise à répondre pour lui (le widget ne reçoit jamais sa clé)
 function lienWidget(){
@@ -962,17 +970,12 @@ depuisCopie();
  const p=moisProchain();
  if(!moved&&ready&&p.s&&(p.y!==view.y||p.m!==view.m)&&!mois().some(x=>x.on&&x.end>new Date())){await go(p.y,p.m);moved=false}
  demarre=true;if(actQ&&ready)raccourci()});
-// joueurs de cet appareil : nom mis à jour s'il a été renommé (même casse ou nouveau nom), retiré s'il n'existe plus
-// puis récupère sa clé secrète s'il a été connecté avant les clés (migration, invisible pour le joueur)
-const migre1=cle=>{const k=comptes.find(x=>x.cle===cle);if(k&&!k.j)cleDe(k).catch(()=>{})};
+// joueurs de cet appareil : nom mis à jour s'il a été renommé, retiré si sa clé n'est plus valable (joueur retiré, lien changé)
 comptes.slice().forEach(async c=>{try{
- if(c.j){const r=await api.lien(c.j);
-  if(r&&r.ok){if(String(r.cle)!==c.cle||String(r.nom)!==c.nom)renLocal(c.cle,String(r.cle),String(r.nom))}
-  else if(r&&r.erreur==="JETON")perdu(c,"JETON");
-  return}
- const n=await api.nomDe(c.cle);
- if(n){if(n!==c.nom)renLocal(c.cle,c.cle,n);migre1(c.cle);return}
- const r=await api.renomme(c.cle).catch(()=>null);if(r&&r.cle){renLocal(c.cle,String(r.cle),String(r.nom));migre1(String(r.cle))}else logout(c.cle)}catch(e){}});
+ if(!c.j){perdu(c,"DEJA");return}
+ const r=await api.lien(c.j);
+ if(r&&r.ok){if(String(r.cle)!==c.cle||String(r.nom)!==c.nom)renLocal(c.cle,String(r.cle),String(r.nom))}
+ else if(r&&r.erreur==="JETON")perdu(c,"JETON")}catch(e){}});
 // direct (Supabase Realtime, canal donné par api.mois) ; s'il est coupé, relecture chaque minute, sinon toutes les 5 min par sécurité
 let liveT,direct=false;
 function suivre(canal){ecouter(canal,t=>{if(t==="vacances"){loadVac();return}clearTimeout(liveT);liveT=setTimeout(load,400)},ok=>{direct=ok})}
