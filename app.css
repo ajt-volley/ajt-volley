@@ -112,8 +112,9 @@ dialog::backdrop{background:#050a16b3}
 .dl h3{margin:0;font-size:20px;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .x{border:0;background:none;color:var(--mute);font-size:28px;min-width:44px;min-height:44px;line-height:1}
 .dl form{display:grid;gap:10px}
-.dl label,.porte label{font-size:14px;font-weight:600;display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+.dl label,.porte label{font-size:14px;font-weight:600;display:grid;gap:4px}
 .dl input,.porte input,.dl select{min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);color:var(--ink);width:100%}
+#wsbox{overflow:hidden;padding:4px;margin:-4px}   /* iPhone : le texte d'un choix trop long élargissait la fenêtre (marge : place du cadre au clavier) */
 .dl .chk{display:flex;align-items:center;gap:10px;min-height:40px}
 .dl .chk input{width:22px;height:22px;min-height:0;padding:0;margin:0;accent-color:var(--pri)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
