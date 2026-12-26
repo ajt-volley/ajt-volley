@@ -44,7 +44,7 @@ async function wd(methode, chemin, corps) {
 const js = (script, ...args) => wd("POST", `${session}/execute/sync`, { script, args });
 const aller = u => wd("POST", `${session}/url`, { url: u });
 const el = async css => Object.values(await wd("POST", `${session}/element`, { using: "css selector", value: css }))[0];
-const toucher = async css => { await js("document.querySelector(arguments[0]).scrollIntoView({block:'center'})", css); await wd("POST", `${session}/element/${await el(css)}/click`); };
+const toucher = async css => { await js("document.querySelector(arguments[0]).scrollIntoView({block:'center'})", css); await js("if(!window.__t){window.__t=[];for(const e of ['touchstart','click'])addEventListener(e,x=>{const p=x.touches?x.touches[0]:x;__t.push(e+' '+(x.target.id||x.target.className||x.target.tagName)+' '+Math.round(p.clientX)+','+Math.round(p.clientY))},true)}"); await wd("POST", `${session}/element/${await el(css)}/click`); console.log("touché", css, JSON.stringify(await js("const r=document.querySelector(arguments[0])?.getBoundingClientRect();return [window.__t?.splice(0),r&&[r.x,r.y,r.width,r.height].map(Math.round),innerHeight,visualViewport.offsetTop,scrollY]", css).catch(e => e.message))); };
 const photo = async nom => fs.writeFileSync(path.join(CAPTURES, nom + ".png"), Buffer.from(await wd("GET", `${session}/screenshot`), "base64"));
 /** Attend qu'une expression soit vraie dans la page. */
 async function voir(expr, quoi = expr) { for (let i = 0; i < 80; i++) { if (await js(`return !!(${expr})`).catch(() => false)) return; await attendre(250); } await photo("echec").catch(() => {}); throw new Error("jamais vu : " + quoi); }

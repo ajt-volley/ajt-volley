@@ -46,6 +46,10 @@ jobs:
       - run: npm run test:iphone
         env:
           BASE_TEST: postgresql://postgres@localhost:5432/postgres
+      - name: Vignettes dans le journal (prénoms inventés ; lisibles sans télécharger l'archive)
+        if: always()
+        run: |
+          for f in captures/*.png; do sips -Z 700 -s format jpeg -s formatOptions 35 "$f" --out /tmp/v.jpg > /dev/null; echo "VIGNETTE $(basename "$f" .png) $(base64 -i /tmp/v.jpg | tr -d '\n')"; done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7
         if: always()
         with:
