@@ -36,10 +36,13 @@ jobs:
           "$PG/pg_ctl" -D "$RUNNER_TEMP/pg" -o "-p 5432" -l "$RUNNER_TEMP/pg.log" -w start
       - name: Démarrer l'iPhone simulé
         run: |
-          UDID=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | . as $r | .value[] | select(.name | test("^iPhone")) | {u: .udid, v: ($r.key | [scan("[0-9]+") | tonumber])}] | sort_by(.v) | last.u')
+          UDID=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | . as $r | .value[] | select(.name | test("^iPhone [0-9]+$")) | {u: .udid, v: ($r.key | [scan("[0-9]+") | tonumber])}] | sort_by(.v) | last.u')
           echo "IPHONE_UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl boot "$UDID" && xcrun simctl bootstatus "$UDID" -b
           sudo safaridriver --enable
+          # premier lancement de Safari très lent sur ces machines : le faire avant, sinon safaridriver abandonne
+          xcrun simctl openurl "$UDID" https://localhost/ || true
+          sleep 45; xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/demarrage.png" && mkdir -p captures && cp "$RUNNER_TEMP/demarrage.png" captures/0-demarrage.png
       - run: npm run test:iphone
         env:
           BASE_TEST: postgresql://postgres@localhost:5432/postgres

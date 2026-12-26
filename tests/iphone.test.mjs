@@ -63,7 +63,7 @@ before(async () => {
   assert.ok(JSON.parse(rpc("repondre", { p_jeton: cle, p_liste: [{ jour: s1, statut: "y" }, { jour: s2, statut: "n" }] })).ok);
   assert.ok(JSON.parse(rpc("joueur_profil", { p_jeton: cle, p_email: "zoe@exemple.fr", p_anniv: "03-13", p_absent: 4, p_rappel: true })).ok);
   pilote = spawn("safaridriver", ["-p", String(PORT)], { stdio: "inherit" }); await attendre(3000);
-  let v; for (let i = 0; ; i++) try { v = await wd("POST", "/session", { capabilities: { alwaysMatch: { browserName: "Safari", platformName: "iOS", "safari:useSimulator": true, "safari:deviceType": "iPhone", ...(process.env.IPHONE_UDID ? { "safari:deviceUDID": process.env.IPHONE_UDID } : {}) } } }); break; } catch (e) { console.log(e.message); if (i > 3) throw e; await attendre(10000); }
+  let v; for (let i = 0; ; i++) try { v = await wd("POST", "/session", { capabilities: { alwaysMatch: { browserName: "Safari", platformName: "iOS", "safari:useSimulator": true, "safari:deviceType": "iPhone", ...(process.env.IPHONE_UDID ? { "safari:deviceUDID": process.env.IPHONE_UDID } : {}) } } }); break; } catch (e) { console.log(e.message); if (i > 7) throw e; await attendre(10000); }
   session = "/session/" + v.sessionId; console.log("Safari", v.capabilities.browserVersion, "iOS", v.capabilities["safari:platformVersion"], v.capabilities["safari:deviceName"] || "");
 }, { timeout: 900000 });
 after(async () => { if (session) await wd("DELETE", session).catch(() => {}); pilote?.kill(); serveur.closeAllConnections(); serveur.close(); });
