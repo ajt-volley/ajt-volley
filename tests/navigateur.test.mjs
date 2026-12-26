@@ -243,11 +243,11 @@ test("partager : prochaine séance annulée en fin de mois, celle du mois suivan
   assert.match((await page.evaluate(() => partages))[0], /Lundi 1 février/); await ctx.close();
 });
 
-test("haut de page : répondre ne décale pas la liste, bandeau entier de 320 à 466 px", async () => {
+test("haut de page : répondre ne décale pas la liste, bandeau entier de 320 à 561 px", async () => {
   demo = true; const { page, erreurs, ctx } = await ouvrir();
   const coupe = () => page.evaluate(() => { const h = document.querySelector("h1"), b = [...document.querySelectorAll(".top>*")].map(e => e.getBoundingClientRect()); return { titre: h.scrollWidth - h.clientWidth, page: document.documentElement.scrollWidth - innerWidth, chevauche: b.some((r, i) => i && r.left < b[i - 1].right) }; });
-  const largeurs = async quoi => { for (const width of [320, 355, 356, 360, 375, 379, 380, 393, 414, 415, 430, 465, 466]) { await page.setViewportSize({ width, height: 740 }); assert.deepEqual(await coupe(), { titre: 0, page: 0, chevauche: false }, quoi + " à " + width + " px"); } };
-  await largeurs("sans prénom"); assert.equal(await page.evaluate(() => { const m = document.getElementById("me"); return m.scrollWidth - m.clientWidth; }), 0);
+  const largeurs = async quoi => { for (const width of [320, 355, 356, 360, 375, 379, 380, 393, 415, 430, 440, 441, 560, 561]) { await page.setViewportSize({ width, height: 740 }); assert.deepEqual(await coupe(), { titre: 0, page: 0, chevauche: false }, quoi + " à " + width + " px"); if (quoi === "sans prénom") assert.equal(await page.evaluate(() => { const m = document.getElementById("me"); return m.scrollWidth - m.clientWidth; }), 0, "« Mon prénom » coupé à " + width + " px"); } };
+  await largeurs("sans prénom");
   await oui(page).click(); await inscrire(page, "Marie-Christine L."); await largeurs("prénom long"); await page.setViewportSize({ width: 375, height: 740 });
   const haut = () => page.evaluate(() => document.getElementById("list").getBoundingClientRect().top), avant = await haut();
   assert.ok(await page.isVisible("#todo")); await page.click("[data-allv=y]"); await page.waitForSelector("#todo", { state: "hidden" }); assert.equal(await haut(), avant);
