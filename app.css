@@ -25,20 +25,21 @@ h1 img{width:24px;height:24px;flex:none;align-self:center;filter:drop-shadow(0 1
 .lieu span{overflow:hidden;text-overflow:ellipsis}
 .lieu svg{width:14px;height:14px;flex:none}
 .go{min-height:36px;border:1px solid #ffffff66;border-radius:99px;background:#ffffff1f;color:#fff;font-weight:700;font-size:13px;padding:0 10px;display:inline-flex;align-items:center;gap:5px;flex:none}
-.go svg{width:14px;height:14px}
+.go svg{width:16px;height:16px;flex:none}
+.go{position:relative}
+.go::after{content:"";position:absolute;inset:-5px -3px}   /* surface à toucher de 44 px sans épaissir le bandeau */
+.go.ico{width:38px;padding:0;justify-content:center}
+.ipar{width:15px;height:15px;vertical-align:-2px}
 .lieu .sep{opacity:.6}
 /* ---- barre du mois ---- */
-.mbar{display:flex;align-items:center;gap:6px;padding:6px 0 2px}
+.mbar{display:flex;align-items:center;gap:6px;padding:6px 0}
 .mbar h2{flex:1;margin:0;font-size:20px;font-weight:800;text-align:center}
 .nb{min-width:44px;min-height:38px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:22px;line-height:1;font-weight:700}
 .tb{min-height:38px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-weight:700;font-size:13px;padding:0 10px}
-.sum{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);padding:2px 0 4px;min-height:34px}
-.sum>span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sum b{color:var(--ink)}
-.sum .sp{flex:1}
 .mini{flex:none;min-height:32px;border:1px solid var(--line);border-radius:8px;background:var(--card);font-weight:700;font-size:13px;padding:0 9px;color:var(--ink)}
-.mini.y{border-color:var(--yes);color:var(--yes)}.mini.n{border-color:var(--no);color:var(--no)}
-.mini.wa{background:#1fa855;border-color:#1fa855;color:#fff}
+.todo{display:flex;gap:8px;margin-top:8px}
+.todo button{flex:1;min-height:44px;border:1px solid;border-radius:10px;background:var(--card);font-weight:700;font-size:14px}
+.todo .y{color:var(--yes)}.todo .n{color:var(--no)}
 #msg{font-size:13px;border-radius:8px;padding:6px 10px;margin-bottom:6px;background:var(--soft)}
 #msg.demo{background:var(--acc);color:var(--accink)}#msg.err{background:var(--nobg);color:var(--no);font-weight:600}
 #msg:empty{display:none}
@@ -194,8 +195,13 @@ dialog::backdrop{background:#050a16b3}
 .toast{max-width:calc(100vw - 24px);text-align:center;position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:99px;padding:8px 16px;font-weight:600;font-size:14px;z-index:20;box-shadow:0 6px 20px #0005}
 /* ---- écrans ---- */
 @media(max-width:420px){h1 small{display:none}}
-@media(prefers-color-scheme:dark){.st input:checked+span,.seg .y[aria-pressed=true],.seg .n[aria-pressed=true],.mini.wa,.btn.wa{color:#0a1120}}
-@media(max-width:360px){.go .t{display:none}.go{padding:0 9px}.mbar h2{font-size:17px}.tb{padding:0 7px;font-size:12px}.nb{min-width:40px}
+@media(prefers-color-scheme:dark){.st input:checked+span,.seg .y[aria-pressed=true],.seg .n[aria-pressed=true],.btn.wa{color:#0a1120}}
+/* bandeau étroit : le nom du club reste entier, un prénom long finit par « … », « Y aller » devient une icône si la place manque */
+@media(max-width:465px){.pill{max-width:calc(100vw - 290px)}.pill.none{max-width:none}}
+@media(max-width:414px){.top:has(.pill.none) .go .t{display:none}.top:has(.pill.none) .go{width:38px;padding:0;justify-content:center}}
+@media(max-width:379px){.go .t{display:none}.go{width:38px;padding:0;justify-content:center}.pill{max-width:calc(100vw - 243px)}}
+@media(max-width:355px){h1 img{display:none}.pill{max-width:calc(100vw - 202px)}}
+@media(max-width:360px){.mbar h2{font-size:17px}.tb{padding:0 7px;font-size:12px}.nb{min-width:40px}
 .seg button{min-width:44px}.row{--dc:46px}.dt{width:40px}.dt b{font-size:18px}h1{font-size:16px}}
 @media(min-width:700px){body{font-size:16px}.wrap{padding:0 16px}.row{--dc:64px;padding:3px 10px 3px 0}
  .dt{width:48px}.dt span{font-size:11.5px}
@@ -290,4 +296,4 @@ dialog::backdrop{background:#050a16b3}
 /* ---- appareil sans lien du club ---- */
 .porte{margin:12px 0;padding:18px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card)}.porte[hidden]{display:none}
 .porte h3{margin:0 0 8px}.porte form{display:grid;gap:10px;margin:14px 0 8px}
-.ferme #sum,.ferme #todo,.ferme #msg,.ferme #list,.ferme .mbar,.ferme #addbtn,.ferme #inst{display:none}
+.ferme #share,.ferme #todo,.ferme #msg,.ferme #list,.ferme .mbar,.ferme #addbtn,.ferme #inst{display:none}
