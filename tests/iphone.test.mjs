@@ -14,7 +14,7 @@ if (!/@(localhost|127\.0\.0\.1)[:/]/.test(BASE)) throw new Error("BASE_TEST doit
 const RACINE = path.resolve(import.meta.dirname, ".."), CAPTURES = path.join(RACINE, "captures");
 const lire = f => fs.readFileSync(path.join(RACINE, f), "utf8"), attendre = ms => new Promise(ok => setTimeout(ok, ms));
 const psql = (...a) => execFileSync("psql", [BASE, "-qXAt", "-v", "ON_ERROR_STOP=1", ...a], { encoding: "utf8" }).trim();
-const lit = v => v == null ? "null" : typeof v === "object" ? `'${JSON.stringify(v).replace(/'/g, "''")}'::jsonb` : typeof v === "string" ? `'${v.replace(/'/g, "''")}'` : String(v);
+const lit = v => v == null ? "null" : typeof v === "object" ? `'${JSON.stringify(v).replace(/'/g, "''")}'::jsonb` : typeof v === "string" ? `'${v.replace(/'/g, "''")}'` : typeof v === "number" ? `'${v}'` : String(v);
 /** Fonction de la base appelée comme par la page : rôle anon, paramètres nommés. */
 const rpc = (f, a = {}) => { if (!/^\w+$/.test(f) || Object.keys(a).some(k => !/^\w+$/.test(k))) throw new Error("nom"); return psql("-c", "set role anon", "-c", `select to_json(public.${f}(${Object.entries(a).map(([k, v]) => `${k} => ${lit(v)}`).join(", ")}))`); };
 
