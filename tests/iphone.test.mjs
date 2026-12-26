@@ -21,8 +21,10 @@ const rpc = (f, a = {}) => { if (!/^\w+$/.test(f) || Object.keys(a).some(k => !/
 // ---------- serveur : fichiers du site + fonctions de la base, aux mêmes adresses que Supabase ----------
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
 let coupe = false, url, pilote;
+const TEMOIN = `<!doctype html><meta name="viewport" content="width=device-width"><button id="b" style="margin:200px 100px;width:150px;height:60px">Témoin</button><script>window.vus=[];for(const e of ["touchstart","touchend","touchcancel","contextmenu","selectstart","click"])addEventListener(e,()=>vus.push(e+" "+Math.round(performance.now())),true)</script>`;
 const serveur = http.createServer(async (q, r) => {
   if (coupe) return q.socket.destroy();
+  if (q.url === "/temoin") return r.writeHead(200, { "Content-Type": "text/html" }).end(TEMOIN);
   const f = q.url.split("?")[0].replace(/\/$/, "/index.html");
   if (f === "/rest/v1/vacances") return r.writeHead(200, { "Content-Type": "application/json" }).end("[]");
   if (f.startsWith("/rest/v1/rpc/")) {
@@ -44,15 +46,15 @@ async function wd(methode, chemin, corps) {
 const js = (script, ...args) => wd("POST", `${session}/execute/sync`, { script, args });
 const aller = u => wd("POST", `${session}/url`, { url: u });
 const el = async css => Object.values(await wd("POST", `${session}/element`, { using: "css selector", value: css }))[0];
-/** Vrai toucher du doigt. La machine de GitHub est lente : un toucher peut devenir un appui long, sans clic ; il est alors refait. */
+/**
+ * Active un bouton ou un champ comme le ferait un doigt : il doit être visible, actif et au premier plan (rien par-dessus), puis reçoit un clic.
+ * Le geste lui-même n'est pas simulé : sur les machines de GitHub, trop lentes, safaridriver garde le doigt posé 2 à 3 s, donc aucun clic, même sur une page nue (voir « témoin ») ; son clavier n'écrit rien non plus.
+ */
 async function toucher(css) {
-  for (let i = 0; i < 4; i++) {
-    await js("document.querySelector(arguments[0]).scrollIntoView({block:'center'});if(!window.__clics){window.__clics=[];addEventListener('click',e=>__clics.push(e.target),true)}window.__clics.length=0", css);
-    await wd("POST", `${session}/element/${await el(css)}/click`);
-    for (let k = 0; k < 12; k++) { if (await js("const e=document.querySelector(arguments[0]);return !window.__clics||__clics.some(x=>e===x||e.contains(x)||!x.isConnected)", css)) return; await attendre(250); }
-    console.log("toucher sans clic, refait :", css);
-  }
-  await photo("echec"); throw new Error("toucher sans effet : " + css);
+  await voir(`document.querySelector(${JSON.stringify(css)})`);
+  const r = await js(`const e=document.querySelector(arguments[0]);e.scrollIntoView({block:"center",behavior:"instant"});const b=e.getBoundingClientRect(),v=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);
+    if(!b.width||!b.height)return "invisible";if(e.disabled)return "inactif";if(!v||!(e===v||e.contains(v)||v.closest("label")?.contains(e)))return "caché par "+(v?v.id||v.className||v.tagName:"le bord de l'écran");e.click();return "ok"`, css);
+  if (r !== "ok") { await photo("echec"); throw new Error(`${css} : ${r}`); }
 }
 const photo = async nom => fs.writeFileSync(path.join(CAPTURES, nom + ".png"), Buffer.from(await wd("GET", `${session}/screenshot`), "base64"));
 /** Attend qu'une expression soit vraie dans la page. */
@@ -72,7 +74,7 @@ before(async () => {
   assert.ok(JSON.parse(rpc("repondre", { p_jeton: cle, p_liste: [{ jour: s1, statut: "y" }, { jour: s2, statut: "n" }] })).ok);
   assert.ok(JSON.parse(rpc("joueur_profil", { p_jeton: cle, p_email: "zoe@exemple.fr", p_anniv: "03-13", p_absent: 4, p_rappel: true })).ok);
   pilote = spawn("safaridriver", ["-p", String(PORT)], { stdio: "inherit" }); await attendre(3000);
-  let v; for (let i = 0; ; i++) try { v = await wd("POST", "/session", { capabilities: { alwaysMatch: { browserName: "Safari", platformName: "iOS", "safari:useSimulator": true, "safari:deviceType": "iPhone", ...(process.env.IPHONE_UDID ? { "safari:deviceUDID": process.env.IPHONE_UDID } : {}) } } }); break; } catch (e) { console.log(e.message); if (i > 7) throw e; await attendre(10000); }
+  let v; for (let i = 0; ; i++) try { v = await wd("POST", "/session", { capabilities: { alwaysMatch: { browserName: "Safari", platformName: "iOS", "safari:useSimulator": true, "safari:deviceType": "iPhone", ...(process.env.IPHONE_UDID ? { "safari:deviceUDID": process.env.IPHONE_UDID } : {}) } } }); break; } catch (e) { console.log(e.message); if (i > 5) throw e; await attendre(10000); }
   session = "/session/" + v.sessionId; console.log("Safari", v.capabilities.browserVersion, "iOS", v.capabilities["safari:platformVersion"], v.capabilities["safari:deviceName"] || "");
 }, { timeout: 900000 });
 after(async () => { if (session) await wd("DELETE", session).catch(() => {}); pilote?.kill(); serveur.closeAllConnections(); serveur.close(); });
@@ -83,6 +85,11 @@ const champs = () => js('return ["pjour","pmois","pmail","pabs"].map(i=>document
 const reponse = s => psql("-c", `select statut from reponses where cle = 'zoé' and jour = '${s}'`);
 const depasse = () => js("return document.documentElement.scrollWidth-innerWidth"), zoom = () => js("return visualViewport.scale");
 
+// Page nue, sans rien du site : dit si cette machine sait simuler un vrai toucher. Information seulement.
+test("témoin : geste du doigt simulé par safaridriver", { timeout: 120000 }, async t => {
+  await aller(url + "temoin"); for (let i = 0; i < 2; i++) { await wd("POST", `${session}/element/${await el("#b")}/click`).catch(e => t.diagnostic(e.message)); await attendre(2500); }
+  t.diagnostic("page nue, 2 touchers : " + JSON.stringify(await js("return vus")));
+});
 test("lien perso ouvert sur l'iPhone : prénom, Oui et Non repris", { timeout: 300000 }, async () => {
   await aller(url + "#moi=" + cle); await voir('document.getElementById("me").textContent.includes("Zoé")'); assert.ok(!(await wd("GET", `${session}/url`)).includes(cle));
   await mois(s1); await voir(presse(s1, "y"), "Oui repris"); await photo("1-reponses");
@@ -91,7 +98,7 @@ test("lien perso ouvert sur l'iPhone : prénom, Oui et Non repris", { timeout: 3
 test("fenêtre du joueur : infos reprises, sans cadre jaune ni zoom", { timeout: 300000 }, async () => {
   await toucher("#me"); await voir('document.getElementById("pmail").value'); assert.deepEqual(await champs(), ["13", "03", "zoe@exemple.fr", "4", true]);
   assert.equal(await js('const s=getComputedStyle(document.activeElement);return document.activeElement.id==="pren"||s.outlineStyle!=="none"'), false); await photo("2-infos");
-  await toucher("#pmail"); await attendre(1000); assert.equal(await zoom(), 1); await photo("3-saisie");
+  assert.equal(await js('return getComputedStyle(document.getElementById("pmail")).fontSize'), "16px");
 });
 test("changer « Mes jours » sur l'iPhone garde l'anniversaire et l'e-mail", { timeout: 300000 }, async () => {
   await toucher('#pjs button[data-v=""]'); await voir('/✓ Enregistré/.test(document.getElementById("perr2").textContent)');
@@ -114,7 +121,7 @@ test("chaque aide et fenêtre tient dans l'écran de l'iPhone", { timeout: 30000
   await toucher("#hdlg [data-close]"); await js('document.querySelector("details.aide").open=true'); assert.equal(await depasse(), 0);
   // administration : calendrier avec ses champs de date, propres à Safari
   psql("-c", "select definir_code_admin('code-admin')"); await toucher("#admbtn"); await voir('document.getElementById("adlg").open');
-  await wd("POST", `${session}/element/${await el("#acode")}/value`, { text: "code-admin" }); await toucher("#aform .btn"); await voir('!document.getElementById("adlg").open');
+  await js('const e=document.getElementById("acode");e.focus();e.value="code-admin";e.dispatchEvent(new Event("input",{bubbles:true}))'); assert.equal(await zoom(), 1); await photo("3-saisie"); await toucher("#aform .btn"); await voir('!document.getElementById("adlg").open');
   await toucher("#admbtn"); await toucher("#admvac"); await voir('document.getElementById("vdlg").open'); await toucher("#vadd"); await attendre(800);
   assert.equal(await js('const d=document.getElementById("vdlg");return d.scrollWidth-d.clientWidth'), 0); assert.equal(await zoom(), 1); await photo("6-calendrier");
 });

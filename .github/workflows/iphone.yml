@@ -1,5 +1,6 @@
 # Le site dans le vrai Safari d'un iPhone simulé par Apple (tests/iphone.test.mjs), avec une vraie base, vide et jetable. Aucun secret.
-# Séparé de ci.yml : un simulateur lent ne doit pas bloquer une mise à jour de la base.
+# Machine : macos-15 (~6 min). Annulé après 15 min sans avoir démarré = aucune machine libre chez GitHub : relancer plus tard.
+# macos-15-intel : trop lent (PostgreSQL y est compilé). Séparé de ci.yml : un simulateur lent ne doit pas bloquer une mise à jour de la base.
 name: Essai iPhone
 
 on:
@@ -42,7 +43,7 @@ jobs:
           sudo safaridriver --enable
           # premier lancement de Safari très lent sur ces machines : le faire avant, sinon safaridriver abandonne
           xcrun simctl openurl "$UDID" https://localhost/ || true
-          sleep 45; xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/demarrage.png" && mkdir -p captures && cp "$RUNNER_TEMP/demarrage.png" captures/0-demarrage.png
+          sleep 15; xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/demarrage.png" && mkdir -p captures && cp "$RUNNER_TEMP/demarrage.png" captures/0-demarrage.png
       - run: npm run test:iphone
         env:
           BASE_TEST: postgresql://postgres@localhost:5432/postgres
