@@ -26,10 +26,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Volley AJT">
-<link rel="stylesheet" href="app.css?v=36">
+<link rel="stylesheet" href="app.css?v=37">
 <script src="js/supabase-2.119.2.js" defer></script>
 <script src="config.js" defer></script>
-<script type="module" src="app.js?v=36"></script>
+<script type="module" src="app.js?v=37"></script>
 </head>
 <body>
 <header>
@@ -64,7 +64,7 @@
  </section>
  <ol id="list" class="list" aria-label="Séances du mois"></ol>
  <div id="todo" class="todo" role="group" aria-label="Mes séances sans réponse" hidden><button class="y" data-allv="y">Tout oui</button><button class="n" data-allv="n">Tout non</button></div>
- <button id="addbtn" class="addbtn" hidden>+ Ajouter une séance exceptionnelle</button>
+ <div id="admbar" class="admbar" hidden><button id="addbtn" class="addbtn">+ Ajouter une séance</button><button id="admgo" class="addbtn">⚙️ Administration</button></div>
  <div id="inst" class="inst" hidden><button class="lnk" type="button" id="instgo">📲 Installer l'appli</button><button class="x" type="button" id="instno" aria-label="Masquer">×</button></div>
  <footer>
   <details class="aide">
@@ -117,8 +117,8 @@
     <li><b>Tes droits</b> : modifie ou vide tes infos dans <b>Mon prénom</b>. Pour voir ou effacer tout ce qui te concerne, ou t'y opposer, écris à l'administrateur dans le groupe WhatsApp. En cas de désaccord : <a href="https://www.cnil.fr/fr/plaintes" target="_blank" rel="noopener">CNIL</a>.</li>
    </ul>
    <p class="hint">Pas de séance pendant les vacances scolaires (zone A), les jours fériés et les ponts : ces jours sont signalés directement dans la liste des séances.</p>
+   <button class="lnk" type="button" id="admbtn">Accès administrateur</button>
   </details>
-  <button class="lnk" id="admbtn">Accès administrateur</button>
  </footer>
 </main>
 

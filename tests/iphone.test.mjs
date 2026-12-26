@@ -122,7 +122,7 @@ test("chaque aide et fenêtre tient dans l'écran de l'iPhone", { timeout: 30000
   // administration : calendrier avec ses champs de date, propres à Safari
   psql("-c", "select definir_code_admin('code-admin')"); await toucher("#admbtn"); await voir('document.getElementById("adlg").open');
   await js('const e=document.getElementById("acode");e.focus();e.value="code-admin";e.dispatchEvent(new Event("input",{bubbles:true}))'); assert.equal(await zoom(), 1); await photo("3-saisie"); await toucher("#aform .btn"); await voir('!document.getElementById("adlg").open');
-  await toucher("#admbtn"); await toucher("#admvac"); await voir('document.getElementById("vdlg").open'); await toucher("#vadd"); await attendre(800);
+  await toucher("#admgo"); await toucher("#admvac"); await voir('document.getElementById("vdlg").open'); await toucher("#vadd"); await attendre(800);
   assert.equal(await js('const d=document.getElementById("vdlg");return d.scrollWidth-d.clientWidth'), 0);
   assert.deepEqual(await js('return [...document.querySelectorAll("#vdlg .vd")].map(l=>[...l.querySelectorAll("input")].map(i=>i.getBoundingClientRect())).filter(([a,b])=>a.right>b.left||b.right>document.querySelector("#vdlg .vrow").getBoundingClientRect().right).length'), 0, "dates qui se chevauchent"); assert.equal(await zoom(), 1); await photo("6-calendrier");
 });

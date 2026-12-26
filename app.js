@@ -1,7 +1,7 @@
 // Interface de la page. Règles du calendrier : js/calendrier.js ; accès aux données : js/api.js.
 // ?v= : même numéro partout (index.html et imports), vérifié par tests/page.test.mjs.
-import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=36";
-import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter,lireAvec} from "./js/api.js?v=36";
+import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=37";
+import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter,lireAvec} from "./js/api.js?v=37";
 (function(){
 // page cachée dans un autre site (cadre) : rien ne s'affiche, pour qu'on ne puisse pas faire toucher Oui / Non à l'insu du joueur
 if(self!==top){document.body.textContent="";const l=document.createElement("a");l.href=location.pathname;l.target="_blank";l.rel="noopener";l.textContent="Ouvrir le site du volley";document.body.append(l);return}
@@ -68,8 +68,8 @@ function renderMe(){
  b.className="pill"+(c?"":" none");
  b.setAttribute("aria-label",c?"Joueur : "+c.nom+". Changer de joueur":"Indiquer mon prénom");
  document.body.classList.toggle("adm",!!admin);
- $("addbtn").hidden=!admin;
- $("admbtn").textContent=admin?"Administration":"Accès administrateur";
+ $("admbar").hidden=!admin;
+ $("admbtn").hidden=!!admin;   // connecté : « ⚙️ Administration » sous la liste
 }
 // absents récurrents (profil « jamais le lundi/jeudi ») sans réponse explicite ce jour-là
 const absJ=(cle,s)=>absR.some(a=>a.cle===cle&&a.jour===parse(s).getDay());
@@ -480,13 +480,14 @@ const AERR={CODE:"Code administrateur incorrect.",BLOQUE:"Trop d'essais incorrec
 const panne=e=>absente(e)?AERR.MAJ:RESEAU;
 const adlg=$("adlg"),edlg=$("edlg"),pdlg=$("pdlg"),vdlg=$("vdlg"),xdlg=$("xdlg");
 function quitAdmin(){admin="";store.set("vb_admin","");closeD(xdlg);render();baseMsg()}
-$("admbtn").onclick=()=>{if(admin){openD(xdlg);return}$("acode").value="";$("aerr").textContent="";openD(adlg);setTimeout(()=>$("acode").focus(),60)};
+$("admgo").onclick=()=>openD(xdlg);
+$("admbtn").onclick=()=>{$("acode").value="";$("aerr").textContent="";openD(adlg);setTimeout(()=>$("acode").focus(),60)};
 $("admquit").onclick=quitAdmin;
 // « ‹ » des sous-fenêtres : retour au menu Administration (ou à la séance pour un message ouvert depuis ✎)
 document.addEventListener("click",e=>{const b=e.target.closest("[data-back]");if(!b)return;const d=b.closest("dialog");closeD(d);if(!(d===wdlg&&wFrom))openD(xdlg)});
 $("aform").addEventListener("submit",async e=>{
  e.preventDefault();const code=$("acode").value.trim();if(!code)return;
- try{const r=await api.adminLogin(code);if(r&&r.ok){admin=code;store.set("vb_admin",code);closeD(adlg);render();baseMsg();toast("Mode admin activé");lireLien().then(()=>{if(ferme)load(true)},()=>{})}else $("aerr").textContent=AERR[r&&r.erreur]||"Erreur."}
+ try{const r=await api.adminLogin(code);if(r&&r.ok){admin=code;store.set("vb_admin",code);closeD(adlg);document.querySelector("details.aide").open=false;scrollTo(0,0);render();baseMsg();toast("Mode admin activé");lireLien().then(()=>{if(ferme)load(true)},()=>{})}else $("aerr").textContent=AERR[r&&r.erreur]||"Erreur."}
  catch(err){$("aerr").textContent=RESEAU}
 });
 const HOURS=[];for(let h=8;h<=23.5;h+=0.5)HOURS.push(h);
