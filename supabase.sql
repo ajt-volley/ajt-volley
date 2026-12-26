@@ -404,6 +404,16 @@ exception when check_violation then
   return json_build_object('erreur', 'INVALIDE');
 end $$;
 
+-- Infos facultatives du joueur désigné par sa clé secrète, pour les retrouver sur un autre appareil. Jamais celles d'un autre.
+create or replace function public.mon_profil(p_jeton uuid) returns json
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare p_cle text := (select cle from joueurs where secret = p_jeton);
+begin
+  if p_cle is null then return json_build_object('erreur', 'JETON'); end if;
+  return coalesce((select json_build_object('ok', true, 'email', email, 'anniv', anniv, 'absent', absent, 'rappel', rappel) from profils where cle = p_cle),
+    json_build_object('ok', true, 'email', null, 'anniv', null, 'absent', null, 'rappel', false));
+end $$;
+
 -- ---------- Noyau commun des réponses (interne, non exposé) ----------
 -- Vrai si p_jour est une vraie date « AAAA-MM-JJ », entre hier et p_max jours (heure de Paris).
 -- Renvoie null si tout va bien, sinon le code d'erreur INVALIDE ou DATE.
@@ -725,7 +735,7 @@ revoke all on function public.admin_check(text), public.admin_connexion(text),
   public.admin_vacances(text, jsonb), public.admin_supprimer_joueur(text, text, boolean),
   public.admin_reponse(text, text, text, text), public.admin_profils(text),
   public.admin_renommer_joueur(text, text, text), public.renommer_joueur(uuid, text),
-  public.joueur_profil(uuid, text, text, smallint, boolean), public.rappel_stop(uuid), public.reponse_mail(uuid, text, text), public.anniversaires(), public.absences(),
+  public.joueur_profil(uuid, text, text, smallint, boolean), public.mon_profil(uuid), public.rappel_stop(uuid), public.reponse_mail(uuid, text, text), public.anniversaires(), public.absences(),
   public.inscrire(text, uuid), public.lien_perso(uuid), public.repondre(uuid, jsonb), public.admin_lien(text, text, boolean),
   public.renommer(text, text), public.definir_code_admin(text), public.jour_erreur(text, int), public.noter(text, text, text, text),
   public.push_cle(), public.push_abonner(uuid, text, text, text), public.push_retirer(uuid, text), public.reponse_push(uuid, text, text),
@@ -738,7 +748,7 @@ grant execute on function public.admin_connexion(text),
   public.admin_vacances(text, jsonb), public.admin_supprimer_joueur(text, text, boolean),
   public.admin_reponse(text, text, text, text), public.admin_profils(text),
   public.admin_renommer_joueur(text, text, text), public.renommer_joueur(uuid, text),
-  public.joueur_profil(uuid, text, text, smallint, boolean), public.rappel_stop(uuid), public.reponse_mail(uuid, text, text),
+  public.joueur_profil(uuid, text, text, smallint, boolean), public.mon_profil(uuid), public.rappel_stop(uuid), public.reponse_mail(uuid, text, text),
   public.inscrire(text, uuid), public.lien_perso(uuid), public.repondre(uuid, jsonb), public.admin_lien(text, text, boolean),
   public.push_cle(), public.push_abonner(uuid, text, text, text), public.push_retirer(uuid, text), public.reponse_push(uuid, text, text),
   public.widget_creer(), public.widget_lier(uuid, uuid), public.widget_etat(uuid), public.widget_repondre(uuid, text, text),

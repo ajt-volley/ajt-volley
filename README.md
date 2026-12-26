@@ -122,9 +122,10 @@ Réglage unique :
 ## Anniversaire, e-mail et absence régulière (facultatif)
 
 Chaque joueur peut, s'il le souhaite : bouton de son prénom (en haut à droite) → **🏐 Mes jours** (Les deux / Lundi / Jeudi), **🎂 Anniversaire** (jour + mois), **E-mail**. Tout s'enregistre tout seul (« ✓ Enregistré » sous le prénom). Tout vider efface ses infos. Le petit « i » affiche l'explication.
+- Ces infos suivent le joueur : ouvert avec son lien perso, un autre téléphone les retrouve, avec ses réponses. Seul « Rappel sur ce téléphone » se règle sur chaque appareil. Modifier un champ ne touche pas aux autres. Sans réseau, rien n'est enregistré et c'est écrit sous le prénom.
 - L'anniversaire (jour et mois, sans l'année) s'affiche 🎂 sur la séance la plus proche, dans le bouton Partager et dans les rappels WhatsApp.
 - « Jeudi » (ou « Lundi ») dans **Mes jours** : le joueur est compté absent ces jours-là sans avoir à répondre, n'apparaît pas dans les « sans réponse » et n'est pas relancé. Il peut quand même répondre Oui une fois s'il vient exceptionnellement.
-- Les e-mails ne sont lisibles que par l'administrateur : **Administration → Joueurs → 🎂 Anniversaires et e-mails** (bouton « Copier les e-mails »).
+- Les e-mails ne sont lisibles que par l'administrateur, et chacun lit le sien avec son lien perso : **Administration → Joueurs → 🎂 Anniversaires et e-mails** (bouton « Copier les e-mails »).
 - « Retirer » un joueur (confirmation détaillée) libère son prénom et efface son anniversaire, son e-mail et ses rappels ; ses réponses restent, sauf case « Supprimer aussi ses réponses » cochée.
 - ✎ Renommer (admin dans Joueurs inscrits, ou le joueur via ✎ à côté de son prénom) : ex. « Carlos » → « Carlos L. » ; réponses, anniversaire, e-mail et rappels gardés, nom déjà pris refusé. Les téléphones restés sur l'ancien nom passent seuls au nouveau.
 - Interrupteur **Rappel par e-mail** : visible dès qu'un e-mail est saisi, **activé par défaut** pour un nouvel e-mail : rappel de service aux membres de l'association (intérêt légitime), décochable à tout moment et lien d'arrêt dans chaque e-mail ; un refus déjà enregistré est respecté. Voir « Rappels e-mail » ci-dessous.
@@ -226,7 +227,13 @@ Restaurer : ouvrir le run de la sauvegarde voulue, copier le numéro à la fin d
 
 ## Contrôles automatiques
 
-À chaque modification, le workflow **Contrôles** vérifie le calendrier, les rappels, la base (sur une base vide) et la page dans un vrai navigateur. En local : `npm ci`, puis `npm test`.
+À chaque modification, le workflow **Contrôles** vérifie le calendrier, les rappels, la base (sur une base vide) et la page dans deux navigateurs : Chromium (Android, ordinateur) et WebKit, le moteur de Safari, réglé comme un iPhone.
+
+Le workflow **Essai iPhone** ouvre en plus le site dans le vrai Safari d'un iPhone simulé par Apple, avec une vraie base vide : lien perso ouvert sur un deuxième téléphone, réponses et infos reprises, réponse donnée, coupure de réseau, fenêtres. Il se lance à chaque modification de la page ou de la base, et chaque mois. À la main : **Actions → Essai iPhone → Run workflow**. Résultat attendu : coche verte, et des captures d'écran à télécharger en bas de la page (`captures-iphone`).
+
+Pas couvert, à vérifier sur un vrai iPhone : l'appli ajoutée à l'écran d'accueil et la réception des notifications.
+
+En local : `npm ci`, puis `npm test` (règles) et `npm run test:navigateur` (page ; `NAVIGATEUR=webkit npm run test:navigateur` pour l'iPhone, après `npx playwright install webkit`). Résultat attendu : `fail 0`.
 
 ## Problèmes fréquents
 
@@ -266,6 +273,8 @@ Restaurer : ouvrir le run de la sauvegarde voulue, copier le numéro à la fin d
 | Relance non reçue, run vert « Pas de séance » / « tout le monde a répondu » | Comportement normal | Rien à faire |
 | Plus aucune relance après plusieurs semaines | GitHub a désactivé la tâche planifiée (normalement évité par le workflow « Maintien des tâches planifiées », qui les réactive chaque mois) | Actions → Relances WhatsApp → **Enable workflow**, puis Actions → Maintien des tâches planifiées → **Run workflow** |
 | « … est déjà pris » | Même prénom déjà pris | Autre personne : ajouter l'initiale. Même personne sur un autre appareil : ouvrir son lien perso (🔗) ou le demander à l'admin (Joueurs → 🔗) |
+| « Infos non chargées : vérifie ta connexion » | Infos du joueur illisibles pour l'instant | Rien n'est perdu : rouvrir la fenêtre avec du réseau. Si ça dure : Actions → Mise à jour Supabase → Run workflow |
+| iPhone : le site a oublié mon prénom | Safari efface la mémoire d'un site resté 7 jours d'utilisation de Safari sans être ouvert (règle d'Apple) | Rouvrir son lien perso : réponses et infos reviennent. Pour l'éviter : ajouter le site à l'écran d'accueil et y coller son lien perso |
 | « Pour répondre ici en tant que … » | Appareil connecté avant les clés secrètes | Ouvrir son lien perso (🔗 sur l'appareil où il répond) ou admin → Joueurs → 🔗 |
 | « Cet appareil n'est plus reconnu » | Lien changé par l'admin, ou joueur retiré | Admin → Joueurs → 🔗 → envoyer le lien en privé |
 

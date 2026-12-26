@@ -9,7 +9,8 @@
   "scripts": {
     "test": "node --test tests/calendrier.test.mjs tests/relance.test.mjs tests/page.test.mjs tests/android.test.mjs",
     "test:base": "node --test tests/base.test.mjs",
-    "test:navigateur": "node --test tests/navigateur.test.mjs"
+    "test:navigateur": "node --test tests/navigateur.test.mjs",
+    "test:iphone": "node --test tests/iphone.test.mjs"
   },
   "dependencies": {
     "nodemailer": "10.6.10",

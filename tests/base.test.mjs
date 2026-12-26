@@ -28,7 +28,7 @@ test("droits : seules les fonctions prévues sont appelables depuis la page", ()
   const L = sqlJson(`select json_agg(p.proname order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute');`);
   assert.deepEqual(L, ["admin_club", "admin_connexion", "admin_lien", "admin_profils", "admin_renommer_joueur", "admin_reponse", "admin_retablir", "admin_seance",
-    "admin_supprimer_joueur", "admin_vacances", "club_fiches", "club_mois", "inscrire", "joueur_profil", "lien_perso", "push_abonner", "push_cle",
+    "admin_supprimer_joueur", "admin_vacances", "club_fiches", "club_mois", "inscrire", "joueur_profil", "lien_perso", "mon_profil", "push_abonner", "push_cle",
     "push_retirer", "rappel_stop", "renommer_joueur", "repondre", "reponse_mail", "reponse_push", "widget_creer", "widget_etat", "widget_lier", "widget_repondre", "widget_seances"]);
 });
 test("droits : secrets illisibles, aucune écriture directe", () => {
@@ -66,6 +66,9 @@ test("répondre : avec sa clé seulement, dates vérifiées, tout ou rien", () =
 test("profil, réponse par e-mail, arrêt des rappels", () => {
   assert.ok(rpc("joueur_profil", ana, "Ana@Exemple.fr", "01-09", null, true).ok);
   assert.equal(rpc("joueur_profil", ana, "pas un mail", null, null, null).erreur, "INVALIDE");
+  assert.deepEqual(rpc("mon_profil", ana), { ok: true, email: "ana@exemple.fr", anniv: "01-09", absent: null, rappel: true });   // autre appareil
+  assert.deepEqual(rpc("mon_profil", bob), { ok: true, email: null, anniv: null, absent: null, rappel: false });
+  for (const k of [lien(), null, "00000000-0000-0000-0000-000000000000"]) assert.deepEqual(rpc("mon_profil", k), { erreur: "JETON" });   // le lien du club ne suffit pas
   const j = sql("select jeton from profils where cle = 'ana b.';");
   assert.equal(rpc("reponse_mail", j, demain, null).statut, "y");
   assert.equal(rpc("reponse_mail", j, demain, "n").statut, "n");
