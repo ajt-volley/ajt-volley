@@ -44,7 +44,16 @@ async function wd(methode, chemin, corps) {
 const js = (script, ...args) => wd("POST", `${session}/execute/sync`, { script, args });
 const aller = u => wd("POST", `${session}/url`, { url: u });
 const el = async css => Object.values(await wd("POST", `${session}/element`, { using: "css selector", value: css }))[0];
-const toucher = async css => { await js("document.querySelector(arguments[0]).scrollIntoView({block:'center'})", css); await js("if(!window.__t){window.__t=[];for(const e of ['touchstart','click'])addEventListener(e,x=>{const p=x.touches?x.touches[0]:x;__t.push(e+' '+(x.target.id||x.target.className||x.target.tagName)+' '+Math.round(p.clientX)+','+Math.round(p.clientY))},true)}"); await wd("POST", `${session}/element/${await el(css)}/click`); console.log("touché", css, JSON.stringify(await js("const r=document.querySelector(arguments[0])?.getBoundingClientRect();return [window.__t?.splice(0),r&&[r.x,r.y,r.width,r.height].map(Math.round),innerHeight,visualViewport.offsetTop,scrollY]", css).catch(e => e.message))); };
+/** Vrai toucher du doigt. La machine de GitHub est lente : un toucher peut devenir un appui long, sans clic ; il est alors refait. */
+async function toucher(css) {
+  for (let i = 0; i < 4; i++) {
+    await js("document.querySelector(arguments[0]).scrollIntoView({block:'center'});if(!window.__clics){window.__clics=[];addEventListener('click',e=>__clics.push(e.target),true)}window.__clics.length=0", css);
+    await wd("POST", `${session}/element/${await el(css)}/click`);
+    for (let k = 0; k < 12; k++) { if (await js("const e=document.querySelector(arguments[0]);return !window.__clics||__clics.some(x=>e===x||e.contains(x)||!x.isConnected)", css)) return; await attendre(250); }
+    console.log("toucher sans clic, refait :", css);
+  }
+  await photo("echec"); throw new Error("toucher sans effet : " + css);
+}
 const photo = async nom => fs.writeFileSync(path.join(CAPTURES, nom + ".png"), Buffer.from(await wd("GET", `${session}/screenshot`), "base64"));
 /** Attend qu'une expression soit vraie dans la page. */
 async function voir(expr, quoi = expr) { for (let i = 0; i < 80; i++) { if (await js(`return !!(${expr})`).catch(() => false)) return; await attendre(250); } await photo("echec").catch(() => {}); throw new Error("jamais vu : " + quoi); }
