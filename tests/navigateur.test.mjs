@@ -1,14 +1,18 @@
-// La page dans un vrai navigateur (Chromium, écran de téléphone), à une date fixe : démonstration puis faux serveur Supabase.
+// La page dans un vrai navigateur, à une date fixe : démonstration puis faux serveur Supabase.
+// Chromium par défaut ; NAVIGATEUR=webkit = moteur de Safari réglé comme un iPhone (le vrai Safari d'iPhone : tests/iphone.test.mjs).
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
-import { chromium } from "playwright";
+import playwright from "playwright";
 
 const RACINE = process.env.RACINE || path.resolve(import.meta.dirname, ".."), JOUR = "2027-01-07";   // jeudi, séance à 17h30
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
 const CONFIG = fs.readFileSync(path.join(RACINE, "config.js"), "utf8");
+const MOTEUR = process.env.NAVIGATEUR || "chromium", WEBKIT = MOTEUR === "webkit";
+// réglages d'un iPhone, sans la taille d'écran (chaque test a la sienne)
+const { viewport: _v, screen: _s, defaultBrowserType: _d, ...TEL } = WEBKIT ? playwright.devices["iPhone 15"] : {};
 let nav, serveur, url, demo = true;
 
 before(async () => {
@@ -20,12 +24,12 @@ before(async () => {
   });
   await new Promise(ok => serveur.listen(0, ok));
   url = `http://localhost:${serveur.address().port}/`;
-  nav = await chromium.launch();
+  nav = await playwright[MOTEUR].launch();
 });
 after(async () => { await nav?.close(); serveur?.close(); });
 
 async function ouvrir({ sw = "block", suite = "", init } = {}) {
-  const ctx = await nav.newContext({ viewport: { width: 375, height: 740 }, locale: "fr-FR", timezoneId: "Europe/Paris", serviceWorkers: sw }), page = await ctx.newPage(), erreurs = [];
+  const ctx = await nav.newContext({ ...TEL, viewport: { width: 375, height: 740 }, locale: "fr-FR", timezoneId: "Europe/Paris", serviceWorkers: sw }), page = await ctx.newPage(), erreurs = [];
   page.setDefaultTimeout(8000);
   page.on("pageerror", e => erreurs.push(e.message));
   page.on("console", m => { if (m.type() === "error" && !/WebSocket|ERR_/.test(m.text())) erreurs.push(m.text()); });
@@ -82,7 +86,7 @@ test("page cachée dans un autre site : rien à toucher", async () => {
 // ---------- faux serveur Supabase (API REST), pour tester js/api.js comme en vrai ----------
 const CLE = "11111111-1111-4111-8111-111111111111", CODE = "22222222-2222-4222-8222-222222222222";
 function faux() {
-  const b = { joueurs: [{ cle: "bob", nom: "Bob", cree: "2026-12-01" }], reponses: [{ cle: "bob", nom: "Bob", jour: JOUR, statut: "y" }], seances: [], vacances: [], appels: [], club: "33333333-3333-4333-8333-333333333333", cles: [CLE], panne: false, retard: 0 };
+  const b = { joueurs: [{ cle: "bob", nom: "Bob", cree: "2026-12-01" }], reponses: [{ cle: "bob", nom: "Bob", jour: JOUR, statut: "y" }], seances: [], vacances: [], appels: [], club: "33333333-3333-4333-8333-333333333333", cles: [CLE], panne: false, retard: 0, envois: [], profil: { email: null, anniv: null, absent: null, rappel: false } };
   b.init = async page => { if (b.lien !== false) await page.addInitScript(k => { if (!localStorage.vb_club) localStorage.vb_club = k; }, b.club); return page.route("https://test.supabase.co/**", async route => {
     const q = route.request(), u = new URL(q.url()), t = u.pathname.replace("/rest/v1/", ""), a = q.method() === "POST" ? q.postDataJSON() : null;
     if (b.panne) return route.abort();
@@ -94,6 +98,8 @@ function faux() {
     if (t === "rpc/club_fiches") return rep(JSON.stringify({ ok: true, joueurs: b.joueurs, anniversaires: [], absences: [] }));
     if (t === "rpc/admin_club") { if (a.p_nouveau) b.club = CODE; return rep(JSON.stringify({ ok: true, code: b.club })); }
     if (t === "rpc/inscrire") { if (![...b.cles, b.club].includes(a.p_acces)) return rep('{"erreur":"ACCES"}'); const cle = a.p_nom.toLowerCase(); if (b.joueurs.some(j => j.cle === cle)) return rep('{"erreur":"PRIS"}'); b.joueurs.push({ cle, nom: a.p_nom, cree: JOUR }); return rep(JSON.stringify({ ok: true, cle, nom: a.p_nom, jeton: CLE })); }
+    if (t === "rpc/mon_profil") { if (b.profilPanne) return route.abort(); await b.profilAttente; return rep(JSON.stringify(a.p_jeton === CLE ? { ok: true, ...b.profil } : { erreur: "JETON" })); }
+    if (t === "rpc/joueur_profil") { b.envois.push(a); b.profil = { email: a.p_email, anniv: a.p_anniv, absent: a.p_absent, rappel: a.p_rappel ?? b.profil.rappel }; return rep('{"ok":true}'); }
     if (t === "rpc/lien_perso") return rep(a.p_jeton === CLE ? '{"ok":true,"cle":"bob","nom":"Bob"}' : '{"erreur":"JETON"}');
     if (t === "rpc/widget_lier") return rep(a.p_jeton === CLE && a.p_code === CODE ? '{"ok":true,"nom":"Bob"}' : '{"erreur":"PERIME"}');
     if (t === "rpc/admin_connexion") return rep('{"ok":true}');
@@ -220,7 +226,8 @@ test("dernière séance du mois annulée : le mois suivant s'affiche", async () 
   await page.waitForSelector("#mt:text('Février 2027')"); assert.match(await page.textContent("#sum"), /lun\. 1 févr\./); await ctx.close();
 });
 
-test("sans réseau : la page s'ouvre avec les dernières réponses, en lecture seule", async () => {
+// WebKit de Playwright ne sait pas ouvrir une page hors réseau (« internal error ») : vérifié dans le vrai Safari par tests/iphone.test.mjs
+test("sans réseau : la page s'ouvre avec les dernières réponses, en lecture seule", { skip: WEBKIT }, async () => {
   demo = false; const b = faux(), { page, ctx } = await ouvrir({ sw: "allow", init: (p, c) => b.init(c) });
   await page.waitForSelector(".row.next .l1 b:text('1')");
   await page.evaluate(() => navigator.serviceWorker.ready); await page.waitForTimeout(300); await page.goto(url + "?rep=x"); await page.waitForTimeout(500);
@@ -303,4 +310,55 @@ test("installation sur iPhone et Android 7 : l'icône simple, sans parler de l'a
     assert.equal(await page.textContent("#instrow"), "📲 Installer l'appli"); await page.click("#instrow");
     await page.waitForSelector("#hsteps:has-text(\"écran d'accueil\")"); assert.ok(await page.locator("#halt").isHidden()); await ctx.close();
   }
+});
+
+// ---------- même joueur sur un deuxième téléphone ----------
+const REMPLI = () => ({ email: "bob@exemple.fr", anniv: "03-13", absent: 4, rappel: true });
+const champs = p => p.evaluate(() => ["pjour", "pmois", "pmail", "pabs"].map(i => document.getElementById(i).value).concat(document.getElementById("prap").checked));
+const pret = p => p.waitForFunction(() => document.getElementById("perr2").textContent === "Enregistrement automatique");
+
+test("deuxième téléphone : le lien perso reprend les réponses et toutes les infos", async () => {
+  demo = false; const b = faux(); b.lien = false; b.profil = REMPLI(); b.reponses.push({ cle: "bob", nom: "Bob", jour: "2027-01-11", statut: "n" });
+  const { page, erreurs, ctx } = await ouvrir({ init: b.init, suite: "#moi=" + CLE }); await page.waitForSelector("#me:text('Bob')");
+  await page.waitForSelector(`#list [data-k="${JOUR}"][data-v="y"][aria-pressed="true"]`); await page.waitForSelector('#list [data-k="2027-01-11"][data-v="n"][aria-pressed="true"]');
+  await page.click("#me"); await pret(page); assert.deepEqual(await champs(page), ["13", "03", "bob@exemple.fr", "4", true]);
+  assert.equal(await page.getAttribute("#pjs button:text-is('Lundi')", "aria-pressed"), "true"); assert.equal(b.envois.length, 0);   // lire n'écrit rien
+  await page.click("#dlg [data-close]"); b.profil.anniv = "04-20"; await page.click("#me"); await page.waitForFunction(() => document.getElementById("pjour").value === "20");   // changé entre-temps sur l'autre téléphone
+  assert.deepEqual(erreurs, []); await ctx.close();
+});
+
+test("deuxième téléphone : modifier un champ n'efface pas les autres, même avant la fin du chargement", async () => {
+  demo = false; const b = faux(); b.profil = REMPLI(); let finir; b.profilAttente = new Promise(ok => { finir = ok; });
+  const { page, erreurs, ctx } = await ouvrir({ init: b.init, suite: "#moi=" + CLE }); await page.waitForSelector("#me:text('Bob')"); await page.click("#me");
+  await page.selectOption("#pjour", "20"); await page.selectOption("#pmois", "04"); await page.waitForTimeout(200); assert.equal(b.envois.length, 0);
+  finir(); await page.waitForSelector("#perr2:text('✓ Enregistré')"); assert.deepEqual(await champs(page), ["20", "04", "bob@exemple.fr", "4", true]);
+  assert.deepEqual(b.envois, [{ p_jeton: CLE, p_email: "bob@exemple.fr", p_anniv: "04-20", p_absent: 4, p_rappel: null }]);
+  await page.fill("#pmail", ""); await page.press("#pmail", "Enter"); await page.waitForFunction(() => document.getElementById("praplbl").hidden && /✓/.test(document.getElementById("perr2").textContent));
+  assert.equal(b.profil.email, null); assert.equal(b.profil.anniv, "04-20"); assert.equal(b.profil.absent, 4);   // vider un champ l'efface, lui seul
+  assert.deepEqual(erreurs, []); await ctx.close();
+});
+
+test("infos illisibles (réseau) : c'est dit, et rien n'est envoyé à l'aveugle", async () => {
+  demo = false; const b = faux(); b.profil = REMPLI(); b.profilPanne = true;
+  const { page, ctx } = await ouvrir({ init: b.init, suite: "#moi=" + CLE }); await page.waitForSelector("#me:text('Bob')"); await page.click("#me"); await page.waitForSelector("#perr2.ko:text('Infos non chargées')");
+  await page.click("#pjs button:text-is('Jeudi')"); await page.waitForSelector("#perr2.ko:text('connexion')"); assert.equal(b.envois.length, 0);
+  b.profilPanne = false; await page.click("#dlg [data-close]"); await page.waitForFunction(() => !document.getElementById("dlg").open);
+  await page.waitForFunction(() => [...document.querySelectorAll(".toast")].some(t => /✓ Enregistré/.test(t.textContent))); assert.deepEqual(b.profil, { email: "bob@exemple.fr", anniv: "03-13", absent: 1, rappel: true }); await ctx.close();   // renvoyé à la fermeture
+});
+
+test("fenêtres : pas de cadre jaune d'office, pas de zoom à la saisie, rien ne dépasse", async () => {
+  demo = true; const { page, erreurs, ctx } = await ouvrir(); await page.click("#me"); await inscrire(page, "Ana");
+  await page.click("#admbtn"); await page.fill("#acode", "0000"); await page.click("#aform .btn"); await page.waitForSelector("#adlg:not([open])", { state: "attached" });
+  // cadre réellement dessiné autour d'un bouton ou d'un champ
+  const cadre = d => page.evaluate(d => { const a = document.activeElement; return d.includes(a.closest("dialog")?.id) && getComputedStyle(a).outlineStyle !== "none" ? a.id || a.className : null; }, [d]);
+  const voir = async d => {
+    await page.waitForSelector(`#${d}[open]`); assert.equal(await cadre(d), null, `cadre dans #${d}`);
+    for (const width of [320, 375, 430]) { await page.setViewportSize({ width, height: 700 }); assert.equal(await page.evaluate(d => { const e = document.getElementById(d); return e.scrollWidth - e.clientWidth; }, d), 0, `#${d}, largeur ${width}`); }
+    // iPhone : un champ de moins de 16 px fait zoomer toute la page
+    assert.deepEqual(await page.evaluate(d => [...document.querySelectorAll(`#${d} input:not([type=checkbox]),#${d} select,#${d} textarea`)].filter(e => e.offsetParent && parseFloat(getComputedStyle(e).fontSize) < 16).map(e => e.id || e.outerHTML.slice(0, 60)), d), []);
+    await page.click(`#${d} [data-close]`); await page.waitForSelector(`#${d}:not([open])`, { state: "attached" });
+  };
+  await page.click("#me"); await voir("dlg"); await page.click(`[data-edit="${JOUR}"]`); await voir("edlg");
+  for (const [b, d] of [["admjou", "pdlg"], ["admvac", "vdlg"], ["admwa", "wdlg"], ["admclub", "cdlg"]]) { await page.click("#admbtn"); await page.waitForSelector("#xdlg[open]"); assert.equal(await cadre("xdlg"), null); await page.click("#" + b); await page.waitForSelector(`#${d}[open]`); assert.equal(await cadre(d), null); if (d === "vdlg") { await page.click("#vadd"); await page.evaluate(() => document.activeElement.blur()); } await voir(d); }
+  assert.deepEqual(erreurs, []); await ctx.close();
 });

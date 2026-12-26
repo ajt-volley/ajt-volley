@@ -26,10 +26,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Volley AJT">
-<link rel="stylesheet" href="app.css?v=32">
+<link rel="stylesheet" href="app.css?v=33">
 <script src="js/supabase-2.119.2.js" defer></script>
 <script src="config.js" defer></script>
-<script type="module" src="app.js?v=32"></script>
+<script type="module" src="app.js?v=33"></script>
 </head>
 <body>
 <header>
@@ -88,7 +88,7 @@
    <h4>👨‍👧 Plusieurs personnes sur un même téléphone</h4>
    <p>Touche ton prénom en haut, puis <b>👥 Autre personne</b>. Ensuite, pour changer de personne, touche le prénom en haut puis celui de l'autre (<b>Répondre pour</b>). Chacun garde ses propres réponses. <b>✎</b> → <b>Retirer de cet appareil</b> enlève la personne affichée sans effacer ses réponses (pour revenir, il suffit de retaper son prénom sur ce même téléphone).</p>
    <h4>💻 Un autre appareil (ordinateur, tablette…)</h4>
-   <p>Sur ton téléphone, touche ton prénom puis <b>🔗 Autre appareil</b> : envoie-toi ton lien perso et ouvre-le sur l'autre appareil. Ne le donne à personne. Lien perdu ou nouveau téléphone ? Demande-le à l'admin.</p>
+   <p>Sur ton téléphone, touche ton prénom puis <b>🔗 Autre appareil</b> : envoie-toi ton lien perso et ouvre-le sur l'autre appareil : tu y retrouves tes réponses et tes infos. Seul le rappel sur le téléphone se règle sur chaque appareil. Ne le donne à personne. Lien perdu ou nouveau téléphone ? Demande-le à l'admin.</p>
    <h4>📝 Mes infos <small>(facultatif)</small></h4>
    <p>Dans la même fenêtre (touche ton prénom), tout s'enregistre tout seul :</p>
    <ul>
@@ -110,7 +110,7 @@
    <h4>🔒 Mes données</h4>
    <ul>
     <li><b>À quoi elles servent</b> : l'association AJT s'en sert uniquement pour organiser les séances de volley. Ni publicité, ni revente, ni mesure d'audience.</li>
-    <li><b>Qui les voit</b> : ton prénom, tes réponses, tes jours habituels et ton anniversaire (sans l'année) sont visibles seulement par les joueurs inscrits et ceux qui ont ouvert le lien du club. Ton e-mail n'est vu que par l'administrateur.</li>
+    <li><b>Qui les voit</b> : ton prénom, tes réponses, tes jours habituels et ton anniversaire (sans l'année) sont visibles seulement par les joueurs inscrits et ceux qui ont ouvert le lien du club. Ton e-mail n'est vu que par l'administrateur, et par toi avec ton lien perso.</li>
     <li><b>Où elles sont</b> : base Supabase en Irlande, site chez GitHub (États-Unis). Les rappels passent par Gmail, par le service de notification de ton téléphone, ou par Telegram et WhatsApp (prénoms de ceux qui n'ont pas répondu).</li>
     <li><b>Combien de temps</b> : tes réponses s'effacent toutes seules après un an ; le reste est gardé tant que tu es inscrit. Une copie de secours chiffrée peut subsister 90 jours. Pour bloquer les robots, une empreinte de l'adresse Internet utilisée à l'inscription est gardée 30 jours au plus.</li>
     <li><b>Tes droits</b> : modifie ou vide tes infos dans <b>Mon prénom</b>. Pour voir ou effacer tout ce qui te concerne, ou t'y opposer, écris à l'administrateur dans le groupe WhatsApp. En cas de désaccord : <a href="https://www.cnil.fr/fr/plaintes" target="_blank" rel="noopener">CNIL</a>.</li>
@@ -146,7 +146,7 @@
   <button type="button" class="act" id="plien" aria-expanded="false" aria-controls="lienbox" hidden>🔗 Autre appareil</button>
   <button type="button" class="act" id="addrow" aria-expanded="false" aria-controls="fnom" hidden>👥 Autre personne</button>
   <div class="lienbox" id="lienbox" hidden>
-   <p><b>Mon lien perso</b> : envoie-le-toi (e-mail, WhatsApp à toi-même…) et ouvre-le sur ton autre appareil, il te reconnaîtra. <b>Ne le donne à personne</b> : il permet de répondre à ta place.</p>
+   <p><b>Mon lien perso</b> : envoie-le-toi (e-mail, WhatsApp à toi-même…) et ouvre-le sur ton autre appareil : tu y retrouves tes réponses et tes infos. <b>Ne le donne à personne</b> : il permet de répondre à ta place et de voir ton e-mail.</p>
    <input id="lienurl" readonly aria-label="Mon lien perso">
    <div class="pab"><button class="btn" type="button" id="lshare">Envoyer</button><button class="btn ghost" type="button" id="lcopy">Copier</button></div>
   </div>

@@ -1,7 +1,7 @@
 // Interface de la page. Règles du calendrier : js/calendrier.js ; accès aux données : js/api.js.
 // ?v= : même numéro partout (index.html et imports), vérifié par tests/page.test.mjs.
-import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=32";
-import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter,lireAvec} from "./js/api.js?v=32";
+import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=33";
+import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter,lireAvec} from "./js/api.js?v=33";
 (function(){
 // page cachée dans un autre site (cadre) : rien ne s'affiche, pour qu'on ne puisse pas faire toucher Oui / Non à l'insu du joueur
 if(self!==top){document.body.textContent="";const l=document.createElement("a");l.href=location.pathname;l.target="_blank";l.rel="noopener";l.textContent="Ouvrir le site du volley";document.body.append(l);return}
@@ -223,7 +223,8 @@ async function apply(jours,v,toggle){
 }
 
 // ---------- fenêtres ----------
-const openD=d=>{if(d.showModal)d.showModal();else d.setAttribute("open","")};
+// le titre reçoit le focus : sinon le navigateur entoure d'office le premier bouton (cadre jaune sur iPhone)
+const openD=d=>{if(d.showModal)d.showModal();else d.setAttribute("open","");const h=d.querySelector("h3");if(h){h.tabIndex=-1;h.focus({preventScroll:true})}};
 const closeD=d=>{if(d.close)d.close();else d.removeAttribute("open")};
 document.querySelectorAll("dialog").forEach(d=>{d.addEventListener("click",e=>{if(e.target===d||e.target.closest("[data-close]"))closeD(d)})});
 
@@ -244,7 +245,7 @@ function renLocal(old,cle,nom){
  if(!comptes.some(c=>c.cle===old))return;
  comptes=comptes.filter(c=>c.cle!==cle||c.cle===old).map(c=>c.cle===old?{cle,nom,j:c.j}:c);
  if(old!==cle){const J=jetLoc();if(J[old]){J[cle]=J[old];delete J[old];D.put("vb_jet",J)}}
- if(actif===old)actif=cle;if(profCle===old)profCle=cle;
+ if(actif===old)actif=cle;if(profCle===old)profCle=cle;if(profSur===old)profSur=cle;
  if(old!==cle){const P=D.get("vb_prof_"+old,null);if(P)D.put("vb_prof_"+cle,P)}
  saveComptes();render();baseMsg();load(true)}
 function renderAcc(){renderProf();renderNotif();renderInst();$("plien").hidden=!comptes.length;addShow(false);renderAccList()}
@@ -281,8 +282,12 @@ $("pjs").innerHTML=(()=>{const d=Object.keys(CREN).map(Number),M=k=>JOURS[k][0].
  if(d.length===2)return `<button type="button" data-v="">Les deux</button>`+d.map((k,i)=>`<button type="button" data-v="${d[1-i]}" aria-label="${M(k)} seulement">${M(k)}</button>`).join("");
  return `<button type="button" data-v="">Tous</button>`+d.map(k=>`<button type="button" data-v="${k}">Jamais le ${JOURS[k]}</button>`).join("")})();
 $("pjs").closest(".pjrs").hidden=!$("pjs").children.length;
-$("pjs").onclick=e=>{const b=e.target.closest("button");if(!b||$("pabs").value===b.dataset.v)return;$("pabs").value=b.dataset.v;pjsRender();saveProf()};
+$("pjs").onclick=e=>{const b=e.target.closest("button");if(!b||$("pabs").value===b.dataset.v)return;$("pabs").value=b.dataset.v;pjsRender();profTouche.add("absent");saveProf()};
 let profCle="",profMod=false;   // profMod : saisie pas encore enregistrée
+// La base fait foi : les infos ont pu être saisies sur un autre appareil. vb_prof_<cle> n'en est qu'une copie, affichée en attendant.
+// profSur : joueur dont la copie vient d'être relue ; profTouche : champs modifiés ici, les seuls à remplacer ceux de la base.
+let profSur="",profTouche=new Set(),profEnvoi=new Set();   // profEnvoi : champs en cours d'enregistrement
+const PCH={pjour:"anniv",pmois:"anniv",pmail:"email",prap:"rappel"},profCopie=cle=>D.get("vb_prof_"+cle,null);
 // case « rappel par e-mail » : visible seulement quand un e-mail est saisi ; cochée d'office pour un nouvel e-mail
 // (rappel de service pour un membre, arrêt en 1 clic) ; un refus déjà enregistré (e-mail connu, case décochée) est respecté.
 let rapSaved=false;
@@ -290,9 +295,24 @@ const rapShow=()=>{const v=!!$("pmail").value.trim(),h=$("praplbl").hidden;$("pr
 $("pmail").addEventListener("input",rapShow);
 function renderProf(){
  const c=cur();$("prof").hidden=!c;profMod=false;profDit("","");renShow(false);lienShow(false);$("phint").hidden=true;$("pinfo").setAttribute("aria-expanded","false");if(!c)return;profCle=c.cle;
- const P=D.get("vb_prof_"+c.cle,{});
- $("pjour").value=P.anniv?P.anniv.slice(3):"";$("pmois").value=P.anniv?P.anniv.slice(0,2):"";$("pmail").value=P.email||"";$("pabs").value=P.absent==null?"":String(P.absent);pjsRender();
- rapSaved=!!P.email;$("prap").checked=!P.email||!!P.rappel;rapShow()}
+ const P=profCopie(c.cle);profTouche=new Set();profEnvoi=new Set();profSur="";profPoser(P||{});if(!P)profDit("Chargement…","");
+ profFile=profFile.then(async()=>{let t="";
+  try{await profRelire(c)}catch(e){if(!P)t="Infos non chargées : vérifie ta connexion."}
+  if(profCle===c.cle&&(t||$("perr2").textContent==="Chargement…"))profDit(t,t?"ko":"")})}
+// remplit la fenêtre, sauf les champs que le joueur est en train de changer
+function profPoser(P){const T=new Set([...profTouche,...profEnvoi]);
+ if(!T.has("anniv")){$("pjour").value=P.anniv?P.anniv.slice(3):"";$("pmois").value=P.anniv?P.anniv.slice(0,2):""}
+ if(!T.has("email"))$("pmail").value=P.email||"";
+ if(!T.has("absent")){$("pabs").value=P.absent==null?"":String(P.absent);pjsRender()}
+ rapSaved=!!P.email;if(!T.has("rappel"))$("prap").checked=!P.email||!!P.rappel;rapShow()}
+/** Relit les infos de c dans la base ; false si sa clé n'est plus valable. Erreur réseau : exception. */
+async function profRelire(c){const j=await cleDe(c);if(!j)return false;
+ const r=await api.monProfil(j);
+ if(r&&r.erreur==="JETON"){perdu(c,"JETON");return false}
+ if(!r||!r.ok)throw new Error("profil");
+ const P={email:r.email||"",anniv:r.anniv||"",absent:r.absent==null?null:+r.absent,rappel:!!r.rappel};D.put("vb_prof_"+c.cle,P);
+ if(profCle===c.cle){profSur=c.cle;profPoser(P)}
+ return true}
 // ligne d'état sous le prénom : toujours au même endroit, rien ne bouge sous le doigt
 function profDit(t,cls){const p=$("perr2");p.className="hint"+(cls?" "+cls:"");p.textContent=t||(cur()?"Enregistrement automatique":"");$("pmail").setAttribute("aria-invalid",String(t==="E-mail invalide."))}
 // lien perso : ouvrir son compte sur un autre appareil. Clé après « # » : elle n'est jamais envoyée à l'hébergeur (journaux)
@@ -306,7 +326,7 @@ $("lshare").onclick=async()=>{const c=cur();if(!c||!c.j)return;const u=lienDe(c.
  window.open("https://wa.me/?text="+encodeURIComponent(t+" "+u),"_blank","noopener")};
 $("lcopy").onclick=()=>{const c=cur();if(c&&c.j)copier(lienDe(c.j),"Lien copié : ouvre-le sur ton autre appareil.")};
 // enregistrement automatique : dès qu'un champ est quitté ou choisi, sinon à la fermeture de la fenêtre
-$("pform").addEventListener("input",()=>{profMod=true;profDit("","")});
+$("pform").addEventListener("input",e=>{profTouche.add(PCH[e.target.id]);profMod=true;profDit("","")});
 $("pform").addEventListener("change",()=>{if(!profMod)return;
  if(!$("pjour").value!==!$("pmois").value){profDit($("pjour").value?"Choisis aussi le mois.":"Choisis aussi le jour.","");return}
  saveProf()});
@@ -321,13 +341,16 @@ function saveProf(){
  if(!!j!==!!m)return ko("choisis le jour et le mois d'anniversaire.");
  if(j&&+j>new Date(2024,+m,0).getDate())return ko("cette date n'existe pas.");
  if(mail&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mail))return ko("e-mail invalide.");
- const anniv=j?m+"-"+j:"",rappel=!!mail&&$("prap").checked;profMod=false;profDit("Enregistrement…","");
+ const saisi={email:mail,anniv:j?m+"-"+j:"",absent},coche=$("prap").checked,T=profEnvoi=profTouche;profTouche=new Set();profMod=false;profDit("Enregistrement…","");
  profFile=profFile.then(async()=>{
- try{const j=await cleDe(c);if(!j){ko("réessaie dans un instant.");return}
-  const connu=D.get("vb_prof_"+cle,{}),r=await api.profil(j,mail,anniv,absent,!mail?false:rappel!==!!(connu.email&&connu.rappel)?rappel:null);
-  if(r&&r.ok){D.put("vb_prof_"+cle,{email:mail,anniv,absent,rappel});if(cle===profCle)rapSaved=!!mail;ok(anniv||mail||absent!=null?"✓ Enregistré":"✓ Infos effacées");annivs=annivs.filter(a=>a.nom!==c.nom);if(anniv)annivs.push({nom:c.nom,anniv});absR=absR.filter(a=>a.cle!==cle);if(absent!=null)absR.push({cle,nom:c.nom,jour:absent});render()}
-  else if(r&&r.erreur==="JETON")perdu(c,"JETON");else ko("données invalides.")}
- catch(err){ko(panne(err))}})}
+ const rate=t=>{if(cle===profCle)T.forEach(x=>profTouche.add(x));ko(t)};
+ try{const j=await cleDe(c);if(!j)return;
+  if(profSur!==cle&&!await profRelire(c))return;   // jamais d'envoi sans connaître la base : les champs vides l'effaceraient
+  const B=profCopie(cle)||{},de=k=>T.has(k)?saisi[k]:B[k],mail=de("email")||"",anniv=de("anniv")||"",absent=de("absent"),
+   choix=!mail?false:T.has("rappel")||!B.email?coche:null,rappel=choix==null?!!B.rappel:choix,r=await api.profil(j,mail,anniv,absent,choix);
+  if(r&&r.ok){const P={email:mail,anniv,absent:absent==null?null:absent,rappel};D.put("vb_prof_"+cle,P);if(profEnvoi===T)profEnvoi=new Set();if(ici())profPoser(P);ok(anniv||mail||absent!=null?"✓ Enregistré":"✓ Infos effacées");annivs=annivs.filter(a=>a.nom!==c.nom);if(anniv)annivs.push({nom:c.nom,anniv});absR=absR.filter(a=>a.cle!==cle);if(absent!=null)absR.push({cle,nom:c.nom,jour:absent});render()}
+  else if(r&&r.erreur==="JETON")perdu(c,"JETON");else rate("données invalides.")}
+ catch(err){rate(panne(err))}})}
 $("pform").addEventListener("submit",e=>{e.preventDefault();$("pmail").blur();if(profMod)saveProf()});
 // fermeture avec une saisie non enregistrée : on enregistre quand même
 dlg.addEventListener("close",()=>{if(profMod&&!$("prof").hidden){saveProf();profMod=false}});

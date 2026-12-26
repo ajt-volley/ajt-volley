@@ -54,9 +54,13 @@ jobs:
           BASE_TEST: postgresql://postgres:postgres@localhost:5432/postgres
 
   navigateur:
-    name: Page dans un navigateur
+    name: Page dans un navigateur (${{ matrix.moteur }})
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        moteur: [chromium, webkit]   # webkit = moteur de Safari, réglé comme un iPhone
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7
         with:
@@ -65,5 +69,7 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --ignore-scripts --no-fund
-      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npx playwright install --with-deps --only-shell ${{ matrix.moteur }}
       - run: npm run test:navigateur
+        env:
+          NAVIGATEUR: ${{ matrix.moteur }}

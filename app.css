@@ -10,6 +10,7 @@ button,input,select{font:inherit;color:inherit}
 button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 button:disabled{cursor:default}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+[tabindex="-1"]:focus{outline:none}
 [hidden]{display:none!important}
 .wrap{max-width:760px;margin:0 auto;padding:0 10px}
 /* ---- en-tête ---- */
@@ -111,7 +112,7 @@ dialog::backdrop{background:#050a16b3}
 .dl h3{margin:0;font-size:20px;display:flex;justify-content:space-between;align-items:center;gap:8px}
 .x{border:0;background:none;color:var(--mute);font-size:28px;min-width:44px;min-height:44px;line-height:1}
 .dl form{display:grid;gap:10px}
-.dl label,.porte label{font-size:14px;font-weight:600;display:grid;gap:4px}
+.dl label,.porte label{font-size:14px;font-weight:600;display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
 .dl input,.porte input,.dl select{min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);color:var(--ink);width:100%}
 .dl .chk{display:flex;align-items:center;gap:10px;min-height:40px}
 .dl .chk input{width:22px;height:22px;min-height:0;padding:0;margin:0;accent-color:var(--pri)}
@@ -129,7 +130,7 @@ dialog::backdrop{background:#050a16b3}
 .dl h3 .ttl{flex:1}
 .back{flex:none;min-width:40px;min-height:44px;margin-left:-10px;border:0;background:none;color:var(--pri);font-size:30px;font-weight:700;line-height:1}
 .btn.wa{background:#1fa855}
-.dl textarea{width:100%;min-height:150px;font:inherit;font-size:15px;line-height:1.4;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg);color:var(--ink);resize:vertical}
+.dl textarea{width:100%;min-height:150px;font:inherit;font-size:16px;line-height:1.4;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg);color:var(--ink);resize:vertical}
 .hint{font-size:13px;font-weight:500;color:var(--mute);margin:0}
 .hint.ok{color:var(--yes)}.hint.ko,.err{color:var(--no)}
 .err{font-size:14px;font-weight:600;min-height:1.2em;margin:0}
@@ -181,7 +182,7 @@ dialog::backdrop{background:#050a16b3}
 .who .radm{min-height:32px;border:1px dashed var(--pri);border-radius:8px;background:none;color:var(--pri);font-weight:700;font-size:13px;padding:0 10px}
 .vrow{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:6px;border:1px solid var(--line);border-radius:10px;padding:8px}
 .vrow .vd{display:grid;grid-template-columns:1fr 1fr;gap:6px;grid-column:1/-1}
-.vrow input{font-size:15px;padding:0 6px}
+.vrow input{padding:0 6px}
 .vrow small{font-size:12px;color:var(--mute)}
 .del{border:0;background:none;color:var(--no);font-size:22px;min-width:44px;min-height:44px}
 .vlist{max-height:none;overflow:visible}
@@ -210,6 +211,7 @@ dialog::backdrop{background:#050a16b3}
 .jh .ren,.jh .info{flex:none;width:44px;height:44px;margin:-8px 0;padding:0;border:0;background:transparent;color:var(--mute);font-size:17px;cursor:pointer}
 .jh .info::before{content:"i";display:grid;place-items:center;width:26px;height:26px;margin:auto;border:1px solid var(--mute);border-radius:50%;font:italic 700 15px Georgia,serif}
 .jh .info{font-size:0;margin:0}
+.jh .ren:focus-visible,.jh .info:focus-visible{outline-offset:-7px;border-radius:14px}
 .jh [aria-expanded="true"]{color:var(--ink)}
 .jh [hidden]{display:none}
 .rnf[hidden]{display:none}
