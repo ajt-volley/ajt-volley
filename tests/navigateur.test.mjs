@@ -47,7 +47,7 @@ test("démonstration : s'inscrire, répondre, changer d'avis, effacer, tout oui"
   const { page, erreurs, ctx } = await ouvrir();
   await oui(page).click(); await inscrire(page, "Ana");                // la réponse touchée avant l'inscription est gardée
   assert.equal(await presse(oui(page)), "true");
-  assert.match(await page.textContent("#sum"), /jeu\. 7 janv\..*1/);
+  assert.equal(await page.getAttribute(".row.next", "data-s"), JOUR); assert.equal(await page.textContent(".row.next .l1 b"), "1");
   await page.locator(`#list [data-k="${JOUR}"][data-v="n"]`).click(); assert.equal(await presse(oui(page)), "false");
   await page.locator(`#list [data-k="${JOUR}"][data-v="n"]`).click(); assert.equal(await page.locator(".row.s-n").count(), 0);
   await page.click("[data-allv=y]"); assert.equal(await page.locator(".row.s-y").count(), 7);
@@ -223,7 +223,35 @@ test("Supabase : peu de requêtes quand rien ne change", async () => {
 test("dernière séance du mois annulée : le mois suivant s'affiche", async () => {
   demo = false; const b = faux(); b.seances = [{ jour: "2027-01-28", annulee: true, debut: null, fin: null, note: null }];
   const { page, ctx } = await ouvrir({ init: async p => { await b.init(p); await p.clock.setFixedTime(new Date("2027-01-26T10:00:00+01:00")); } });
-  await page.waitForSelector("#mt:text('Février 2027')"); assert.match(await page.textContent("#sum"), /lun\. 1 févr\./); await ctx.close();
+  await page.waitForSelector("#mt:text('Février 2027')"); assert.equal(await page.getAttribute(".row.next", "data-s"), "2027-02-01"); await ctx.close();
+});
+
+const partages = p => p.addInitScript(() => { window.partages = []; Object.defineProperty(navigator, "share", { configurable: true, value: async d => { window.partages.push(d.text); } }); });
+test("partager : toujours la prochaine séance, même depuis un autre mois", async () => {
+  demo = true; const { page, erreurs, ctx } = await ouvrir({ init: partages }); await oui(page).click(); await inscrire(page, "Ana");
+  await page.click("#share"); await page.waitForFunction(() => partages.length === 1);
+  await page.click("#next"); await page.click("#next"); await page.waitForSelector("#mt:text('Mars 2027')"); await page.click("#share"); await page.waitForFunction(() => partages.length === 2);
+  assert.equal(await page.textContent("#mt"), "Janvier 2027");
+  for (const t of await page.evaluate(() => partages)) assert.match(t, /Jeudi 7 janvier.*\n✅ 1 présent : Ana/);
+  assert.deepEqual(erreurs, []); await ctx.close();
+});
+
+test("partager : prochaine séance annulée en fin de mois, celle du mois suivant est envoyée", async () => {
+  demo = false; const b = faux(); b.seances = [{ jour: "2027-01-28", annulee: true, debut: null, fin: null, note: null }];
+  const { page, ctx } = await ouvrir({ init: async p => { await partages(p); await b.init(p); await p.clock.setFixedTime(new Date("2027-01-26T10:00:00+01:00")); } });
+  await page.waitForSelector("#mt:text('Février 2027')"); await page.click("#prev"); await page.waitForSelector("#mt:text('Janvier 2027')"); await page.click("#share"); await page.waitForFunction(() => partages.length === 1);
+  assert.match((await page.evaluate(() => partages))[0], /Lundi 1 février/); await ctx.close();
+});
+
+test("haut de page : répondre ne décale pas la liste, bandeau entier de 320 à 561 px", async () => {
+  demo = true; const { page, erreurs, ctx } = await ouvrir();
+  const coupe = () => page.evaluate(() => { const h = document.querySelector("h1"), b = [...document.querySelectorAll(".top>*")].map(e => e.getBoundingClientRect()); return { titre: h.scrollWidth - h.clientWidth, page: document.documentElement.scrollWidth - innerWidth, chevauche: b.some((r, i) => i && r.left < b[i - 1].right) }; });
+  const largeurs = async quoi => { for (const width of [320, 355, 356, 360, 375, 379, 380, 393, 415, 430, 440, 441, 560, 561]) { await page.setViewportSize({ width, height: 740 }); assert.deepEqual(await coupe(), { titre: 0, page: 0, chevauche: false }, quoi + " à " + width + " px"); if (quoi === "sans prénom") assert.equal(await page.evaluate(() => { const m = document.getElementById("me"); return m.scrollWidth - m.clientWidth; }), 0, "« Mon prénom » coupé à " + width + " px"); } };
+  await largeurs("sans prénom");
+  await oui(page).click(); await inscrire(page, "Marie-Christine L."); await largeurs("prénom long"); await page.setViewportSize({ width: 375, height: 740 });
+  const haut = () => page.evaluate(() => document.getElementById("list").getBoundingClientRect().top), avant = await haut();
+  assert.ok(await page.isVisible("#todo")); await page.click("[data-allv=y]"); await page.waitForSelector("#todo", { state: "hidden" }); assert.equal(await haut(), avant);
+  assert.deepEqual(erreurs, []); await ctx.close();
 });
 
 // WebKit de Playwright ne sait pas ouvrir une page hors réseau (« internal error ») : vérifié dans le vrai Safari par tests/iphone.test.mjs

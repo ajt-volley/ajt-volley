@@ -1,7 +1,7 @@
 // Interface de la page. Règles du calendrier : js/calendrier.js ; accès aux données : js/api.js.
 // ?v= : même numéro partout (index.html et imports), vérifié par tests/page.test.mjs.
-import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=35";
-import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter,lireAvec} from "./js/api.js?v=35";
+import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=36";
+import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter,lireAvec} from "./js/api.js?v=36";
 (function(){
 // page cachée dans un autre site (cadre) : rien ne s'affiche, pour qu'on ne puisse pas faire toucher Oui / Non à l'insu du joueur
 if(self!==top){document.body.textContent="";const l=document.createElement("a");l.href=location.pathname;l.target="_blank";l.rel="noopener";l.textContent="Ouvrir le site du volley";document.body.append(l);return}
@@ -117,20 +117,16 @@ function render(){
  const foc=document.activeElement&&document.activeElement.closest&&document.activeElement.closest("#list")?[document.activeElement.dataset.k||document.activeElement.dataset.open,document.activeElement.dataset.v||""]:null;
  $("list").innerHTML=html||`<li class="empty">Aucune séance prévue ce mois-ci.</li>`;
  if(foc){const el=$("list").querySelector(foc[1]?`[data-k="${foc[0]}"][data-v="${foc[1]}"]`:`[data-open="${foc[0]}"]`);if(el)el.focus()}
- renderSum(L,by,nextS,myCle,now,apres&&mp.s);renderInst();
+ renderTout(L,by,nextS,myCle,now);renderInst();
 }
 
-function renderSum(L,by,nextS,myCle,now,avant){
- const s=$("sum"),parts=[];
- if(nextS){const n=(by[nextS.s]||[]).filter(r=>r.statut==="y").length;
-  parts.push(`<span>Prochaine : <b>${esc(fmtCourt(nextS.s))}</b> · <b>${ready||perime?n:"…"}</b> ✓</span><span class="sp"></span><button class="mini wa" id="share" data-s="${nextS.s}">Partager</button>`)}
- else if(avant)parts.push(`<span>Prochaine séance : <b>${esc(fmtCourt(avant))}</b></span><span class="sp"></span>`);
- else parts.push(`<span>Plus de séance à venir ce mois-ci.</span><span class="sp"></span>`);
- s.innerHTML=parts.join("");
- const todo=ready&&myCle?L.filter(x=>x.on&&x.end>now&&!absJ(myCle,x.s)&&!(by[x.s]||[]).some(r=>r.cle===myCle)):[];
- const t2=$("todo");if(t2)t2.remove();
- pastille(ready&&myCle&&nextS?((by[nextS.s]||[]).some(r=>r.cle===myCle)||absJ(myCle,nextS.s)?0:1):null);
- if(todo.length>1)s.insertAdjacentHTML("afterend",`<div class="sum" id="todo"><span><b>${todo.length}</b> sans réponse de ta part</span><span class="sp"></span><button class="mini y" data-allv="y">Tout oui</button><button class="mini n" data-allv="n">Tout non</button></div>`);
+// « Tout oui / Tout non » sous la liste (et non au-dessus : son apparition ou sa disparition décalait les séances sous le doigt) + pastille de l'icône
+function renderTout(L,by,nextS,myCle,now){
+ const sans=x=>!absJ(myCle,x.s)&&!(by[x.s]||[]).some(r=>r.cle===myCle),su=ready&&myCle;
+ const n=su?L.filter(x=>x.on&&x.end>now&&sans(x)).length:0;
+ $("todo").hidden=n<2;
+ $("todo").querySelectorAll("button").forEach(b=>b.setAttribute("aria-label",b.textContent+" : répondre aux "+n+" séances sans réponse"));
+ pastille(su&&nextS?(sans(nextS)?1:0):null);
 }
 
 let msgT;
@@ -442,6 +438,19 @@ async function share(s){
  window.open("https://wa.me/?text="+encodeURIComponent(txt),"_blank","noopener");
 }
 
+// bouton du bandeau : toujours la prochaine séance, même si un autre mois est affiché (on y revient d'abord)
+async function shareNext(){
+ const lu=()=>ready||perime;
+ for(let i=0;i<2;i++){
+  const p=moisProchain(),ici=view.y===p.y&&view.m===p.m;
+  if(!ici||!lu())await go(p.y,p.m);
+  if(!lu())return;   // lecture impossible : le message est déjà affiché
+  const now=new Date(),x=mois().find(z=>z.on&&z.end>now);
+  if(x)return share(x.s)}   // sinon : dernière séance du mois annulée, on essaie le mois suivant
+ toast("Aucune séance à venir.")}
+let partage=false;
+$("share").onclick=async()=>{if(partage)return;partage=true;try{await shareNext()}finally{partage=false}};
+
 // ---------- clics dans la liste ----------
 $("list").addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b||b.disabled)return;
@@ -452,7 +461,6 @@ $("list").addEventListener("click",e=>{
 });
 document.addEventListener("click",e=>{
  const b=e.target.closest("button");if(!b)return;
- if(b.id==="share")share(b.dataset.s);
  if(b.dataset.allv){const now=new Date(),c=cur(),by=byDay();if(!c){openDlg();return}
   const L=mois().filter(x=>x.on&&x.end>now&&!absJ(c.cle,x.s)&&!(by[x.s]||[]).some(r=>r.cle===c.cle)).map(x=>x.s);if(L.length)apply(L,b.dataset.allv,false)}
 });

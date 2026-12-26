@@ -26,17 +26,18 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Volley AJT">
-<link rel="stylesheet" href="app.css?v=35">
+<link rel="stylesheet" href="app.css?v=36">
 <script src="js/supabase-2.119.2.js" defer></script>
 <script src="config.js" defer></script>
-<script type="module" src="app.js?v=35"></script>
+<script type="module" src="app.js?v=36"></script>
 </head>
 <body>
 <header>
  <div class="wrap">
   <div class="top">
    <h1><img src="ballon.svg" alt="" width="24" height="24"><span id="club">Volley AJT</span><small>Le Taillan</small></h1>
-   <button id="go" class="go" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8z"/></svg><span class="t">Y aller</span></button>
+   <button id="go" class="go" aria-haspopup="dialog" aria-label="Y aller : itinéraire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 2.5l9.5 9.5-9.5 9.5L2.5 12z"/><path d="M9 15v-3.5h6M13 9l2.5 2.5L13 14"/></svg><span class="t">Y aller</span></button>
+   <button id="share" class="go ico" aria-label="Partager la prochaine séance" title="Partager la prochaine séance"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/></svg></button>
    <button id="me" class="pill none" aria-haspopup="dialog">Mon prénom</button>
   </div>
   <div class="lieu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span id="lieunom">Collège du Taillan-Médoc</span><span class="sep">·</span><span id="horaires">lun./jeu. 17h30–19h30</span></div>
@@ -50,7 +51,6 @@
   <button id="today" class="tb">Aujourd'hui</button>
  </div>
  <div id="maj" class="maj" role="status" hidden><span>🔄 <b>Nouvelle version de l'appli</b></span><button class="btn" type="button" id="majgo">Mettre à jour</button><button class="x" type="button" id="majno" aria-label="Masquer">×</button></div>
- <div id="sum" class="sum"></div>
  <div id="msg" role="status">Chargement…</div>
  <section id="porte" class="porte" aria-labelledby="ptt" hidden>
   <h3 id="ptt">🔒 Réservé aux joueurs du club</h3>
@@ -63,6 +63,7 @@
   <p class="hint">Tu ne trouves pas le lien ? Demande-le à un joueur ou à l'administrateur.</p>
  </section>
  <ol id="list" class="list" aria-label="Séances du mois"></ol>
+ <div id="todo" class="todo" role="group" aria-label="Mes séances sans réponse" hidden><button class="y" data-allv="y">Tout oui</button><button class="n" data-allv="n">Tout non</button></div>
  <button id="addbtn" class="addbtn" hidden>+ Ajouter une séance exceptionnelle</button>
  <div id="inst" class="inst" hidden><button class="lnk" type="button" id="instgo">📲 Installer l'appli</button><button class="x" type="button" id="instno" aria-label="Masquer">×</button></div>
  <footer>
@@ -75,13 +76,13 @@
    <ul>
     <li>Touche <b>Oui</b> ou <b>Non</b> sur chaque séance. Touche à nouveau le même bouton pour effacer ta réponse.</li>
     <li>Tu peux changer d'avis jusqu'à la fin de la séance.</li>
-    <li>Plusieurs séances sans réponse ? <b>Tout oui</b> ou <b>Tout non</b> répond d'un coup pour le mois affiché.</li>
+    <li>Plusieurs séances sans réponse ? Sous la liste, <b>Tout oui</b> ou <b>Tout non</b> les remplit d'un coup pour le mois affiché, sans toucher à tes autres réponses.</li>
     <li>La bande de couleur à gauche d'une séance rappelle ta réponse : <span class="kv">verte = oui</span>, <span class="kn">rouge = non</span>.</li>
    </ul>
    <h4><span class="n">3</span>Je vois qui vient</h4>
    <ul>
     <li>Touche le <b>nombre de présents</b> d'une séance pour voir les prénoms. 🎂 : un anniversaire est fêté ce jour-là.</li>
-    <li><b>Partager</b> envoie le point de la prochaine séance sur WhatsApp. <b>Y aller</b> ouvre l'itinéraire.</li>
+    <li>En haut, l'icône <svg class="ipar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" role="img" aria-label="Partager"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/></svg> envoie le point de la prochaine séance (en jaune) sur WhatsApp, et <b>Y aller</b> ouvre l'itinéraire.</li>
     <li><b>‹ ›</b> changent de mois, <b>Aujourd'hui</b> revient au mois en cours. Les séances passées sont regroupées sur une ligne : touche-la pour les revoir.</li>
     <li>Pas de réseau ? La page affiche les dernières réponses connues ; tu pourras répondre dès que le réseau revient.</li>
    </ul>
