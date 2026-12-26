@@ -274,6 +274,7 @@ En local : `npm ci`, puis `npm test` (règles) et `npm run test:navigateur` (pag
 | Plus aucune relance après plusieurs semaines | GitHub a désactivé la tâche planifiée (normalement évité par le workflow « Maintien des tâches planifiées », qui les réactive chaque mois) | Actions → Relances WhatsApp → **Enable workflow**, puis Actions → Maintien des tâches planifiées → **Run workflow** |
 | « … est déjà pris » | Même prénom déjà pris | Autre personne : ajouter l'initiale. Même personne sur un autre appareil : ouvrir son lien perso (🔗) ou le demander à l'admin (Joueurs → 🔗) |
 | « Infos non chargées : vérifie ta connexion » | Infos du joueur illisibles pour l'instant | Rien n'est perdu : rouvrir la fenêtre avec du réseau. Si ça dure : Actions → Mise à jour Supabase → Run workflow |
+| iPhone : le site a oublié mon prénom | Safari efface la mémoire d'un site resté 7 jours d'utilisation de Safari sans être ouvert (règle d'Apple) | Rouvrir son lien perso : réponses et infos reviennent. Pour l'éviter : ajouter le site à l'écran d'accueil et y coller son lien perso |
 | « Pour répondre ici en tant que … » | Appareil connecté avant les clés secrètes | Ouvrir son lien perso (🔗 sur l'appareil où il répond) ou admin → Joueurs → 🔗 |
 | « Cet appareil n'est plus reconnu » | Lien changé par l'admin, ou joueur retiré | Admin → Joueurs → 🔗 → envoyer le lien en privé |
 

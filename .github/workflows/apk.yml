@@ -4,7 +4,7 @@ name: Appli Android
 
 on:
   pull_request:
-    paths: [android/**, config.js, js/calendrier.js, icon-maskable.png, scripts/cle-apk.mjs, .github/workflows/apk.yml]
+    paths: [android/**, config.js, js/calendrier.js, icon-maskable.png, scripts/cle-apk.mjs, .github/workflows/apk.yml, supabase.sql]   # supabase.sql : le widget appelle ses fonctions
   push:
     branches: [main]
     paths: [android/**, config.js, js/calendrier.js, icon-maskable.png, scripts/cle-apk.mjs]   # pas ce fichier : ce serait une mise à jour inutile pour les joueurs
