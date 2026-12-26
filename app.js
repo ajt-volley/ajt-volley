@@ -1,7 +1,7 @@
 // Interface de la page. Règles du calendrier : js/calendrier.js ; accès aux données : js/api.js.
 // ?v= : même numéro partout (index.html et imports), vérifié par tests/page.test.mjs.
-import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=33";
-import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter,lireAvec} from "./js/api.js?v=33";
+import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=34";
+import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter,lireAvec} from "./js/api.js?v=34";
 (function(){
 // page cachée dans un autre site (cadre) : rien ne s'affiche, pour qu'on ne puisse pas faire toucher Oui / Non à l'insu du joueur
 if(self!==top){document.body.textContent="";const l=document.createElement("a");l.href=location.pathname;l.target="_blank";l.rel="noopener";l.textContent="Ouvrir le site du volley";document.body.append(l);return}
@@ -894,7 +894,7 @@ async function installSimple(){
  if(bip){const e=bip;bip=null;try{await e.prompt();const r=await e.userChoice;if(r&&r.outcome==="accepted"){store.set("vb_inst","fait");renderInst()}}catch(x){}return}
  aideInstall(false)}
 function aideInstall(pourNotif){const N=NAVN[nav];
- const st=nav==="safari"?["Touche <b>Partager</b> (carré avec une flèche ↑, en bas de l'écran)","Fais défiler et touche <b>Sur l'écran d'accueil</b>","Touche <b>Ajouter</b>, puis ouvre <b>Volley AJT</b> depuis son icône"]
+ const st=nav==="safari"?["Touche <b>Partager</b> (carré avec une flèche ↑, en bas de l'écran). Pas visible ? Touche d'abord <b>•••</b> en bas à droite","Fais défiler et touche <b>Sur l'écran d'accueil</b>","Touche <b>Ajouter</b>, puis ouvre <b>Volley AJT</b> depuis son icône"]
   :nav==="iosautre"?["Touche <b>Partager</b> (carré avec une flèche ↑)","Touche <b>Sur l'écran d'accueil</b> → <b>Ajouter</b>","Ouvre <b>Volley AJT</b> depuis son icône"]
   :nav==="samsung"?["Touche <b>≡</b> (en bas à droite)","<b>Ajouter la page à</b> → <b>Écran d'accueil</b>","Ouvre <b>Volley AJT</b> depuis son icône"]
   :[`Touche <b>⋮</b> (en ${nav==="brave"?"haut ou en bas":"haut"} à droite)`,"<b>Installer l'appli</b> ou <b>Ajouter à l'écran d'accueil</b> → <b>Installer</b>","Ouvre <b>Volley AJT</b> depuis son icône"];

@@ -48,7 +48,7 @@ const aller = u => wd("POST", `${session}/url`, { url: u });
 const el = async css => Object.values(await wd("POST", `${session}/element`, { using: "css selector", value: css }))[0];
 /**
  * Active un bouton ou un champ comme le ferait un doigt : il doit être visible, actif et au premier plan (rien par-dessus), puis reçoit un clic.
- * Le geste lui-même n'est pas simulé : sur les machines de GitHub, safaridriver le transforme en appui long, sans clic, même sur une page témoin (voir « témoin »).
+ * Le geste lui-même n'est pas simulé : sur les machines de GitHub, trop lentes, safaridriver garde le doigt posé 2 à 3 s, donc aucun clic, même sur une page nue (voir « témoin ») ; son clavier n'écrit rien non plus.
  */
 async function toucher(css) {
   await voir(`document.querySelector(${JSON.stringify(css)})`);
@@ -121,7 +121,7 @@ test("chaque aide et fenêtre tient dans l'écran de l'iPhone", { timeout: 30000
   await toucher("#hdlg [data-close]"); await js('document.querySelector("details.aide").open=true'); assert.equal(await depasse(), 0);
   // administration : calendrier avec ses champs de date, propres à Safari
   psql("-c", "select definir_code_admin('code-admin')"); await toucher("#admbtn"); await voir('document.getElementById("adlg").open');
-  await wd("POST", `${session}/element/${await el("#acode")}/value`, { text: "code-admin" }); assert.equal(await zoom(), 1); await photo("3-saisie"); await toucher("#aform .btn"); await voir('!document.getElementById("adlg").open');
+  await js('const e=document.getElementById("acode");e.focus();e.value="code-admin";e.dispatchEvent(new Event("input",{bubbles:true}))'); assert.equal(await zoom(), 1); await photo("3-saisie"); await toucher("#aform .btn"); await voir('!document.getElementById("adlg").open');
   await toucher("#admbtn"); await toucher("#admvac"); await voir('document.getElementById("vdlg").open'); await toucher("#vadd"); await attendre(800);
   assert.equal(await js('const d=document.getElementById("vdlg");return d.scrollWidth-d.clientWidth'), 0); assert.equal(await zoom(), 1); await photo("6-calendrier");
 });

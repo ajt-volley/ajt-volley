@@ -229,7 +229,7 @@ Restaurer : ouvrir le run de la sauvegarde voulue, copier le numéro à la fin d
 
 À chaque modification, le workflow **Contrôles** vérifie le calendrier, les rappels, la base (sur une base vide) et la page dans deux navigateurs : Chromium (Android, ordinateur) et WebKit, le moteur de Safari, réglé comme un iPhone.
 
-Le workflow **Essai iPhone** ouvre en plus le site dans le vrai Safari d'un iPhone simulé par Apple, avec une vraie base vide : lien perso ouvert sur un deuxième téléphone, réponses et infos reprises, réponse donnée, coupure de réseau, fenêtres. Il se lance à chaque modification de la page ou de la base, et chaque mois. À la main : **Actions → Essai iPhone → Run workflow**. Résultat attendu : coche verte, et des captures d'écran à télécharger en bas de la page (`captures-iphone`).
+Le workflow **Essai iPhone** ouvre en plus le site dans le vrai Safari d'un iPhone simulé par Apple, avec une vraie base vide : lien perso ouvert sur un deuxième téléphone, réponses et infos reprises, réponse donnée, coupure de réseau, fenêtres. Il se lance à chaque modification de la page ou de la base, et chaque mois. À la main : **Actions → Essai iPhone → Run workflow**. Résultat attendu : coche verte, et des captures d'écran à télécharger en bas de la page (`captures-iphone`). Passage « annulé » après 15 minutes : GitHub n'avait aucune machine Apple libre, relancer plus tard. Les boutons sont activés directement, le geste du doigt n'est pas simulé.
 
 Pas couvert, à vérifier sur un vrai iPhone : l'appli ajoutée à l'écran d'accueil et la réception des notifications.
 
