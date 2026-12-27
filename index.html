@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://zjxvkcmtbixtcqepxxhu.supabase.co wss://zjxvkcmtbixtcqepxxhu.supabase.co https://data.education.gouv.fr https://api.github.com; manifest-src 'self'; worker-src 'self'; frame-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://zjxvkcmtbixtcqepxxhu.supabase.co wss://zjxvkcmtbixtcqepxxhu.supabase.co https://data.education.gouv.fr https://calendrier.api.gouv.fr https://api.github.com; manifest-src 'self'; worker-src 'self'; frame-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <!-- prénoms des joueurs : pas dans les moteurs de recherche -->
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -26,10 +26,10 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Volley AJT">
-<link rel="stylesheet" href="app.css?v=38">
+<link rel="stylesheet" href="app.css?v=39">
 <script src="js/supabase-2.119.2.js" defer></script>
 <script src="config.js" defer></script>
-<script type="module" src="app.js?v=38"></script>
+<script type="module" src="app.js?v=39"></script>
 </head>
 <body>
 <header>
@@ -243,11 +243,12 @@
  <p class="hint" id="vfin"></p>
  <details id="vfer"><summary>Jours fériés et ponts <span id="vfern"></span></summary>
   <table><tbody id="vferl"></tbody></table>
-  <p class="hint">Calculés automatiquement, 12 mois à venir. Pour maintenir une séance ce jour-là : ✎ sur la séance, dans la liste.</p>
+  <p class="hint">Calculés automatiquement, 12 mois à venir. « Règle du club » : pont choisi par le club, pas un jour officiel. Pour maintenir une séance ce jour-là : ✎ sur la séance, dans la liste.</p>
  </details>
  <h4>Vacances scolaires (zone A)</h4>
- <p class="hint">Du = 1er jour de vacances (samedi). Reprise = jour de la reprise des cours (séance normale ce jour-là).</p>
- <button class="btn ghost" type="button" id="vofficiel">Récupérer les dates officielles</button>
+ <p class="hint">Du = 1er jour de vacances (samedi). Reprise = jour de la reprise des cours (séance normale ce jour-là). La vérification n'efface rien et ne touche jamais aux périodes ajoutées à la main.</p>
+ <button class="btn ghost" type="button" id="vofficiel">Vérifier avec les dates officielles</button>
+ <div role="status"><p class="hint" id="vres"></p><p class="hint" id="vfres"></p></div>
  <div class="vlist" id="vlist"></div>
  <button class="btn ghost" type="button" id="vadd">+ Ajouter une période</button>
  <button class="btn" type="button" id="vsave">Enregistrer le calendrier</button>
