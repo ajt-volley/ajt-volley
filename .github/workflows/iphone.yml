@@ -1,5 +1,5 @@
 # Le site dans le vrai Safari d'un iPhone simulé par Apple (tests/iphone.test.mjs), avec une vraie base, vide et jetable. Aucun secret.
-# Machine : macos-15 (~6 min). Annulé après 15 min sans avoir démarré = aucune machine libre chez GitHub : relancer plus tard.
+# Machine : macos-15 (~6 min). Annulé après 15 min sans avoir démarré = aucune machine libre chez GitHub : relancé tout seul (suivre-iphone.yml).
 # macos-15-intel : trop lent (PostgreSQL y est compilé). Séparé de ci.yml : un simulateur lent ne doit pas bloquer une mise à jour de la base.
 name: Essai iPhone
 

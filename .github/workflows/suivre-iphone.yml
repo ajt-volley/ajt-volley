@@ -1,0 +1,40 @@
+# Relance tout seul l'essai iPhone quand GitHub n'avait aucune machine Apple libre (scripts/suivre-iphone.mjs).
+# Un vrai échec n'est pas relancé. Un seul passage suit l'essai jusqu'au bout (une relance faite avec GITHUB_TOKEN peut ne pas redéclencher workflow_run).
+# Prend toujours le code de main, jamais celui de la PR : ce workflow a le droit de relancer des essais.
+name: Relance de l'essai iPhone
+
+on:
+  workflow_run:
+    workflows: [Essai iPhone]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      essai:
+        description: "Numéro de l'essai à suivre (dans l'adresse, après /runs/)"
+        required: true
+
+concurrency:
+  group: relancer-iphone-${{ github.event.workflow_run.id || inputs.essai }}
+  cancel-in-progress: false
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  relancer:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce   # v7
+        with:
+          node-version: 22
+      - run: node scripts/suivre-iphone.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ESSAI: ${{ github.event.workflow_run.id || inputs.essai }}
