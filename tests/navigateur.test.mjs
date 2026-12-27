@@ -60,14 +60,15 @@ test("démonstration : admin annule une séance, change une réponse, ajoute des
   demo = true;
   const { page, erreurs, ctx } = await ouvrir();
   await page.click("#me"); await inscrire(page, "Ana");
-  await page.click("#admbtn"); await page.fill("#acode", "9999"); await page.click("#aform .btn"); await page.waitForSelector("#aerr:text('incorrect')");
-  await page.fill("#acode", "0000"); await page.click("#aform .btn");
+  assert.ok(!await page.isVisible("#admbtn") && !await page.isVisible("#admgo"));   // rien de l'administration sur la page d'accueil
+  await page.click(".aide>summary"); await page.click("#admbtn"); await page.fill("#acode", "9999"); await page.click("#aform .btn"); await page.waitForSelector("#aerr:text('incorrect')");
+  await page.fill("#acode", "0000"); await page.click("#aform .btn"); await page.waitForSelector("#admgo"); assert.ok(!await page.isVisible("#admbtn"));   // aide refermée
   await page.click(`[data-edit="${JOUR}"]`); await page.click('[data-rcle="ana"][data-v="y"]'); assert.equal(await presse(oui(page)), "true");
   await page.click("#etog"); await page.click("text=Annulée"); await page.fill("#enote", "gymnase fermé"); await page.click("#esave");
   await page.waitForSelector("#estate:text('gymnase fermé')");
   await page.click("#enext"); assert.match(await page.textContent("#edt"), /Lun\. 11/);
   await page.click("#edlg [data-close]"); assert.match(await page.textContent("#list"), /Annulée · gymnase fermé/);
-  await page.click("#admbtn"); await page.click("#admvac");
+  await page.click("#admgo"); await page.click("#admvac");
   await page.click("#vfer summary"); assert.match(await page.textContent("#vferl"), /Lundi de Pâques/); assert.match(await page.textContent("#vfin"), /Vacances connues jusqu'au/);
   await page.click("#vadd");
   const l = page.locator(".vrow").last(); await l.locator(".vn").fill("Tournoi"); await l.locator(".vb").fill("2027-01-18"); await l.locator(".vf").fill("2027-01-25");
@@ -134,7 +135,7 @@ test("Supabase : une relecture pendant l'enregistrement n'efface pas la réponse
 
 test("Supabase : l'erreur d'une réponse changée par l'admin est visible", async () => {
   demo = false; const b = faux(), { page, ctx } = await ouvrir({ init: b.init });
-  await page.click("#admbtn"); await page.fill("#acode", "secret"); await page.click("#aform .btn");
+  await page.click(".aide>summary"); await page.click("#admbtn"); await page.fill("#acode", "secret"); await page.click("#aform .btn");
   await page.click(`[data-edit="${JOUR}"]`); await page.click('[data-rcle="bob"][data-v="n"]');
   await page.locator("#edlg .err:text('plus inscrit')").waitFor({ state: "visible" });
   assert.equal(await page.locator('[data-rcle="bob"][data-v="y"]').getAttribute("aria-pressed"), "true"); await ctx.close();
@@ -175,7 +176,7 @@ test("sans lien du club : rien n'est montré ; le lien du club ou le lien perso,
 
 test("sans lien du club : l'admin entre avec son code", async () => {
   demo = false; const b = faux(); b.lien = false; const { page, ctx } = await ouvrir({ init: b.init }); await page.waitForSelector("#porte:visible");
-  await page.click("#admbtn"); await page.fill("#acode", "secret"); await page.click("#aform .btn"); await page.waitForSelector(".row.next .l1 b:text('1')"); await ctx.close();
+  await page.click(".aide>summary"); await page.click("#admbtn"); await page.fill("#acode", "secret"); await page.click("#aform .btn"); await page.waitForSelector(".row.next .l1 b:text('1')"); await ctx.close();
 });
 
 test("Supabase : direct, le signal du canal secret fait relire la page", async () => {
@@ -196,8 +197,8 @@ test("Supabase : joueur retiré ou lien perso changé : l'appareil ne le reconna
 
 test("admin : lien du club affiché, changé après confirmation, repris dans les messages au groupe", async () => {
   demo = false; const b = faux(), { page, erreurs, ctx } = await ouvrir({ init: b.init }), lien = () => page.inputValue("#curl");
-  await page.click("#admbtn"); await page.fill("#acode", "secret"); await page.click("#aform .btn"); await page.waitForSelector("#adlg:not([open])", { state: "attached" });
-  await page.click("#admbtn"); await page.click("#admclub"); await page.waitForSelector("#cwa:not([disabled])"); assert.equal(await lien(), url + "#club=" + b.club);
+  await page.click(".aide>summary"); await page.click("#admbtn"); await page.fill("#acode", "secret"); await page.click("#aform .btn"); await page.waitForSelector("#adlg:not([open])", { state: "attached" });
+  await page.click("#admgo"); await page.click("#admclub"); await page.waitForSelector("#cwa:not([disabled])"); assert.equal(await lien(), url + "#club=" + b.club);
   await page.click("#cnew"); assert.ok(!(await lien()).includes(CODE)); await page.click("#cnew:text('Confirmer')"); await page.waitForSelector("#cwa:not([disabled])"); assert.equal(await lien(), url + "#club=" + CODE);
   await page.setViewportSize({ width: 320, height: 640 }); assert.equal(await page.evaluate(() => { const d = document.getElementById("cdlg"); return d.scrollWidth - d.clientWidth; }), 0);
   await page.click("#cdlg [data-back]"); await page.click("#admwa"); assert.ok((await page.inputValue("#wtxt")).endsWith("#club=" + CODE)); assert.deepEqual(erreurs, []); await ctx.close();
@@ -376,7 +377,7 @@ test("infos illisibles (réseau) : c'est dit, et rien n'est envoyé à l'aveugle
 
 test("fenêtres : pas de cadre jaune d'office, pas de zoom à la saisie, rien ne dépasse", async () => {
   demo = true; const { page, erreurs, ctx } = await ouvrir(); await page.click("#me"); await inscrire(page, "Ana");
-  await page.click("#admbtn"); await page.fill("#acode", "0000"); await page.click("#aform .btn"); await page.waitForSelector("#adlg:not([open])", { state: "attached" });
+  await page.click(".aide>summary"); await page.click("#admbtn"); await page.fill("#acode", "0000"); await page.click("#aform .btn"); await page.waitForSelector("#adlg:not([open])", { state: "attached" });
   // cadre réellement dessiné autour d'un bouton ou d'un champ
   const cadre = d => page.evaluate(d => { const a = document.activeElement; return d.includes(a.closest("dialog")?.id) && getComputedStyle(a).outlineStyle !== "none" ? a.id || a.className : null; }, [d]);
   const voir = async d => {
@@ -387,6 +388,6 @@ test("fenêtres : pas de cadre jaune d'office, pas de zoom à la saisie, rien ne
     await page.click(`#${d} [data-close]`); await page.waitForSelector(`#${d}:not([open])`, { state: "attached" });
   };
   await page.click("#me"); await voir("dlg"); await page.click(`[data-edit="${JOUR}"]`); await voir("edlg");
-  for (const [b, d] of [["admjou", "pdlg"], ["admvac", "vdlg"], ["admwa", "wdlg"], ["admclub", "cdlg"]]) { await page.click("#admbtn"); await page.waitForSelector("#xdlg[open]"); assert.equal(await cadre("xdlg"), null); await page.click("#" + b); await page.waitForSelector(`#${d}[open]`); assert.equal(await cadre(d), null); if (d === "vdlg") { await page.click("#vadd"); await page.evaluate(() => document.activeElement.blur()); } await voir(d); }
+  for (const [b, d] of [["admjou", "pdlg"], ["admvac", "vdlg"], ["admwa", "wdlg"], ["admclub", "cdlg"]]) { await page.click("#admgo"); await page.waitForSelector("#xdlg[open]"); assert.equal(await cadre("xdlg"), null); await page.click("#" + b); await page.waitForSelector(`#${d}[open]`); assert.equal(await cadre(d), null); if (d === "vdlg") { await page.click("#vadd"); await page.evaluate(() => document.activeElement.blur()); } await voir(d); }
   assert.deepEqual(erreurs, []); await ctx.close();
 });

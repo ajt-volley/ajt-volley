@@ -86,10 +86,10 @@ Postez le **lien du club** (Administration → **Lien du club** → **Envoyer au
 - **Lien du club** : Administration → **Lien du club** → **Envoyer au groupe**, puis épingler le message dans WhatsApp. Il donne accès à la lecture du site (jamais le droit de répondre pour quelqu'un) ; les messages au groupe et les rappels le contiennent déjà. Après le départ d'un membre : **Joueurs inscrits** → **Retirer**, puis **Lien du club** → **Changer le lien** et reposter le nouveau ; les joueurs inscrits n'ont rien à faire.
 - **Partager** (icône en haut, à côté de « Y aller ») : envoie dans WhatsApp le nombre et les noms des présents de la prochaine séance, avec le lien.
 - **Y aller** : itinéraire Google Maps, Waze ou Plans (iPhone) vers le collège.
-- **Administrateur** : bas de page → « Accès administrateur » → code. Un bouton ✎ apparaît sur chaque ligne et ouvre **une seule fenêtre** par séance :
+- **Administrateur** : bas de page → « Comment ça marche ? » → tout en bas, « Accès administrateur » → code. Une fois connecté, un bouton « ⚙️ Administration » reste sous la liste des séances. Un bouton ✎ apparaît sur chaque ligne et ouvre **une seule fenêtre** par séance :
   en haut l'état (« ✅ Séance 17h30 – 19h30 ») ; **Oui / Non en face de chaque joueur** (toucher à nouveau efface la réponse, enregistré tout de suite,
   filtres Tous / Oui / Non / Sans réponse, recherche) ; « Modifier » déplie l'annulation, l'horaire et le motif. Les flèches ‹ › passent à la séance
-  précédente ou suivante (même le mois d'après) sans fermer la fenêtre. « + Ajouter une séance exceptionnelle » sous la liste. Fonctionne aussi pour une séance passée.
+  précédente ou suivante (même le mois d'après) sans fermer la fenêtre. « + Ajouter une séance » sous la liste. Fonctionne aussi pour une séance passée.
   Menu « Administration » : **Joueurs inscrits** (🔗 lien perso à renvoyer en privé à un joueur qui change d'appareil, avec « Changer le lien » si l'ancien a fuité ; ✎ renommer ; « Retirer » un nom) et **Calendrier** (vacances : « Récupérer les dates officielles » → vérifier → « Enregistrer » ; jours fériés et ponts à venir en lecture seule ; ⚠️ quand il reste moins de 4 mois de dates). Les joueurs voient ces jours directement dans la liste des séances.
   Après 5 codes faux, l'accès est bloqué 15 minutes.
 
