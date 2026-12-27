@@ -96,7 +96,7 @@ function faux() {
     if (q.method() === "OPTIONS") return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } });
     if (t.startsWith("rpc/club_") && ![...b.cles, b.club].includes(a.p_acces)) return rep('{"erreur":"ACCES"}');
     if (t === "rpc/club_mois") return rep(JSON.stringify({ ok: true, canal: "c", reponses: b.reponses.filter(r => r.jour >= a.p_debut && r.jour < a.p_fin), seances: b.seances.filter(r => r.jour >= a.p_debut && r.jour < a.p_fin) }));
-    if (t === "rpc/club_fiches") return rep(JSON.stringify({ ok: true, joueurs: b.joueurs, anniversaires: [], absences: [] }));
+    if (t === "rpc/club_fiches") return rep(JSON.stringify({ ok: true, joueurs: b.joueurs, anniversaires: b.annivs || [], absences: [] }));
     if (t === "rpc/admin_club") { if (a.p_nouveau) b.club = CODE; return rep(JSON.stringify({ ok: true, code: b.club })); }
     if (t === "rpc/inscrire") { if (![...b.cles, b.club].includes(a.p_acces)) return rep('{"erreur":"ACCES"}'); const cle = a.p_nom.toLowerCase(); if (b.joueurs.some(j => j.cle === cle)) return rep('{"erreur":"PRIS"}'); b.joueurs.push({ cle, nom: a.p_nom, cree: JOUR }); return rep(JSON.stringify({ ok: true, cle, nom: a.p_nom, jeton: CLE })); }
     if (t === "rpc/mon_profil") { if (b.profilPanne) return route.abort(); await b.profilAttente; return rep(JSON.stringify(a.p_jeton === CLE ? { ok: true, ...b.profil } : { erreur: "JETON" })); }
@@ -233,8 +233,20 @@ test("partager : toujours la prochaine séance, même depuis un autre mois", asy
   await page.click("#share"); await page.waitForFunction(() => partages.length === 1);
   await page.click("#next"); await page.click("#next"); await page.waitForSelector("#mt:text('Mars 2027')"); await page.click("#share"); await page.waitForFunction(() => partages.length === 2);
   assert.equal(await page.textContent("#mt"), "Janvier 2027");
-  for (const t of await page.evaluate(() => partages)) assert.match(t, /Jeudi 7 janvier.*\n✅ 1 présent : Ana/);
+  for (const t of await page.evaluate(() => partages)) assert.match(t, /Jeudi 7 janvier.*\n✅ 1 présent\n/);
   assert.deepEqual(erreurs, []); await ctx.close();
+});
+
+test("partager : des nombres, aucun prénom ni code du club ; le message de l'administration garde les prénoms", async () => {
+  demo = false; const b = faux(); b.joueurs.push({ cle: "zoe", nom: "Zoé", cree: "2026-12-01" }, { cle: "luc", nom: "Luc", cree: "2026-12-01" }); b.annivs = [{ nom: "Zoé", anniv: "01-07" }];
+  b.reponses.push({ cle: "luc", nom: "Luc", jour: JOUR, statut: "n" });
+  const { page, erreurs, ctx } = await ouvrir({ init: async p => { await partages(p); await b.init(p); } });
+  await page.waitForSelector(".row.next .l1 b:text('1')"); await page.click("#share"); await page.waitForFunction(() => partages.length === 1);
+  const t = (await page.evaluate(() => partages))[0];
+  assert.deepEqual(t.split("\n").slice(1), ["✅ 1 présent · ❌ 1 absent", "⏳ 1 sans réponse", "🎂 Un anniversaire à fêter !", "Réponds ici 👉 " + url]);
+  assert.doesNotMatch(t, /Bob|Zoé|Luc|#club/);
+  await page.click(".aide>summary"); await page.click("#admbtn"); await page.fill("#acode", "0000"); await page.click("#aform .btn"); await page.click("#admgo"); await page.click("#admwa"); await page.click('[data-w="point"]');
+  assert.match(await page.inputValue("#wtxt"), /1 présent : Bob · ❌ 1 absent\n⏳ 1 sans réponse : Zoé\n🎂 On fête l'anniversaire de Zoé !/); assert.deepEqual(erreurs, []); await ctx.close();
 });
 
 test("partager : prochaine séance annulée en fin de mois, celle du mois suivant est envoyée", async () => {
