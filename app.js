@@ -1,7 +1,7 @@
 // Interface de la page. Règles du calendrier : js/calendrier.js ; accès aux données : js/api.js.
 // ?v= : même numéro partout (index.html et imports), vérifié par tests/page.test.mjs.
-import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=37";
-import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter,lireAvec} from "./js/api.js?v=37";
+import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=38";
+import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter,lireAvec} from "./js/api.js?v=38";
 (function(){
 // page cachée dans un autre site (cadre) : rien ne s'affiche, pour qu'on ne puisse pas faire toucher Oui / Non à l'insu du joueur
 if(self!==top){document.body.textContent="";const l=document.createElement("a");l.href=location.pathname;l.target="_blank";l.rel="noopener";l.textContent="Ouvrir le site du volley";document.body.append(l);return}
@@ -428,12 +428,14 @@ function bilan(s){
  if(jAll)try{const vu=new Set(rows.map(r=>r.cle)),lim=iso(new Date(Date.now()-60*864e5)),dit=new Set(R.map(r=>r.cle).concat(ab.map(a=>a.cle)));
   sans=jAll.filter(j=>!dit.has(j.cle)&&(vu.has(j.cle)||String(j.cree||"").slice(0,10)>=lim)).map(j=>String(j.nom)).sort((a,b)=>a.localeCompare(b,"fr"))}catch(e){}
  return {yes,no,sans}}
-function shareTxt(x,url){
- const s=x.s,{yes,no,sans}=bilan(s),an=annivDe(s);
- return "🏐 "+CLUB+" · "+jourH(x)+"\n✅ "+yes.length+" présent"+(yes.length>1?"s":"")+(yes.length?" : "+yes.join(", "):"")+(no?" · ❌ "+no+" absent"+(no>1?"s":""):"")+(sans.length?"\n⏳ "+sans.length+" sans réponse : "+sans.join(", "):"")+(an.length?"\n🎂 On fête l'anniversaire de "+an.join(", ")+" !":"")+"\nRéponds ici 👉 "+(url||siteUrl())}
+// point d'une séance ; noms=false (bouton « Partager ») : présents et sans-réponse en nombres, le message peut être transféré hors du club ; seul le prénom fêté reste
+function shareTxt(x,url,noms){
+ const s=x.s,{yes,no,sans}=bilan(s),an=annivDe(s),qui=l=>noms&&l.length?" : "+l.join(", "):"";
+ const fete=an.length?"\n🎂 On fête l'anniversaire de "+an.join(", ")+" !":"";
+ return "🏐 "+CLUB+" · "+jourH(x)+"\n✅ "+yes.length+" présent"+(yes.length>1?"s":"")+qui(yes)+(no?" · ❌ "+no+" absent"+(no>1?"s":""):"")+(sans.length?"\n⏳ "+sans.length+" sans réponse"+qui(sans):"")+fete+"\nRéponds ici 👉 "+url}
 async function share(s){
  const x=mois().find(y=>y.s===s);if(!x)return;
- const txt=shareTxt(x);
+ const txt=shareTxt(x,siteUrl(),false);
  if(navigator.share){try{await navigator.share({text:txt});return}catch(e){if(e&&e.name==="AbortError")return}}
  window.open("https://wa.me/?text="+encodeURIComponent(txt),"_blank","noopener");
 }
@@ -580,7 +582,7 @@ function wTexte(){
  const x=mois().find(y=>y.s===wS),url=clubUrl();
  if(wKind==="libre"||!x)return store.get("vb_walibre")||"";
  const d="*"+jourH(x)+"*",o=mods[x.s]||{},note=o.note||"";
- if(wKind==="point")return shareTxt(x,url);
+ if(wKind==="point")return shareTxt(x,url,true);
  if(wKind==="relance"){const {yes,no,sans}=bilan(x.s);
   return "🏐 "+d+"\n✅ "+yes.length+" oui · ❌ "+no+" non"+(sans.length?"\n⏳ Pas encore répondu : "+sans.join(", "):"")+"\nUn petit clic pour qu'on sache qui vient, même un Non nous aide 🙏\n👉 "+url}
  if(wKind==="annul"){const nx=mois().find(y=>y.on&&y.s>x.s);
