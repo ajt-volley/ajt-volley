@@ -428,10 +428,10 @@ function bilan(s){
  if(jAll)try{const vu=new Set(rows.map(r=>r.cle)),lim=iso(new Date(Date.now()-60*864e5)),dit=new Set(R.map(r=>r.cle).concat(ab.map(a=>a.cle)));
   sans=jAll.filter(j=>!dit.has(j.cle)&&(vu.has(j.cle)||String(j.cree||"").slice(0,10)>=lim)).map(j=>String(j.nom)).sort((a,b)=>a.localeCompare(b,"fr"))}catch(e){}
  return {yes,no,sans}}
-// point d'une séance ; noms=false (bouton « Partager ») : que des nombres, le message peut être transféré hors du club
+// point d'une séance ; noms=false (bouton « Partager ») : présents et sans-réponse en nombres, le message peut être transféré hors du club ; seul le prénom fêté reste
 function shareTxt(x,url,noms){
  const s=x.s,{yes,no,sans}=bilan(s),an=annivDe(s),qui=l=>noms&&l.length?" : "+l.join(", "):"";
- const fete=!an.length?"":noms?"\n🎂 On fête l'anniversaire de "+an.join(", ")+" !":"\n🎂 "+(an.length>1?an.length+" anniversaires":"Un anniversaire")+" à fêter !";
+ const fete=an.length?"\n🎂 On fête l'anniversaire de "+an.join(", ")+" !":"";
  return "🏐 "+CLUB+" · "+jourH(x)+"\n✅ "+yes.length+" présent"+(yes.length>1?"s":"")+qui(yes)+(no?" · ❌ "+no+" absent"+(no>1?"s":""):"")+(sans.length?"\n⏳ "+sans.length+" sans réponse"+qui(sans):"")+fete+"\nRéponds ici 👉 "+url}
 async function share(s){
  const x=mois().find(y=>y.s===s);if(!x)return;

@@ -237,14 +237,14 @@ test("partager : toujours la prochaine séance, même depuis un autre mois", asy
   assert.deepEqual(erreurs, []); await ctx.close();
 });
 
-test("partager : des nombres, aucun prénom ni code du club ; le message de l'administration garde les prénoms", async () => {
+test("partager : des nombres, seul prénom celui de l'anniversaire, pas de code du club ; le message de l'administration garde les prénoms", async () => {
   demo = false; const b = faux(); b.joueurs.push({ cle: "zoe", nom: "Zoé", cree: "2026-12-01" }, { cle: "luc", nom: "Luc", cree: "2026-12-01" }); b.annivs = [{ nom: "Zoé", anniv: "01-07" }];
   b.reponses.push({ cle: "luc", nom: "Luc", jour: JOUR, statut: "n" });
   const { page, erreurs, ctx } = await ouvrir({ init: async p => { await partages(p); await b.init(p); } });
   await page.waitForSelector(".row.next .l1 b:text('1')"); await page.click("#share"); await page.waitForFunction(() => partages.length === 1);
   const t = (await page.evaluate(() => partages))[0];
-  assert.deepEqual(t.split("\n").slice(1), ["✅ 1 présent · ❌ 1 absent", "⏳ 1 sans réponse", "🎂 Un anniversaire à fêter !", "Réponds ici 👉 " + url]);
-  assert.doesNotMatch(t, /Bob|Zoé|Luc|#club/);
+  assert.deepEqual(t.split("\n").slice(1), ["✅ 1 présent · ❌ 1 absent", "⏳ 1 sans réponse", "🎂 On fête l'anniversaire de Zoé !", "Réponds ici 👉 " + url]);
+  assert.doesNotMatch(t, /Bob|Luc|#club/);
   await page.click(".aide>summary"); await page.click("#admbtn"); await page.fill("#acode", "0000"); await page.click("#aform .btn"); await page.click("#admgo"); await page.click("#admwa"); await page.click('[data-w="point"]');
   assert.match(await page.inputValue("#wtxt"), /1 présent : Bob · ❌ 1 absent\n⏳ 1 sans réponse : Zoé\n🎂 On fête l'anniversaire de Zoé !/); assert.deepEqual(erreurs, []); await ctx.close();
 });
