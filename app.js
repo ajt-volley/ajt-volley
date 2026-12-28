@@ -1,7 +1,7 @@
 // Interface de la page. Règles du calendrier : js/calendrier.js ; accès aux données : js/api.js.
 // ?v= : même numéro partout (index.html et imports), vérifié par tests/page.test.mjs.
-import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe} from "./js/calendrier.js?v=38";
-import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter,lireAvec} from "./js/api.js?v=38";
+import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe,lireOfficiel,comparerVacances,comparerFeries,conforme,A_VERIFIER} from "./js/calendrier.js?v=39";
+import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter,lireAvec} from "./js/api.js?v=39";
 (function(){
 // page cachée dans un autre site (cadre) : rien ne s'affiche, pour qu'on ne puisse pas faire toucher Oui / Non à l'insu du joueur
 if(self!==top){document.body.textContent="";const l=document.createElement("a");l.href=location.pathname;l.target="_blank";l.rel="noopener";l.textContent="Ouvrir le site du volley";document.body.append(l);return}
@@ -733,52 +733,76 @@ const vBientot=()=>vConnu()<addD(iso(new Date()),120);   // moins de 4 mois de d
 const majCal=()=>{$("admvacs").textContent=vBientot()?"⚠️ Vacances à compléter":"Vacances, jours fériés et ponts"};majCal();
 function renderFer(){
  const L=[],a=iso(new Date());
- for(let s=a,f=addD(a,365);s<f;s=addD(s,1)){const c=cal.prevu(s);if(c.kind==="fer"||c.kind==="pont")L.push([s,c.why])}
+ for(let s=a,f=addD(a,365);s<f;s=addD(s,1)){const c=cal.prevu(s);if(c.kind==="fer"||c.kind==="pont")L.push([s,c.why+(c.kind==="fer"?"":cal.vacances.some(v=>v.debut<=s&&s<v.fin)?" · calendrier scolaire":" · règle du club")])}
  $("vfern").textContent="("+L.length+")";
  $("vferl").innerHTML=L.map(([s,w])=>`<tr><td>${esc(fmtCourt(s))} ${s.slice(0,4)}</td><td>${esc(w.replace("Férié · ",""))}</td></tr>`).join("");
- const c=vConnu();$("vfin").textContent=!c?"⚠️ Aucune date de vacances : récupère les dates officielles.":(vBientot()?"⚠️ ":"")+"Vacances connues jusqu'au "+fmtCourt(c)+" "+c.slice(0,4)+(vBientot()?" : récupère les dates officielles.":".");
+ const c=vConnu();$("vfin").textContent=!c?"⚠️ Aucune date de vacances : touche « Vérifier avec les dates officielles\u00a0».":(vBientot()?"⚠️ ":"")+"Vacances connues jusqu'au "+fmtCourt(c)+" "+c.slice(0,4)+(vBientot()?" : touche « Vérifier avec les dates officielles\u00a0».":".");
 }
 const vValid=r=>/^\d{4}-\d{2}-\d{2}$/.test(r.debut)&&/^\d{4}-\d{2}-\d{2}$/.test(r.fin)&&r.debut<r.fin&&r.nom;
-function vRead(){vRows=[].slice.call(document.querySelectorAll("#vlist .vrow")).map(el=>({nom:el.querySelector(".vn").value.trim(),debut:el.querySelector(".vb").value,fin:el.querySelector(".vf").value}))}
-function renderVac(){
- $("vlist").innerHTML=vRows.map((r,i)=>`<div class="vrow"><input class="vn" id="vn${i}" value="${esc(r.nom)}" placeholder="Nom (ex. Noël 2027)" maxlength="60" aria-label="Nom de la période"><button class="del" data-vdel="${i}" aria-label="Supprimer la période">×</button><div class="vd"><label><small>Du</small><input type="date" class="vb" value="${esc(r.debut)}"></label><label><small>Reprise</small><input type="date" class="vf" value="${esc(r.fin)}"></label></div></div>`).join("")||'<p class="hint">Aucune période.</p>';
+const vJour=s=>fmtCourt(s)+" "+s.slice(0,4),vDates=o=>`officiel : du ${vJour(o.debut)}`+(o.sur?`, reprise ${vJour(o.fin)}`:", reprise pas encore publiée");
+// origine de la période et résultat de la vérification (comparerVacances)
+function vMarque(r,i){
+ if(r.etat==="diff")return `<span class="ko">⚠️ Dates différentes, ${esc(vDates(r.o))}</span><span class="vc"><button type="button" class="btn ghost" data-vkeep="${i}">Garder</button><button type="button" class="btn ghost" data-vfix="${i}">Corriger</button></span>`;
+ if(r.etat==="ok")return '<span class="ok">✅ Officielle, dates conformes</span>';
+ if(r.etat==="nouv")return "➕ Officielle, ajoutée à l'enregistrement";
+ if(r.etat==="absent")return "⚠️ Absente des dates officielles : gardée";
+ if(r.officiel===false)return "✋ Ajoutée à la main"+(r.o?", "+esc(vDates(r.o)):"");
+ return r.officiel?"📅 Officielle":"";
 }
-$("admvac").onclick=()=>{closeD(xdlg);vRows=cal.vacances.map(p=>({nom:p.nom,debut:p.debut,fin:p.fin}));$("verr").textContent="";$("vfer").open=false;renderFer();renderVac();openD(vdlg)};
-$("vlist").addEventListener("click",e=>{const b=e.target.closest("[data-vdel]");if(!b)return;vRead();vRows.splice(+b.dataset.vdel,1);renderVac()});
-$("vadd").onclick=()=>{vRead();vRows.push({nom:"",debut:"",fin:""});renderVac();$("vn"+(vRows.length-1)).focus()};
-const parisDay=ts=>{const f=new Intl.DateTimeFormat("fr-CA",{timeZone:"Europe/Paris",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(ts)),g=t=>f.find(x=>x.type===t).value;return g("year")+"-"+g("month")+"-"+g("day")};
+// relit les champs ; une période officielle dont on change une date devient « à la main » : la vérification n'y touchera plus
+function vRead(){document.querySelectorAll("#vlist .vrow").forEach((el,i)=>{
+ const r=vRows[i],debut=el.querySelector(".vb").value,fin=el.querySelector(".vf").value;r.nom=el.querySelector(".vn").value.trim();
+ if(debut===r.debut&&fin===r.fin)return;
+ r.debut=debut;r.fin=fin;
+ if(r.o&&conforme(r,r.o)){r.officiel=true;r.etat="ok";r.o=null}else{r.officiel=false;r.etat="manu"}
+})}
+function renderVac(){
+ $("vlist").innerHTML=vRows.map((r,i)=>`<div class="vrow"><input class="vn" id="vn${i}" value="${esc(r.nom)}" placeholder="Nom (ex. Noël 2027)" maxlength="60" aria-label="Nom de la période"><button class="del" data-vdel="${i}" aria-label="Supprimer la période">×</button><div class="vd"><label><small>Du</small><input type="date" class="vb" value="${esc(r.debut)}"></label><label><small>Reprise</small><input type="date" class="vf" value="${esc(r.fin)}"></label></div><div class="vm">${vMarque(r,i)}</div></div>`).join("")||'<p class="hint">Aucune période.</p>';
+}
+$("admvac").onclick=()=>{closeD(xdlg);vRows=cal.vacances.map(p=>({nom:p.nom,debut:p.debut,fin:p.fin,officiel:p.officiel??null}));$("verr").textContent=$("vres").textContent=$("vfres").textContent="";$("vfer").open=false;renderFer();renderVac();openD(vdlg)};
+$("vlist").addEventListener("change",()=>{vRead();document.querySelectorAll("#vlist .vm").forEach((el,i)=>{el.innerHTML=vMarque(vRows[i],i)})});
+$("vlist").addEventListener("click",e=>{
+ const b=e.target.closest("[data-vdel],[data-vkeep],[data-vfix]");if(!b)return;vRead();
+ const {vdel,vkeep,vfix}=b.dataset,i=+(vdel??vkeep??vfix),r=vRows[i];
+ if(vdel)vRows.splice(i,1);
+ else if(r.etat==="diff"){
+  if(vkeep){r.officiel=false;r.etat="manu"}
+  else{const o=r.o;r.debut=o.debut;if(o.sur||r.fin<=o.debut)r.fin=o.fin;if(r.nom.endsWith(A_VERIFIER))r.nom=o.nom;r.officiel=true;r.etat="ok";r.o=null}
+ }
+ renderVac();if(!vdel)$("vn"+i).focus({preventScroll:true});
+});
+$("vadd").onclick=()=>{vRead();vRows.push({nom:"",debut:"",fin:"",officiel:false});renderVac();$("vn"+(vRows.length-1)).focus()};
+async function lireJson(url){const r=await fetch(url,{signal:AbortSignal.timeout(15000)});if(!r.ok)throw new Error(r.status);return r.json()}
+async function verifFeries(){
+ const a=iso(new Date());
+ try{const {n,ecarts}=comparerFeries(await lireJson("https://calendrier.api.gouv.fr/jours-feries/metropole.json"),a,addD(a,365));
+  $("vfres").textContent=ecarts.length?"⚠️ Jours fériés différents du service public : "+ecarts.map(vJour).join(", ")+".":"✅ Jours fériés : les "+n+" des 12 mois à venir sont conformes."}
+ catch(e){$("vfres").textContent="Jours fériés non vérifiés : service public injoignable."}
+}
+// compare sans rien effacer ; rien n'est enregistré avant « Enregistrer le calendrier »
 $("vofficiel").onclick=async()=>{
- const b=$("vofficiel");b.disabled=true;$("verr").textContent="Récupération…";
+ const b=$("vofficiel"),z=$("vres");b.disabled=true;$("verr").textContent=$("vfres").textContent="";z.textContent="Vérification…";
+ const f=verifFeries();
  try{
-  const since=addD(iso(new Date()),-200);
-  const url="https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-calendrier-scolaire/records?where="+encodeURIComponent('zones="Zone A" and end_date>="'+since+'"')+"&select=description,start_date,end_date&limit=100";
-  const res=await fetch(url);if(!res.ok)throw new Error(res.status);
-  const data=await res.json(),per={};
-  (data.results||[]).forEach(r=>{
-   const desc=String(r.description||"");if(!r.start_date)return;
-   const nom=/toussaint/i.test(desc)?"Toussaint":/no[eë]l/i.test(desc)?"Noël":/hiver/i.test(desc)?"Hiver":/printemps/i.test(desc)?"Printemps":/ascension/i.test(desc)?"Pont de l'Ascension":/[ée]t[ée]/i.test(desc)?"Été":null;
-   if(!nom)return;
-   const debut=parisDay(r.start_date);let fin=r.end_date?parisDay(r.end_date):debut,note="";
-   if(fin<=debut){if(nom==="Été"){fin=debut.slice(0,4)+"-09-01";note=" (reprise à vérifier)"}else{fin=debut;do{fin=addD(fin,1)}while(parse(fin).getDay()!==1)}}
-   const k=nom+debut.slice(0,4),c=per[k];
-   if(!c||fin>c.fin)per[k]={nom:nom+" "+debut.slice(0,4)+note,debut,fin};
-  });
-  const off=Object.values(per).sort((a,b)=>a.debut.localeCompare(b.debut));
+  const a=iso(new Date()),since=addD(a,-200);
+  const off=lireOfficiel((await lireJson("https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-calendrier-scolaire/records?where="+encodeURIComponent('zones="Zone A" and end_date>="'+since+'"')+"&select=description,start_date,end_date&group_by=description,start_date,end_date&limit=100")).results);
   if(!off.length)throw new Error("vide");
-  vRows=off;renderVac();$("verr").innerHTML='<span class="ok">'+off.length+" périodes récupérées. Vérifie-les puis touche « Enregistrer le calendrier ».</span>";
- }catch(e){$("verr").textContent="Impossible de récupérer les dates officielles. Saisis-les à la main (education.gouv.fr)."}
- b.disabled=false;
+  vRead();vRows=comparerVacances(vRows,off,a,since);renderVac();
+  const n=e=>vRows.filter(r=>r.etat===e).length,L=[["ok","✅","conforme"],["diff","⚠️","à vérifier"],["nouv","➕","nouvelle"],["absent","⚠️","absente de l'officiel"],["manu","✋","à la main"]].filter(x=>n(x[0])).map(([e,i,t])=>`${i} ${n(e)} ${t}${n(e)>1&&/^(conforme|nouvelle)$/.test(t)?"s":""}`);
+  z.textContent="Vacances : "+L.join(" · ")+". Rien n'est effacé ; touche « Enregistrer le calendrier » pour garder le résultat.";
+ }catch(e){z.textContent="Impossible de lire les dates officielles : tes périodes n'ont pas changé. Réessaie plus tard."}
+ await f;b.disabled=false;
 };
 $("vsave").onclick=async()=>{
- vRead();const L=vRows.filter(r=>r.nom||r.debut||r.fin);
+ vRead();const L=vRows.filter(r=>r.nom||r.debut||r.fin).map(r=>({nom:r.nom,debut:r.debut,fin:r.fin,officiel:r.officiel??(r.etat?false:null)}));
  const bad=L.find(r=>!vValid(r));if(bad){$("verr").textContent="Chaque période doit avoir un nom, un premier jour et une reprise après le premier jour"+(bad.nom?" (« "+bad.nom+" »).":".");return}
- const deb=L.map(r=>r.debut);if(new Set(deb).size!==deb.length){$("verr").textContent="Deux périodes commencent le même jour.";return}
+ const deb=L.map(r=>r.debut+r.nom);if(new Set(deb).size!==deb.length){$("verr").textContent="Deux périodes ont le même nom et le même premier jour.";return}
  L.sort((a,b)=>a.debut.localeCompare(b.debut));
  try{const r=await api.adminVacances(admin,L);
   if(r&&r.ok){cal.vacances=L;majCal();render();closeD(vdlg);toast("Calendrier enregistré")}else adminErr($("verr"),r)}
  catch(err){$("verr").textContent=RESEAU}
 };
-async function loadVac(){try{const L=await api.vacances();if(Array.isArray(L)&&L.length){cal.vacances=L.map(p=>({nom:String(p.nom),debut:String(p.debut),fin:String(p.fin)}));majCal();render()}}catch(e){}}
+async function loadVac(){try{const L=await api.vacances();if(Array.isArray(L)&&L.length){cal.vacances=L.map(p=>({nom:String(p.nom),debut:String(p.debut),fin:String(p.fin),officiel:p.officiel??null}));majCal();render()}}catch(e){}}
 
 
 // ---------- notifications, pastille et raccourcis de l'icône ----------

@@ -43,6 +43,14 @@ create table if not exists public.vacances (
   nom    text not null check (char_length(nom) between 1 and 60),
   check (debut < fin)
 );
+-- origine : true = officielle, false = ajoutée à la main (jamais touchée par la vérification), null = inconnue (avant ce suivi)
+alter table public.vacances add column if not exists officiel boolean;
+-- deux périodes peuvent commencer le même jour (vacances officielles et tournoi, par exemple)
+do $$ begin
+  if (select array_length(conkey, 1) from pg_constraint where conrelid = 'public.vacances'::regclass and contype = 'p') = 1 then
+    alter table public.vacances drop constraint vacances_pkey, add primary key (debut, nom);
+  end if;
+end $$;
 
 -- ---------- Code administrateur (haché, illisible depuis la page) ----------
 create table if not exists public.admin (
@@ -280,7 +288,8 @@ begin
   end if;
   delete from vacances where true;
   for e in select * from jsonb_array_elements(p_liste) loop
-    insert into vacances(debut, fin, nom) values (e->>'debut', e->>'fin', btrim(e->>'nom'));
+    insert into vacances(debut, fin, nom, officiel) values (e->>'debut', e->>'fin', btrim(e->>'nom'),
+      case e->>'officiel' when 'true' then true when 'false' then false end);
   end loop;
   return json_build_object('ok', true);
 exception when check_violation or not_null_violation or unique_violation then

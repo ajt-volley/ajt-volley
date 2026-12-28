@@ -88,3 +88,70 @@ export function annivDe(s, liste, estSeance) {
   }
   return out;
 }
+
+// ---------- Vérification avec les sources officielles (bouton de l'administrateur) ----------
+const sansAccent = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/’/g, "'").toLowerCase().trim();
+const OFFICIELLES = [["toussaint", "Toussaint"], ["noel", "Noël"], ["hiver", "Hiver"], ["printemps", "Printemps"], ["ascension", "Pont de l'Ascension"], ["ete", "Été"]];
+/** Vacances désignées par un nom entier (« Noël 2026 », « Vacances de Noël ») ; null pour « Tournoi de Noël ». */
+const typeNom = nom => (sansAccent(nom).match(/^(?:vacances (?:de la |de l'|de |d')?|pont de l')?(toussaint|noel|hiver|printemps|ascension|ete)(?: \d{4})?(?: \(.*\))?$/) || [])[1] || null;
+const jours = (a, b) => Math.round((parse(b) - parse(a)) / 864e5);
+const jourParis = ts => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" }).format(new Date(ts));
+export const A_VERIFIER = " (reprise à vérifier)";
+
+/** Réponse de data.education.gouv.fr → [{ nom, type, debut, fin, sur }]. sur = false : date de reprise pas encore publiée. */
+export function lireOfficiel(lignes) {
+  const per = {};
+  for (const r of lignes || []) {
+    const d = sansAccent(r.description), t = OFFICIELLES.find(([k]) => new RegExp(`\\b${k}\\b`).test(d));
+    if (!t || !r.start_date) continue;
+    const debut = jourParis(r.start_date);
+    let fin = r.end_date ? jourParis(r.end_date) : debut, sur = true;
+    if (fin <= debut) {
+      if (t[0] === "ete") { fin = debut.slice(0, 4) + "-09-01"; sur = false; }
+      else { fin = debut; do fin = addD(fin, 1); while (dow(fin) !== 1); }
+    }
+    const k = t[0] + debut.slice(0, 4), c = per[k];
+    if (!c || (sur && !c.sur) || (sur === c.sur && fin > c.fin)) per[k] = { nom: `${t[1]} ${debut.slice(0, 4)}${sur ? "" : A_VERIFIER}`, type: t[0], debut, fin, sur };
+  }
+  return Object.values(per).sort((a, b) => a.debut.localeCompare(b.debut));
+}
+export const conforme = (r, o) => r.debut === o.debut && (r.fin === o.fin || !o.sur);
+/** Mêmes vacances ? Même nom à 45 jours près, ou au moins la moitié de la plus longue en commun (un tournoi pendant Noël n'est pas Noël). */
+function memes(r, o) {
+  if (typeNom(r.nom) === o.type && Math.abs(jours(r.debut, o.debut)) <= 45) return true;
+  const commun = jours(r.debut > o.debut ? r.debut : o.debut, r.fin < o.fin ? r.fin : o.fin);
+  return commun * 2 >= Math.max(jours(r.debut, r.fin), jours(o.debut, o.fin));
+}
+
+/**
+ * Compare les périodes en place aux officielles. Ne retire et ne modifie JAMAIS une période : ajoute seulement celles qui manquent.
+ * officiel : true = officielle, false = ajoutée à la main, null = origine inconnue (enregistrée avant ce suivi).
+ * etat : ok | diff (dates officielles dans `o`) | nouv | manu (`o` si l'officiel diffère) | absent | "" (hors des dates publiées).
+ */
+export function comparerVacances(liste, off, auj, depuis) {
+  const out = liste.map(r => ({ nom: r.nom, debut: r.debut, fin: r.fin, officiel: r.officiel ?? null, etat: "", o: null })), pris = new Set();
+  const note = (r, o) => (conforme(r, o) ? 1000 : 0) + (r.officiel ? 100 : r.officiel === null ? 50 : 0) - Math.abs(jours(r.debut, o.debut));
+  for (const o of off) {
+    const r = out.filter(x => !pris.has(x) && x.etat !== "nouv" && x.debut && x.fin && memes(x, o)).sort((a, b) => note(b, o) - note(a, o))[0];
+    if (!r) { if (o.fin > auj) out.push({ nom: o.nom, debut: o.debut, fin: o.fin, officiel: true, etat: "nouv", o: null }); continue; }
+    pris.add(r);
+    const ok = conforme(r, o);
+    if (r.officiel === false) { r.etat = "manu"; r.o = ok ? null : o; }
+    else if (ok) { r.etat = "ok"; r.officiel = true; }
+    else { r.etat = "diff"; r.o = o; }
+  }
+  const dernier = off.length ? off[off.length - 1].fin : "";
+  for (const r of out) if (!r.etat) {
+    if (r.officiel === false) r.etat = "manu";
+    else if (r.fin > depuis && r.debut < dernier) { r.etat = r.officiel ? "absent" : "manu"; r.officiel = !!r.officiel; }
+  }
+  return out.sort((a, b) => a.debut.localeCompare(b.debut));
+}
+
+/** Fériés calculés comparés à la liste du service public { "AAAA-MM-JJ": nom }, de `du` à `au` exclu → { n, ecarts }. */
+export function comparerFeries(table, du, au) {
+  if (!Object.keys(table || {}).some(s => s >= au)) throw new Error("années non publiées");
+  const ecarts = []; let n = 0;
+  for (let s = du; s < au; s = addD(s, 1)) { if (ferie(s)) n++; if (!ferie(s) !== !table[s]) ecarts.push(s); }
+  return { n, ecarts };
+}

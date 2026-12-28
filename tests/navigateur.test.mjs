@@ -76,6 +76,36 @@ test("démonstration : admin annule une séance, change une réponse, ajoute des
   assert.deepEqual(erreurs, []); await ctx.close();
 });
 
+test("démonstration : vérifier les dates officielles n'efface rien", async () => {
+  demo = true; let panne = false;
+  const V = [{ nom: "Noël 2026", debut: "2026-12-19", fin: "2027-01-04" }, { nom: "Hiver 2027", debut: "2027-02-15", fin: "2027-03-01" }, { nom: "Stage du club", debut: "2027-03-15", fin: "2027-03-22", officiel: false }];
+  const { page, erreurs, ctx } = await ouvrir({ init: async p => {
+    await p.addInitScript(v => { if (!localStorage.vb_demo_vac) localStorage.vb_demo_vac = v; }, JSON.stringify(V));
+    const cors = { "access-control-allow-origin": "*" }, l = (description, a, b) => ({ description, start_date: a + "T23:00:00+00:00", end_date: b + "T23:00:00+00:00" });
+    await p.route("https://data.education.gouv.fr/**", r => panne || !/group_by=/.test(r.request().url()) ? r.abort() : r.fulfill({ headers: cors, json: { results: [l("Vacances de Noël", "2026-12-18", "2027-01-03"), l("Vacances d'Hiver", "2027-02-12", "2027-02-28"), l("Vacances de Printemps", "2027-04-09", "2027-04-25")] } }));
+    await p.route("https://calendrier.api.gouv.fr/**", r => panne ? r.abort() : r.fulfill({ headers: cors, json: Object.fromEntries(["2027-03-29", "2027-05-01", "2027-05-06", "2027-05-08", "2027-05-17", "2027-07-14", "2027-08-15", "2027-11-01", "2027-11-11", "2027-12-25", "2028-01-01", "2028-04-17"].map(s => [s, "x"])) }));
+  } });
+  const admin = async () => { await page.click("#admgo"); await page.click("#admvac"); }, lus = () => page.evaluate(() => JSON.parse(localStorage.vb_demo_vac));
+  await page.click(".aide>summary"); await page.click("#admbtn"); await page.fill("#acode", "0000"); await page.click("#aform .btn"); await page.waitForSelector("#admgo");
+  await admin(); await page.click("#vofficiel"); await page.waitForSelector("#vfres:text('conformes')");
+  assert.deepEqual(await page.locator("#vlist .vn").evaluateAll(l => l.map(e => e.value)), ["Noël 2026", "Hiver 2027", "Stage du club", "Printemps 2027"]);
+  const m = await page.locator("#vlist .vm").allTextContents();
+  assert.match(m[0], /✅/); assert.match(m[1], /⚠️ Dates différentes.*Sam\. 13/i); assert.match(m[2], /✋/); assert.match(m[3], /➕/);
+  assert.match(await page.textContent("#vres"), /1 conforme · ⚠️ 1 à vérifier · ➕ 1 nouvelle · ✋ 1 à la main/);
+  assert.equal(await page.evaluate(() => vdlg.scrollWidth - vdlg.clientWidth), 0);
+  for (const b of await page.locator(".vc .btn").all()) assert.ok((await b.boundingBox()).height >= 44);
+  if (process.env.CAPTURE) for (const sombre of [false, true]) { await page.emulateMedia({ colorScheme: sombre ? "dark" : "light" }); await page.setViewportSize({ width: 375, height: 1300 }); await page.screenshot({ path: `${process.env.CAPTURE}-${MOTEUR}-${sombre ? "sombre" : "clair"}.png` }); }
+  assert.deepEqual(await lus(), V);   // rien d'enregistré sans « Enregistrer »
+  await page.click("[data-vfix]"); assert.equal(await page.inputValue("#vlist .vrow:nth-child(2) .vb"), "2027-02-13");
+  await page.click("#vsave"); await page.waitForSelector("#vdlg:not([open])", { state: "attached" });
+  assert.deepEqual((await lus()).map(r => [r.nom, r.debut, r.officiel]), [["Noël 2026", "2026-12-19", true], ["Hiver 2027", "2027-02-13", true], ["Stage du club", "2027-03-15", false], ["Printemps 2027", "2027-04-10", true]]);
+  await admin(); await page.locator(".vb").nth(3).fill("2027-04-12"); await page.locator(".vn").nth(3).focus();   // date officielle changée à la main
+  assert.match(await page.locator(".vm").nth(3).textContent(), /✋/);
+  panne = true; await page.click("#vofficiel"); await page.waitForSelector("#vres:text('Impossible')"); await page.waitForSelector("#vfres:text('non vérifiés')");
+  assert.equal(await page.locator(".vrow").count(), 4);
+  assert.deepEqual(erreurs.filter(e => !/Failed to load|access control|due to/i.test(e)), []); await ctx.close();
+});
+
 test("page cachée dans un autre site : rien à toucher", async () => {
   demo = true;
   const { page, ctx } = await ouvrir();

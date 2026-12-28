@@ -85,7 +85,7 @@ const distant={
  async adminLogin(code){return rpc("admin_connexion",{p_code:code})},
  async adminSet(code,jour,annulee,debut,fin,note){return rpc("admin_seance",{p_code:code,p_jour:jour,p_annulee:annulee,p_debut:debut,p_fin:fin,p_note:note})},
  async adminReset(code,jour){return rpc("admin_retablir",{p_code:code,p_jour:jour})},
- async vacances(){return lire(t=>t.from("vacances").select("nom,debut,fin").order("debut"))},
+ async vacances(){return lire(t=>t.from("vacances").select("*").order("debut"))},
  async adminVacances(code,liste){return rpc("admin_vacances",{p_code:code,p_liste:liste})},
  async joueurs(){return (await distant.fiches()).joueurs},
  async adminSupprJoueur(code,cle,rep){return rpc("admin_supprimer_joueur",{p_code:code,p_cle:cle,p_reponses:rep})},

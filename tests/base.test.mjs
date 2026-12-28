@@ -112,6 +112,10 @@ test("admin : séance, vacances, lien changé, blocage après 5 codes faux", () 
   assert.ok(rpc("admin_vacances", CODE, [{ nom: "Noël", debut: "2026-12-19", fin: "2027-01-04" }]).ok);
   assert.equal(rpc("admin_vacances", CODE, [{ nom: "x", debut: "2027-02-01", fin: "2027-01-01" }]).erreur, "INVALIDE");
   assert.equal(sql("select count(*) from vacances;"), "1");   // liste refusée : l'ancienne est gardée
+  assert.equal(sql("select officiel is null from vacances;"), "t");   // page d'avant le suivi : origine inconnue
+  assert.ok(rpc("admin_vacances", CODE, [{ nom: "Noël", debut: "2026-12-19", fin: "2027-01-04", officiel: true }, { nom: "Tournoi", debut: "2026-12-19", fin: "2026-12-21", officiel: false }]).ok);   // même premier jour
+  fichier("../supabase.sql");   // relancer le fichier ne perd ni période ni origine
+  assert.equal(anon("select string_agg(nom || '=' || officiel, ',' order by nom) from vacances;"), "Noël=true,Tournoi=false");
   const n = rpc("admin_lien", CODE, "bob m.", true).jeton;
   assert.equal(rpc("repondre", bob, []).erreur, "JETON"); assert.ok(rpc("lien_perso", n).ok);
   assert.equal(sql("select count(*) from widgets where cle = 'bob m.';"), "0");
@@ -140,7 +144,7 @@ test("lecture : clé d'un joueur ou lien du club, rien pour les autres", () => {
 test("widget : ne lit que ses séances, et rien d'autre avec son secret", () => {
   const w = rpc("widget_creer"); assert.equal(rpc("widget_seances", w.secret).erreur, "INCONNU");   // pas encore autorisé
   rpc("widget_lier", ana, w.code); const s = rpc("widget_seances", w.secret);
-  assert.equal(s.nom, "Ana B."); assert.equal(s.mods[0].jour, demain); assert.equal(s.vac.length, 1); assert.equal(s.jamais, -1);
+  assert.equal(s.nom, "Ana B."); assert.equal(s.mods[0].jour, demain); assert.equal(s.vac.length, 2); assert.equal(s.jamais, -1);
   const S = sqlJson(`select json_object_agg(jour, statut) from reponses where cle = 'ana b.' and jour >= '${auj}'`); assert.deepEqual(s.moi, S);
   assert.ok(!JSON.stringify(s.oui).includes("Ana")); assert.ok(!JSON.stringify(s).includes("bob m.")); assert.equal(sql(`select vu is not null from widgets where secret = '${w.secret}'`), "t");
   assert.equal(rpc("club_mois", w.secret, auj, demain).erreur, "ACCES"); assert.equal(rpc("widget_seances", w.code).erreur, "INCONNU");

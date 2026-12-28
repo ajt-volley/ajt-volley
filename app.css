@@ -188,6 +188,8 @@ dialog::backdrop{background:#050a16b3}
 .vrow .vd{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;grid-column:1/-1}
 .vrow input{padding:0 6px}
 .vrow small{font-size:12px;color:var(--mute)}
+.vm{grid-column:1/-1;font-size:13px;color:var(--mute)}.vm:empty{display:none}.vm .ko{color:var(--no)}.vm .ok{color:var(--yes)}
+.vc{display:flex;gap:6px;margin-top:6px}.vc .btn{min-height:44px;padding:0 8px;font-size:14px}
 .del{border:0;background:none;color:var(--no);font-size:22px;min-width:44px;min-height:44px}
 .vlist{max-height:none;overflow:visible}
 .maps{display:grid;gap:8px}
