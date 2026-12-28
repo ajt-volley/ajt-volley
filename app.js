@@ -785,7 +785,7 @@ $("vofficiel").onclick=async()=>{
  const f=verifFeries();
  try{
   const a=iso(new Date()),since=addD(a,-200);
-  const off=lireOfficiel((await lireJson("https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-calendrier-scolaire/records?where="+encodeURIComponent('zones="Zone A" and end_date>="'+since+'"')+"&select=description,start_date,end_date&limit=100")).results);
+  const off=lireOfficiel((await lireJson("https://data.education.gouv.fr/api/explore/v2.1/catalog/datasets/fr-en-calendrier-scolaire/records?where="+encodeURIComponent('zones="Zone A" and end_date>="'+since+'"')+"&select=description,start_date,end_date&group_by=description,start_date,end_date&limit=100")).results);
   if(!off.length)throw new Error("vide");
   vRead();vRows=comparerVacances(vRows,off,a,since);renderVac();
   const n=e=>vRows.filter(r=>r.etat===e).length,L=[["ok","✅","conforme"],["diff","⚠️","à vérifier"],["nouv","➕","nouvelle"],["absent","⚠️","absente de l'officiel"],["manu","✋","à la main"]].filter(x=>n(x[0])).map(([e,i,t])=>`${i} ${n(e)} ${t}${n(e)>1&&/^(conforme|nouvelle)$/.test(t)?"s":""}`);

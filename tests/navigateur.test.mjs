@@ -82,7 +82,7 @@ test("démonstration : vérifier les dates officielles n'efface rien", async () 
   const { page, erreurs, ctx } = await ouvrir({ init: async p => {
     await p.addInitScript(v => { if (!localStorage.vb_demo_vac) localStorage.vb_demo_vac = v; }, JSON.stringify(V));
     const cors = { "access-control-allow-origin": "*" }, l = (description, a, b) => ({ description, start_date: a + "T23:00:00+00:00", end_date: b + "T23:00:00+00:00" });
-    await p.route("https://data.education.gouv.fr/**", r => panne ? r.abort() : r.fulfill({ headers: cors, json: { results: [l("Vacances de Noël", "2026-12-18", "2027-01-03"), l("Vacances d'Hiver", "2027-02-12", "2027-02-28"), l("Vacances de Printemps", "2027-04-09", "2027-04-25")] } }));
+    await p.route("https://data.education.gouv.fr/**", r => panne || !/group_by=/.test(r.request().url()) ? r.abort() : r.fulfill({ headers: cors, json: { results: [l("Vacances de Noël", "2026-12-18", "2027-01-03"), l("Vacances d'Hiver", "2027-02-12", "2027-02-28"), l("Vacances de Printemps", "2027-04-09", "2027-04-25")] } }));
     await p.route("https://calendrier.api.gouv.fr/**", r => panne ? r.abort() : r.fulfill({ headers: cors, json: Object.fromEntries(["2027-03-29", "2027-05-01", "2027-05-06", "2027-05-08", "2027-05-17", "2027-07-14", "2027-08-15", "2027-11-01", "2027-11-11", "2027-12-25", "2028-01-01", "2028-04-17"].map(s => [s, "x"])) }));
   } });
   const admin = async () => { await page.click("#admgo"); await page.click("#admvac"); }, lus = () => page.evaluate(() => JSON.parse(localStorage.vb_demo_vac));
