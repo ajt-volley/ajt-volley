@@ -146,7 +146,11 @@ function faux() {
 test("Supabase : prénom pris refusé, inscription, réponse enregistrée", async () => {
   demo = false; const b = faux(), { page, erreurs, ctx } = await ouvrir({ init: b.init });
   await page.waitForSelector(".row.next .l1 b:text('1')");
-  await page.click("#me"); await page.fill("#nnom", "Bob"); await page.click("#fnom .btn"); await page.waitForSelector("#pris:not([hidden])"); await page.click("#autre");
+  await page.click("#me"); await page.fill("#nnom", "Bob");
+  // dès la saisie, puis après « Continuer » : comment retrouver son prénom sur un autre appareil ; le bouton cité existe vraiment
+  const explique = async css => { const t = (await page.textContent(css)).replaceAll("\u00a0", " "), bouton = (await page.textContent("#plien")).trim(); assert.ok(t.includes("« Bob » est déjà pris") && t.includes("C'est toi ?") && t.includes(`« ${bouton} »`) && t.includes("« Bob M. »"), t); };
+  await page.waitForSelector("#nhint.pristxt"); await explique("#nhint");
+  await page.click("#fnom .btn"); await page.waitForSelector("#pris:not([hidden])"); await explique("#prist"); await page.click("#autre");
   await inscrire(page, "Ana"); await oui(page).click();
   await page.waitForSelector(".row.next .l1 b:text('2')");
   await assert.doesNotReject(async () => { while (!b.reponses.some(r => r.cle === "ana")) await page.waitForTimeout(20); });

@@ -1,7 +1,7 @@
 // Interface de la page. Règles du calendrier : js/calendrier.js ; accès aux données : js/api.js.
 // ?v= : même numéro partout (index.html et imports), vérifié par tests/page.test.mjs.
-import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe,lireOfficiel,comparerVacances,comparerFeries,conforme,A_VERIFIER} from "./js/calendrier.js?v=39";
-import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter,lireAvec} from "./js/api.js?v=39";
+import {JOURS,MOISL,addD,hhs,creerCalendrier,annivDe as anniversairesDe,lireOfficiel,comparerVacances,comparerFeries,conforme,A_VERIFIER} from "./js/calendrier.js?v=40";
+import {api,demo,store,D,normNom,cleOf,absente,connecter,ecouter,lireAvec} from "./js/api.js?v=40";
 (function(){
 // page cachée dans un autre site (cadre) : rien ne s'affiche, pour qu'on ne puisse pas faire toucher Oui / Non à l'insu du joueur
 if(self!==top){document.body.textContent="";const l=document.createElement("a");l.href=location.pathname;l.target="_blank";l.rel="noopener";l.textContent="Ouvrir le site du volley";document.body.append(l);return}
@@ -254,8 +254,10 @@ function renderAccList(){const c=cur(),autres=comptes.filter(x=>x!==c);
 }
 let adding=false;
 let prisNom="";
+// même explication pendant la saisie (#nhint) et après « Continuer » (#pris)
+const prisTxt=nom=>("<b>« "+esc(nom)+" » est déjà pris.</b><span><b>C'est toi ?</b> Sur l'appareil où tu réponds déjà, touche ton prénom, puis « 🔗 Autre appareil » : envoie-toi le lien et ouvre-le ici. Appareil perdu ? Demande ton lien à l'admin.</span><span><b>Ce n'est pas toi ?</b> Ajoute l'initiale de ton nom (ex. « "+esc(nom)+" M. »).</span>").replace(/« /g,"«\u00a0").replace(/ ([»?:])/g,"\u00a0$1");
 function showPris(on,nom){$("pris").hidden=!on;$("fnom").hidden=on||(!!comptes.length&&!adding);prisNom=nom||"";
- if(on)$("prist").innerHTML="<b>« "+esc(nom)+" » est déjà pris.</b><br>Ce n'est pas toi ? Ajoute l'initiale de ton nom, par exemple « "+esc(nom)+" M. ».<br>C'est toi ? Ouvre ton <b>lien perso</b> (touche ton prénom, puis 🔗, sur ton autre appareil) ou demande-le à l'admin."}
+ if(on)$("prist").innerHTML=prisTxt(nom)}
 function openDlg(){if(ferme){$("porte").scrollIntoView({block:"center"});$("ptcle").focus();return}
  renderAcc();$("nnom").value="";$("nhint").className="hint";$("nhint").textContent="";$("dlgerr").textContent="";openD(dlg);
  if(!comptes.length)setTimeout(()=>$("nnom").focus(),60)}
@@ -389,7 +391,7 @@ let chk=0,chkT;
 $("nnom").addEventListener("input",()=>{
  clearTimeout(chkT);const nom=normNom($("nnom").value),h=$("nhint"),my=++chk;
  if(!nom){h.className="hint";h.textContent="";return}
- chkT=setTimeout(async()=>{try{if(!jAll)jAll=await api.joueurs();const pris=jAll.some(x=>x.cle===cleOf(nom));if(my!==chk)return;const moi=pris&&jetLoc()[cleOf(nom)];h.className="hint "+(pris&&!moi?"ko":"ok");h.textContent=moi?"C'est toi : touche Continuer.":pris?"Déjà pris : ajoute l'initiale de ton nom (ex. « "+nom+" M. »).":"Ce nom est disponible."}catch(e){}},350);
+ chkT=setTimeout(async()=>{try{if(!jAll)jAll=await api.joueurs();const pris=jAll.some(x=>x.cle===cleOf(nom));if(my!==chk)return;const moi=pris&&jetLoc()[cleOf(nom)];if(pris&&!moi){h.className="hint pristxt";h.innerHTML=prisTxt(nom);return}h.className="hint ok";h.textContent=moi?"C'est toi : touche Continuer.":"Ce nom est disponible."}catch(e){}},350);
 });
 
 // ---------- itinéraire (Android, iPhone, ordinateur) ----------
