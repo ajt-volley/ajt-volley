@@ -140,6 +140,7 @@ dialog::backdrop{background:#050a16b3}
 .ok{color:var(--yes)}
 .pris{display:grid;gap:8px;background:var(--nobg);border-radius:12px;padding:12px}
 .pris p{margin:0}
+.pristxt{display:grid;gap:6px;font-size:14px;line-height:1.4;color:var(--ink)}.pristxt>b{color:var(--no)}
 .plist,.vlist{display:grid;gap:6px;max-height:50vh;overflow:auto}
 .prow{border:1px solid var(--line);border-radius:10px;padding:4px 4px 4px 12px}
 .prow.on{border-color:var(--ink)}
